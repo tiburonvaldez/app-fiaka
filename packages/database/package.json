@@ -1,0 +1,23 @@
+{
+  "name": "@fiaka/database",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "type-check": "tsc --noEmit",
+    "generate-types": "supabase gen types typescript --local > src/database.types.ts"
+  },
+  "dependencies": {
+    "@fiaka/shared": "*",
+    "@supabase/supabase-js": "^2.49.4"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3"
+  }
+}

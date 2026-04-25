@@ -26,6 +26,7 @@ export const HouseholdService = {
       household_id: household.id,
       user_id: userId,
       rol: 'admin',
+      estado: 'aceptado',
     });
 
     if (memberError) throw memberError;
@@ -46,14 +47,15 @@ export const HouseholdService = {
       household_id: household.id,
       user_id: userId,
       rol: 'miembro',
+      estado: 'pendiente',
     });
 
     if (error) {
-      if (error.code === '23505') throw new Error('Ya sos miembro de este hogar');
+      if (error.code === '23505') throw new Error('Ya enviaste una solicitud a este hogar');
       throw error;
     }
 
-    return household;
+    return { household, pendingApproval: true };
   },
 
   async joinByLink(linkId: string, userId: string) {
@@ -69,14 +71,15 @@ export const HouseholdService = {
       household_id: household.id,
       user_id: userId,
       rol: 'miembro',
+      estado: 'pendiente',
     });
 
     if (error) {
-      if (error.code === '23505') throw new Error('Ya sos miembro de este hogar');
+      if (error.code === '23505') throw new Error('Ya enviaste una solicitud a este hogar');
       throw error;
     }
 
-    return household;
+    return { household, pendingApproval: true };
   },
 
   async getMyHousehold(userId: string) {
@@ -137,6 +140,33 @@ export const HouseholdService = {
 
     if (error) throw error;
     return data ?? [];
+  },
+
+  async getPendingMembers(householdId: string) {
+    const { data, error } = await supabase
+      .from('household_members')
+      .select('*, users(id, nombre, avatar_url, email)')
+      .eq('household_id', householdId)
+      .eq('estado', 'pendiente');
+
+    if (error) throw error;
+    return data ?? [];
+  },
+
+  async approveMember(householdId: string, userId: string) {
+    const { error } = await supabase.rpc('approve_member', {
+      p_household_id: householdId,
+      p_user_id: userId,
+    });
+    if (error) throw error;
+  },
+
+  async rejectMember(householdId: string, userId: string) {
+    const { error } = await supabase.rpc('reject_member', {
+      p_household_id: householdId,
+      p_user_id: userId,
+    });
+    if (error) throw error;
   },
 
   async markDebtPaid(debtId: string) {

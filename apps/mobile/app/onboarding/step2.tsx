@@ -44,9 +44,17 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
     if (!inviteCode.trim() || !user) return;
     setIsLoading(true);
     try {
-      const household = await HouseholdService.joinByCode(inviteCode.trim(), user.id);
-      setCurrentHousehold(household);
-      onNext();
+      const result = await HouseholdService.joinByCode(inviteCode.trim(), user.id);
+      if (result.pendingApproval) {
+        Alert.alert(
+          'Solicitud enviada',
+          'El admin del hogar debe aprobar tu ingreso. Te notificaremos cuando acepten.',
+          [{ text: 'Entendido', onPress: onNext }]
+        );
+      } else {
+        setCurrentHousehold(result.household);
+        onNext();
+      }
     } catch (error) {
       Alert.alert('Error', error instanceof Error ? error.message : 'Código inválido');
     } finally {

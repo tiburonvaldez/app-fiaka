@@ -1,4 +1,5 @@
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { View, Text, Pressable, StyleSheet, Animated, BackHandler } from 'react-native';
 
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,10 +15,10 @@ export const SIDEBAR_WIDTH = 280;
 type NavItem = { route: string; label: string; emoji: string };
 
 const SECONDARY_NAV: NavItem[] = [
-  { route: '/(tabs)/presupuestos', label: 'Presupuestos', emoji: '🎯' },
+  { route: '/(tabs)/graficos', label: 'Gráficos', emoji: '📊' },
+  { route: '/(tabs)/perfil', label: 'Perfil', emoji: '👤' },
   { route: '/(tabs)/historial', label: 'Búsqueda IA', emoji: '✨' },
   { route: '/(tabs)/papelera', label: 'Papelera', emoji: '🗑️' },
-  { route: '/(tabs)/ajustes', label: 'Ajustes', emoji: '⚙️' },
 ];
 
 type Props = {
@@ -33,19 +34,46 @@ export function Sidebar({ isOpen, onClose }: Props) {
   const { currentHousehold } = useHouseholdStore();
   const { setColorScheme } = useThemeStore();
 
+  const slideAnim = useRef(new Animated.Value(-SIDEBAR_WIDTH)).current;
+  const overlayAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (isOpen) {
+      Animated.parallel([
+        Animated.timing(slideAnim, { toValue: 0, duration: 250, useNativeDriver: false }),
+        Animated.timing(overlayAnim, { toValue: 1, duration: 250, useNativeDriver: false }),
+      ]).start();
+    } else {
+      Animated.parallel([
+        Animated.timing(slideAnim, { toValue: -SIDEBAR_WIDTH, duration: 200, useNativeDriver: false }),
+        Animated.timing(overlayAnim, { toValue: 0, duration: 200, useNativeDriver: false }),
+      ]).start();
+    }
+  }, [isOpen, slideAnim, overlayAnim]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [isOpen, onClose]);
+
   function navigate(route: string) {
     router.push(route as Parameters<typeof router.push>[0]);
     onClose();
   }
 
-  if (!isOpen) return null;
-
   const s = styles(colors, insets.top);
 
   return (
-    <View style={StyleSheet.absoluteFill}>
-      <TouchableOpacity style={s.overlay} onPress={onClose} activeOpacity={1} />
-      <View style={s.sidebar}>
+    <View style={StyleSheet.absoluteFill} pointerEvents={isOpen ? 'auto' : 'none'}>
+      <Animated.View style={[StyleSheet.absoluteFill, s.overlay, { opacity: overlayAnim }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+      </Animated.View>
+
+      <Animated.View style={[s.sidebar, { transform: [{ translateX: slideAnim }] }]}>
         <View style={s.header}>
           <View style={[s.avatar, { backgroundColor: colors.primaryLight }]}>
             <Text style={[Typography.headingSmall, { color: colors.primary }]}>
@@ -72,31 +100,30 @@ export function Sidebar({ isOpen, onClose }: Props) {
 
         <View style={s.nav}>
           {SECONDARY_NAV.map((item) => (
-            <TouchableOpacity
+            <Pressable
               key={item.route}
-              style={s.navItem}
+              style={({ pressed }) => [s.navItem, pressed && { opacity: 0.7 }]}
               onPress={() => navigate(item.route)}
-              activeOpacity={0.7}
             >
               <Text style={s.navEmoji}>{item.emoji}</Text>
               <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>{item.label}</Text>
               <Text style={{ color: colors.textTertiary, marginLeft: 'auto' }}>›</Text>
-            </TouchableOpacity>
+            </Pressable>
           ))}
         </View>
 
         <View style={s.divider} />
 
-        <TouchableOpacity
-          style={s.themeToggle}
+        <Pressable
+          style={({ pressed }) => [s.themeToggle, pressed && { opacity: 0.7 }]}
           onPress={() => { setColorScheme(isDark ? 'light' : 'dark'); onClose(); }}
         >
           <Text style={s.navEmoji}>{isDark ? '☀️' : '🌙'}</Text>
           <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>
             {isDark ? 'Modo claro' : 'Modo oscuro'}
           </Text>
-        </TouchableOpacity>
-      </View>
+        </Pressable>
+      </Animated.View>
     </View>
   );
 }
@@ -104,7 +131,6 @@ export function Sidebar({ isOpen, onClose }: Props) {
 const styles = (colors: ReturnType<typeof useTheme>['colors'], topInset: number) =>
   StyleSheet.create({
     overlay: {
-      ...StyleSheet.absoluteFillObject,
       backgroundColor: colors.overlay,
     },
     sidebar: {

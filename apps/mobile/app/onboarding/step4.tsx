@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
+import { Spinner } from '@/src/components/ui/Spinner';
 
 import * as Notifications from 'expo-notifications';
 
@@ -63,27 +64,27 @@ export default function OnboardingStep4({ onNext, onBack }: Props) {
       </View>
 
       <View style={s.actions}>
-        <TouchableOpacity
+        <Pressable
           style={s.button}
           onPress={handleEnableNotifications}
           disabled={isLoading}
         >
           {isLoading ? (
-            <ActivityIndicator color="#fff" />
+            <Spinner color="#fff" />
           ) : (
             <Text style={s.buttonText}>Activar notificaciones</Text>
           )}
-        </TouchableOpacity>
+        </Pressable>
 
-        <TouchableOpacity style={s.skipButton} onPress={onNext}>
+        <Pressable style={s.skipButton} onPress={onNext}>
           <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>
             Ahora no
           </Text>
-        </TouchableOpacity>
+        </Pressable>
 
-        <TouchableOpacity style={s.backButton} onPress={onBack}>
+        <Pressable style={s.backButton} onPress={onBack}>
           <Text style={[Typography.bodyMedium, { color: colors.textTertiary }]}>Volver</Text>
-        </TouchableOpacity>
+        </Pressable>
       </View>
     </View>
   );

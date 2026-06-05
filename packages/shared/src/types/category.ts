@@ -13,4 +13,5 @@ export type Category = {
   es_sistema: boolean;
   archivada: boolean;
   created_at: string;
+  parent_id: string | null;
 };

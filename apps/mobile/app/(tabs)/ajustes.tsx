@@ -4,7 +4,7 @@ import {
   Text,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   Alert,
   Share,
   Switch,
@@ -16,6 +16,7 @@ import { AuthService } from '@/src/services/auth.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useThemeStore } from '@/src/stores/theme.store';
+import { useSettingsStore } from '@/src/stores/settings.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
 
@@ -25,6 +26,7 @@ export default function AjustesScreen() {
   const { user } = useAuthStore();
   const { currentHousehold } = useHouseholdStore();
   const { setColorScheme } = useThemeStore();
+  const { hapticsEnabled, setHapticsEnabled } = useSettingsStore();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   async function handleLogout() {
@@ -55,11 +57,11 @@ export default function AjustesScreen() {
   const s = styles(colors);
 
   const settingRow = (emoji: string, label: string, onPress: () => void, right?: React.ReactNode) => (
-    <TouchableOpacity style={s.settingRow} onPress={onPress} activeOpacity={0.7}>
+    <Pressable style={s.settingRow} onPress={onPress} activeOpacity={0.7}>
       <Text style={s.settingEmoji}>{emoji}</Text>
       <Text style={[Typography.bodyMedium, { color: colors.textPrimary, flex: 1 }]}>{label}</Text>
       {right ?? <Text style={{ color: colors.textTertiary }}>›</Text>}
-    </TouchableOpacity>
+    </Pressable>
   );
 
   return (
@@ -87,9 +89,9 @@ export default function AjustesScreen() {
           CUENTA
         </Text>
         <View style={[s.group, { backgroundColor: colors.surface }]}>
-          {settingRow('👤', 'Editar perfil', () => {})}
-          {settingRow('🔔', 'Notificaciones', () => {})}
-          {settingRow('💰', 'Moneda preferida', () => {})}
+          {settingRow('👤', 'Editar perfil', () => router.push('/perfil' as Parameters<typeof router.push>[0]))}
+          {settingRow('🏷️', 'Categorías', () => router.push('/categories' as Parameters<typeof router.push>[0]))}
+          {settingRow('💳', 'Métodos de pago', () => router.push('/payment-methods' as Parameters<typeof router.push>[0]))}
           {settingRow('🔒', 'Autenticación biométrica', () => {}, (
             <Switch
               value={user?.biometrico_activo ?? false}
@@ -108,6 +110,13 @@ export default function AjustesScreen() {
           {settingRow(isDark ? '☀️' : '🌙', isDark ? 'Modo claro' : 'Modo oscuro', () =>
             setColorScheme(isDark ? 'light' : 'dark')
           )}
+          {settingRow('📳', 'Vibraciones', () => setHapticsEnabled(!hapticsEnabled), (
+            <Switch
+              value={hapticsEnabled}
+              trackColor={{ true: colors.primary }}
+              onValueChange={setHapticsEnabled}
+            />
+          ))}
         </View>
       </View>
 
@@ -134,7 +143,7 @@ export default function AjustesScreen() {
         </View>
       </View>
 
-      <TouchableOpacity
+      <Pressable
         style={[s.logoutButton, { backgroundColor: colors.errorLight }]}
         onPress={handleLogout}
         disabled={isLoggingOut}
@@ -142,13 +151,13 @@ export default function AjustesScreen() {
         <Text style={[Typography.headingSmall, { color: colors.error }]}>
           Cerrar sesión
         </Text>
-      </TouchableOpacity>
+      </Pressable>
 
-      <TouchableOpacity style={s.deleteAccount}>
+      <Pressable style={s.deleteAccount}>
         <Text style={[Typography.bodySmall, { color: colors.textTertiary }]}>
           Eliminar cuenta
         </Text>
-      </TouchableOpacity>
+      </Pressable>
     </ScrollView>
   );
 }

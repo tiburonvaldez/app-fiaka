@@ -3,15 +3,23 @@ import type { Currency } from '../types';
 const LOCALE_MAP: Record<Currency, string> = {
   ARS: 'es-AR',
   USD: 'en-US',
-  EUR: 'de-DE',
-  otro: 'es-AR',
+  BRL: 'pt-BR',
+  CLP: 'es-CL',
+  COP: 'es-CO',
+  UYU: 'es-UY',
+  PEN: 'es-PE',
+  GBP: 'en-GB',
 };
 
 const CURRENCY_CODE_MAP: Record<Currency, string> = {
   ARS: 'ARS',
   USD: 'USD',
-  EUR: 'EUR',
-  otro: 'ARS',
+  BRL: 'BRL',
+  CLP: 'CLP',
+  COP: 'COP',
+  UYU: 'UYU',
+  PEN: 'PEN',
+  GBP: 'GBP',
 };
 
 export function formatCurrency(amount: number, currency: Currency = 'ARS'): string {

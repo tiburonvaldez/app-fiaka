@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { StyleSheet } from 'react-native';
+import { useEffect, useState } from 'react';
+import { LogBox, StyleSheet } from 'react-native';
 
 import {
   Nunito_400Regular,
@@ -15,8 +15,23 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { useAuth } from '@/src/hooks/useAuth';
 import { useTheme } from '@/src/hooks/useTheme';
+import { useSettingsStore } from '@/src/stores/settings.store';
+import { SplashAnimation } from '@/src/components/ui/SplashAnimation';
+import { Toast } from '@/src/components/ui/Toast';
+
+try { LogBox.ignoreAllLogs(true); } catch (_e) {}
 
 SplashScreen.preventAutoHideAsync();
+
+const SUPPRESS = ['Unsupported top level event type', 'Animated node'];
+try {
+  const _origWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    const msg = args[0] ? String(args[0]) : '';
+    if (SUPPRESS.some(s => msg.includes(s))) return;
+    _origWarn.apply(console, args as Parameters<typeof console.warn>);
+  };
+} catch (_e) {}
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -29,12 +44,29 @@ export default function RootLayout() {
 
   const { isLoading } = useAuth();
   const { colors } = useTheme();
+  const hydrateSettings = useSettingsStore((s) => s.hydrate);
+  const [showCustomSplash, setShowCustomSplash] = useState(true);
+  const appReady = (fontsLoaded || !!fontError) && !isLoading;
 
   useEffect(() => {
-    if ((fontsLoaded || fontError) && !isLoading) {
-      SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded, fontError, isLoading]);
+    try {
+      const orig = ErrorUtils.getGlobalHandler();
+      ErrorUtils.setGlobalHandler((error: Error, isFatal?: boolean) => {
+        const msg = error?.message ?? String(error);
+        if (SUPPRESS.some(s => msg.includes(s))) return;
+        orig?.(error, isFatal ?? false);
+      });
+    } catch (_e) {}
+  }, []);
+
+  useEffect(() => {
+    hydrateSettings();
+  }, []);
+
+
+  useEffect(() => {
+    if (appReady) SplashScreen.hideAsync();
+  }, [appReady]);
 
   if (!fontsLoaded && !fontError) return null;
 
@@ -44,9 +76,10 @@ export default function RootLayout() {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.background },
-          animation: 'ios',
+          animation: 'none',
         }}
       >
+        <Stack.Screen name="index" />
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="onboarding" />
@@ -56,9 +89,17 @@ export default function RootLayout() {
         />
         <Stack.Screen
           name="transaction/[id]"
-          options={{ presentation: 'modal' }}
+          options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
         />
       </Stack>
+
+      {/* Custom animated splash — renders on top until dismissed */}
+      {showCustomSplash && appReady && (
+        <SplashAnimation onDone={() => setShowCustomSplash(false)} />
+      )}
+
+      {/* Global toast — always on top */}
+      <Toast />
     </GestureHandlerRootView>
   );
 }

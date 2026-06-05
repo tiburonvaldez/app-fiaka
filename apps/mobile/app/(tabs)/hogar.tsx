@@ -1,19 +1,22 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
-  RefreshControl,
+  Pressable,
   Alert,
+  Modal,
+  TextInput,
+  Share,
 } from 'react-native';
+import { Spinner } from '@/src/components/ui/Spinner';
 
 import { useRouter } from 'expo-router';
-
 import * as Haptics from 'expo-haptics';
 
 import { formatCurrency } from '@fiaka/shared';
+import type { Debt, Household } from '@fiaka/shared';
 
 import { HouseholdService } from '@/src/services/household.service';
 import { TransactionsService } from '@/src/services/transactions.service';
@@ -21,35 +24,179 @@ import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
-import type { Debt } from '@fiaka/shared';
+
+type Member = {
+  id: string;
+  user_id: string;
+  rol: 'admin' | 'miembro';
+  estado: string;
+  users: { id: string; nombre: string; avatar_url: string | null; email: string } | null;
+};
+
+type PendingMember = {
+  id: string;
+  user_id: string;
+  users: { nombre: string; email: string } | null;
+};
+
+type HouseholdTx = {
+  id: string;
+  tipo: string;
+  monto: number;
+  moneda: string;
+  descripcion: string | null;
+  fecha: string;
+  users: { nombre: string } | null;
+};
+
+type DebtWithUsers = Debt & {
+  deudor: { nombre: string };
+  acreedor: { nombre: string };
+};
 
 export default function HogarScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { user } = useAuthStore();
-  const { currentHousehold } = useHouseholdStore();
-  const [debts, setDebts] = useState<(Debt & { deudor: { nombre: string }; acreedor: { nombre: string } })[]>([]);
-  const [householdTransactions, setHouseholdTransactions] = useState<Array<{ monto: number; tipo: string; descripcion: string | null; fecha: string; id: string }>>([]);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const { currentHousehold, setCurrentHousehold } = useHouseholdStore();
 
-  async function loadData() {
-    if (!currentHousehold) return;
+  const [members, setMembers] = useState<Member[]>([]);
+  const [debts, setDebts] = useState<DebtWithUsers[]>([]);
+  const [householdTxs, setHouseholdTxs] = useState<HouseholdTx[]>([]);
+  const [pendingMembers, setPendingMembers] = useState<PendingMember[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Create modal
+  const [showCreate, setShowCreate] = useState(false);
+  const [createName, setCreateName] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
+
+  // Join modal
+  const [showJoin, setShowJoin] = useState(false);
+  const [joinCode, setJoinCode] = useState('');
+  const [isJoining, setIsJoining] = useState(false);
+
+  const isAdmin = currentHousehold?.admin_user_id === user?.id;
+
+  const loadData = useCallback(async () => {
+    if (!currentHousehold) {
+      setIsLoading(false);
+      return;
+    }
     try {
-      const [debtsData, transactionsData] = await Promise.all([
+      const promises: Promise<unknown>[] = [
+        HouseholdService.getMembers(currentHousehold.id),
         HouseholdService.getDebts(currentHousehold.id),
         TransactionsService.getHousehold(currentHousehold.id, {}),
-      ]);
-      setDebts(debtsData as typeof debts);
-      setHouseholdTransactions(transactionsData as typeof householdTransactions);
+      ];
+      if (isAdmin) promises.push(HouseholdService.getPendingMembers(currentHousehold.id));
+
+      const [membersData, debtsData, txsData, pendingData] = await Promise.all(promises);
+      setMembers((membersData as Member[]).filter((m) => m.estado === 'aceptado'));
+      setDebts(debtsData as DebtWithUsers[]);
+      setHouseholdTxs(txsData as HouseholdTx[]);
+      if (pendingData) setPendingMembers(pendingData as PendingMember[]);
     } catch {
       Alert.alert('Error', 'No se pudieron cargar los datos del hogar');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [currentHousehold, isAdmin]);
+
+  useEffect(() => {
+    setIsLoading(true);
+    loadData();
+  }, [loadData]);
+
+  async function handleCreate() {
+    if (!createName.trim() || !user) return;
+    setIsCreating(true);
+    try {
+      const household = await HouseholdService.create({ nombre: createName.trim() }, user.id);
+      setCurrentHousehold(household as Household);
+      setShowCreate(false);
+      setCreateName('');
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo crear el hogar');
+    } finally {
+      setIsCreating(false);
     }
   }
 
-  async function handleRefresh() {
-    setIsRefreshing(true);
-    await loadData();
-    setIsRefreshing(false);
+  async function handleJoin() {
+    if (!joinCode.trim() || !user) return;
+    setIsJoining(true);
+    try {
+      await HouseholdService.joinByCode(joinCode.trim().toUpperCase(), user.id);
+      setShowJoin(false);
+      setJoinCode('');
+      Alert.alert(
+        'Solicitud enviada',
+        'Tu solicitud fue enviada. El admin del hogar debe aprobarte antes de que puedas acceder.',
+        [{ text: 'Entendido' }]
+      );
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'Código inválido');
+    } finally {
+      setIsJoining(false);
+    }
+  }
+
+  async function handleShareCode() {
+    if (!currentHousehold) return;
+    await Share.share({
+      message: `Unite a mi hogar "${currentHousehold.nombre}" en Fiaka con el código: ${currentHousehold.codigo_invitacion}`,
+    });
+  }
+
+  async function handleApprove(userId: string) {
+    if (!currentHousehold) return;
+    try {
+      await HouseholdService.approveMember(currentHousehold.id, userId);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await loadData();
+    } catch {
+      Alert.alert('Error', 'No se pudo aprobar el miembro');
+    }
+  }
+
+  async function handleReject(userId: string) {
+    if (!currentHousehold) return;
+    Alert.alert('Rechazar solicitud', '¿Estás seguro?', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Rechazar',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await HouseholdService.rejectMember(currentHousehold.id, userId);
+            await loadData();
+          } catch {
+            Alert.alert('Error', 'No se pudo rechazar al miembro');
+          }
+        },
+      },
+    ]);
+  }
+
+  async function handleRemoveMember(memberId: string, memberName: string) {
+    if (!currentHousehold) return;
+    Alert.alert('Expulsar miembro', `¿Expulsar a ${memberName} del hogar?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Expulsar',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await HouseholdService.removeMember(currentHousehold.id, memberId);
+            await loadData();
+          } catch {
+            Alert.alert('Error', 'No se pudo expulsar al miembro');
+          }
+        },
+      },
+    ]);
   }
 
   async function handleMarkDebtPaid(debtId: string) {
@@ -62,26 +209,116 @@ export default function HogarScreen() {
     }
   }
 
-  useEffect(() => { loadData(); }, [currentHousehold]);
-
   const s = styles(colors);
 
+  // ── Sin hogar ──────────────────────────────────────────────
   if (!currentHousehold) {
     return (
-      <View style={s.empty}>
-        <Text style={{ fontSize: 48 }}>🏠</Text>
-        <Text style={[Typography.headingMedium, { color: colors.textPrimary, textAlign: 'center' }]}>
-          No tenés un hogar todavía
-        </Text>
-        <Text style={[Typography.bodyMedium, { color: colors.textSecondary, textAlign: 'center' }]}>
-          Creá o unite a un hogar desde los ajustes
-        </Text>
-        <TouchableOpacity
-          style={[s.button, { backgroundColor: colors.primary }]}
-          onPress={() => router.push('/(tabs)/ajustes' as Parameters<typeof router.push>[0])}
-        >
-          <Text style={[Typography.headingSmall, { color: '#fff' }]}>Configurar hogar</Text>
-        </TouchableOpacity>
+      <View style={s.container}>
+        <View style={s.emptyState}>
+          <Text style={{ fontSize: 56 }}>🏠</Text>
+          <Text style={[Typography.headingLarge, { color: colors.textPrimary, textAlign: 'center' }]}>
+            Sin hogar todavía
+          </Text>
+          <Text style={[Typography.bodyMedium, { color: colors.textSecondary, textAlign: 'center' }]}>
+            Creá un hogar o unite con el código de invitación de alguien
+          </Text>
+          <View style={s.emptyActions}>
+            <Pressable
+              style={[s.emptyBtn, { backgroundColor: colors.primary }]}
+              onPress={() => setShowCreate(true)}
+            >
+              <Text style={[Typography.headingSmall, { color: '#fff' }]}>+ Crear hogar</Text>
+            </Pressable>
+            <Pressable
+              style={[s.emptyBtn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]}
+              onPress={() => setShowJoin(true)}
+            >
+              <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>Unirme con código</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Modal crear */}
+        <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
+          <View style={s.modalOverlay}>
+            <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
+              <Text style={[Typography.headingMedium, { color: colors.textPrimary, marginBottom: Spacing[4] }]}>
+                Crear hogar
+              </Text>
+              <TextInput
+                style={[s.modalInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                placeholder="Nombre del hogar (ej: Casa Rodríguez)"
+                placeholderTextColor={colors.textTertiary}
+                value={createName}
+                onChangeText={setCreateName}
+                autoFocus
+            onBlur={() => {}}
+              />
+              <View style={s.modalActions}>
+                <Pressable style={[s.modalBtn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]} onPress={() => setShowCreate(false)}>
+                  <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
+                </Pressable>
+                <Pressable
+                  style={[s.modalBtn, { backgroundColor: colors.primary }, (!createName.trim() || isCreating) && { opacity: 0.6 }]}
+                  onPress={handleCreate}
+                  disabled={!createName.trim() || isCreating}
+                >
+                  {isCreating
+                    ? <Spinner color="#fff" />
+                    : <Text style={[Typography.label, { color: '#fff' }]}>Crear</Text>}
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Modal unirse */}
+        <Modal visible={showJoin} transparent animationType="slide" onRequestClose={() => setShowJoin(false)}>
+          <View style={s.modalOverlay}>
+            <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
+              <Text style={[Typography.headingMedium, { color: colors.textPrimary, marginBottom: Spacing[2] }]}>
+                Unirme con código
+              </Text>
+              <Text style={[Typography.bodySmall, { color: colors.textSecondary, marginBottom: Spacing[4] }]}>
+                Pedile el código de invitación al admin del hogar
+              </Text>
+              <TextInput
+                style={[s.modalInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                placeholder="Código (ej: AB12CD)"
+                placeholderTextColor={colors.textTertiary}
+                value={joinCode}
+                onChangeText={(t) => setJoinCode(t.toUpperCase())}
+                autoCapitalize="characters"
+                autoFocus
+                onBlur={() => {}}
+              />
+              <View style={s.modalActions}>
+                <Pressable style={[s.modalBtn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]} onPress={() => setShowJoin(false)}>
+                  <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
+                </Pressable>
+                <Pressable
+                  style={[s.modalBtn, { backgroundColor: colors.primary }, (!joinCode.trim() || isJoining) && { opacity: 0.6 }]}
+                  onPress={handleJoin}
+                  disabled={!joinCode.trim() || isJoining}
+                >
+                  {isJoining
+                    ? <Spinner color="#fff" />
+                    : <Text style={[Typography.label, { color: '#fff' }]}>Enviar solicitud</Text>}
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      </View>
+    );
+  }
+
+  // ── Con hogar ──────────────────────────────────────────────
+  if (isLoading) {
+    return (
+      <View style={[s.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <Spinner color={colors.primary} />
       </View>
     );
   }
@@ -90,80 +327,195 @@ export default function HogarScreen() {
     <ScrollView
       style={s.container}
       contentContainerStyle={s.content}
-      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}
     >
+      {/* Tarjeta del hogar */}
       <View style={[s.householdCard, { backgroundColor: colors.primary }]}>
-        <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12 }}>Hogar</Text>
-        <Text style={[Typography.headingLarge, { color: '#fff' }]}>{currentHousehold.nombre}</Text>
-        <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, marginTop: 4 }}>
-          Código: {currentHousehold.codigo_invitacion}
+        <Text style={[Typography.caption, { color: 'rgba(255,255,255,0.75)' }]}>Mi hogar</Text>
+        <Text style={[Typography.headingLarge, { color: '#fff', marginTop: 2 }]}>
+          {currentHousehold.nombre}
         </Text>
+        <View style={s.codeRow}>
+          <View>
+            <Text style={[Typography.caption, { color: 'rgba(255,255,255,0.6)' }]}>Código de invitación</Text>
+            <Text style={[Typography.headingSmall, { color: '#fff', letterSpacing: 2 }]}>
+              {currentHousehold.codigo_invitacion}
+            </Text>
+          </View>
+          <Pressable style={s.shareBtn} onPress={handleShareCode}>
+            <Text style={[Typography.label, { color: '#fff' }]}>Compartir</Text>
+          </Pressable>
+        </View>
       </View>
 
-      {debts.length > 0 && (
+      {/* Solicitudes pendientes (solo admin) */}
+      {isAdmin && pendingMembers.length > 0 && (
         <View style={s.section}>
-          <Text style={[Typography.headingSmall, { color: colors.textPrimary, marginBottom: Spacing[3] }]}>
-            Deudas internas
+          <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
+            Solicitudes pendientes ({pendingMembers.length})
           </Text>
-          {debts.map((debt) => (
-            <View key={debt.id} style={[s.debtCard, { backgroundColor: colors.surface }]}>
-              <View style={s.debtInfo}>
-                <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>
-                  <Text style={{ fontWeight: '700' }}>{debt.deudor.nombre}</Text>
-                  {' le debe a '}
-                  <Text style={{ fontWeight: '700' }}>{debt.acreedor.nombre}</Text>
-                </Text>
-                <Text style={[Typography.amountSmall, { color: colors.expense }]}>
-                  {formatCurrency(debt.monto, 'ARS')}
+          {pendingMembers.map((pm) => (
+            <View key={pm.id} style={[s.memberRow, { backgroundColor: colors.warningLight }]}>
+              <View style={[s.avatar, { backgroundColor: colors.warning + '40' }]}>
+                <Text style={[Typography.headingSmall, { color: colors.warning }]}>
+                  {(pm.users?.nombre ?? '?').charAt(0).toUpperCase()}
                 </Text>
               </View>
-              {(debt.deudor_user_id === user?.id || debt.acreedor_user_id === user?.id) && (
-                <TouchableOpacity
-                  style={[s.payButton, { backgroundColor: colors.successLight }]}
-                  onPress={() => handleMarkDebtPaid(debt.id)}
+              <View style={{ flex: 1 }}>
+                <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>
+                  {pm.users?.nombre ?? 'Desconocido'}
+                </Text>
+                <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                  {pm.users?.email}
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: Spacing[2] }}>
+                <Pressable
+                  style={[s.actionBtn, { backgroundColor: colors.successLight }]}
+                  onPress={() => handleApprove(pm.user_id)}
                 >
-                  <Text style={[Typography.label, { color: colors.success }]}>✓ Saldar</Text>
-                </TouchableOpacity>
-              )}
+                  <Text style={[Typography.label, { color: colors.success }]}>✓</Text>
+                </Pressable>
+                <Pressable
+                  style={[s.actionBtn, { backgroundColor: colors.errorLight }]}
+                  onPress={() => handleReject(pm.user_id)}
+                >
+                  <Text style={[Typography.label, { color: colors.error }]}>✕</Text>
+                </Pressable>
+              </View>
             </View>
           ))}
         </View>
       )}
 
+      {/* Miembros */}
+      <View style={s.section}>
+        <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
+          Miembros ({members.length})
+        </Text>
+        <View style={[s.card, { backgroundColor: colors.surface }]}>
+          {members.map((member, i) => {
+            const isMe = member.user_id === user?.id;
+            const isAdminMember = member.rol === 'admin';
+            const nombre = member.users?.nombre ?? 'Desconocido';
+            const isLast = i === members.length - 1;
+            return (
+              <View
+                key={member.id}
+                style={[
+                  s.memberCard,
+                  !isLast && { borderBottomWidth: 1, borderBottomColor: colors.border },
+                ]}
+              >
+                <View style={[s.avatar, { backgroundColor: isAdminMember ? colors.primaryLight : colors.surfaceElevated }]}>
+                  <Text style={[Typography.headingSmall, { color: isAdminMember ? colors.primary : colors.textSecondary }]}>
+                    {nombre.charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing[2] }}>
+                    <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>
+                      {nombre}{isMe ? ' (vos)' : ''}
+                    </Text>
+                    {isAdminMember && (
+                      <View style={[s.rolBadge, { backgroundColor: colors.primaryLight }]}>
+                        <Text style={[Typography.caption, { color: colors.primary }]}>Admin</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text style={[Typography.caption, { color: colors.textTertiary }]}>
+                    {member.users?.email}
+                  </Text>
+                </View>
+                {isAdmin && !isMe && (
+                  <Pressable onPress={() => handleRemoveMember(member.user_id, nombre)}>
+                    <Text style={[Typography.caption, { color: colors.error }]}>Expulsar</Text>
+                  </Pressable>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* Deudas */}
+      {debts.length > 0 && (
+        <View style={s.section}>
+          <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
+            Deudas entre miembros
+          </Text>
+          {debts.map((debt) => {
+            const isInvolved = debt.deudor_user_id === user?.id || debt.acreedor_user_id === user?.id;
+            return (
+              <View key={debt.id} style={[s.debtCard, { backgroundColor: colors.surface }]}>
+                <View style={s.debtInfo}>
+                  <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>
+                    <Text style={{ fontWeight: '700' }}>{debt.deudor.nombre}</Text>
+                    {' le debe a '}
+                    <Text style={{ fontWeight: '700' }}>{debt.acreedor.nombre}</Text>
+                  </Text>
+                  <Text style={[Typography.amountSmall, { color: colors.expense }]}>
+                    {formatCurrency(debt.monto, debt.moneda)}
+                  </Text>
+                </View>
+                {isInvolved && (
+                  <Pressable
+                    style={[s.actionBtn, { backgroundColor: colors.successLight, paddingHorizontal: Spacing[3] }]}
+                    onPress={() => handleMarkDebtPaid(debt.id)}
+                  >
+                    <Text style={[Typography.label, { color: colors.success }]}>✓ Saldar</Text>
+                  </Pressable>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      )}
+
+      {/* Gastos del hogar */}
       <View style={s.section}>
         <View style={s.sectionHeader}>
           <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
             Gastos del hogar
           </Text>
-          <TouchableOpacity
+          <Pressable
             onPress={() => router.push('/transaction/new?compartida=true' as Parameters<typeof router.push>[0])}
           >
             <Text style={[Typography.label, { color: colors.primary }]}>+ Agregar</Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
-        {householdTransactions.slice(0, 10).map((t) => (
-          <TouchableOpacity
-            key={t.id}
-            style={[s.transactionRow, { backgroundColor: colors.surface }]}
-            onPress={() => router.push(`/transaction/${t.id}` as Parameters<typeof router.push>[0])}
-          >
-            <View style={[s.iconContainer, { backgroundColor: colors.expenseLight }]}>
-              <Text style={{ fontSize: 18 }}>🏠</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]} numberOfLines={1}>
-                {t.descripcion ?? 'Sin descripción'}
-              </Text>
-              <Text style={[Typography.caption, { color: colors.textSecondary }]}>
-                {new Date(t.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}
-              </Text>
-            </View>
-            <Text style={[Typography.amountSmall, { color: t.tipo === 'ingreso' ? colors.income : colors.expense }]}>
-              {formatCurrency(t.monto, 'ARS')}
+        {householdTxs.length === 0 ? (
+          <View style={[s.emptyInline, { backgroundColor: colors.surface }]}>
+            <Text style={{ fontSize: 32 }}>📋</Text>
+            <Text style={[Typography.bodySmall, { color: colors.textSecondary, textAlign: 'center' }]}>
+              Sin gastos del hogar todavía
             </Text>
-          </TouchableOpacity>
-        ))}
+          </View>
+        ) : (
+          householdTxs.slice(0, 10).map((t) => (
+            <Pressable
+              key={t.id}
+              style={[s.txRow, { backgroundColor: colors.surface }]}
+              onPress={() => router.push(`/transaction/${t.id}` as Parameters<typeof router.push>[0])}
+              activeOpacity={0.7}
+            >
+              <View style={[s.txIcon, { backgroundColor: t.tipo === 'ingreso' ? colors.incomeLight : colors.expenseLight }]}>
+                <Text style={{ fontSize: 18 }}>🏠</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {t.descripcion ?? 'Sin descripción'}
+                </Text>
+                <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                  {t.users?.nombre ?? 'Desconocido'} · {new Date(t.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}
+                </Text>
+              </View>
+              <Text style={[Typography.amountSmall, { color: t.tipo === 'ingreso' ? colors.income : colors.expense }]}>
+                {t.tipo === 'egreso' ? '-' : '+'}{formatCurrency(t.monto, t.moneda as Parameters<typeof formatCurrency>[1])}
+              </Text>
+            </Pressable>
+          ))
+        )}
       </View>
     </ScrollView>
   );
@@ -172,32 +524,142 @@ export default function HogarScreen() {
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    content: { padding: Spacing[4], gap: Spacing[5] },
-    empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing[4], padding: Spacing[6] },
-    button: { padding: Spacing[4], borderRadius: BorderRadius.md, paddingHorizontal: Spacing[6] },
-    householdCard: { borderRadius: BorderRadius['2xl'], padding: Spacing[5], ...Shadow.lg },
-    section: { gap: Spacing[2] },
-    sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing[2] },
-    debtCard: {
-      borderRadius: BorderRadius.lg,
-      padding: Spacing[4],
-      gap: Spacing[3],
-      ...Shadow.sm,
+    content: { padding: Spacing[4], gap: Spacing[5], paddingBottom: 32 },
+
+    emptyState: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Spacing[4],
+      padding: Spacing[6],
     },
-    debtInfo: { gap: Spacing[1] },
-    payButton: {
-      alignSelf: 'flex-start',
+    emptyActions: { width: '100%', gap: Spacing[3], marginTop: Spacing[2] },
+    emptyBtn: {
+      padding: Spacing[4],
+      borderRadius: BorderRadius.xl,
+      alignItems: 'center',
+    },
+
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.5)',
+      justifyContent: 'flex-end',
+    },
+    modalCard: {
+      borderTopLeftRadius: BorderRadius['2xl'],
+      borderTopRightRadius: BorderRadius['2xl'],
+      padding: Spacing[5],
+      paddingBottom: Spacing[8],
+      gap: Spacing[3],
+    },
+    modalInput: {
+      borderWidth: 1,
+      borderRadius: BorderRadius.md,
+      padding: Spacing[3],
+      ...Typography.bodyMedium,
+    },
+    modalActions: { flexDirection: 'row', gap: Spacing[3] },
+    modalBtn: {
+      flex: 1,
+      padding: Spacing[3],
+      borderRadius: BorderRadius.md,
+      alignItems: 'center',
+    },
+
+    householdCard: {
+      borderRadius: BorderRadius['2xl'],
+      padding: Spacing[5],
+      gap: Spacing[3],
+      ...Shadow.lg,
+    },
+    codeRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      justifyContent: 'space-between',
+      paddingTop: Spacing[2],
+      borderTopWidth: 1,
+      borderTopColor: 'rgba(255,255,255,0.2)',
+    },
+    shareBtn: {
+      backgroundColor: 'rgba(255,255,255,0.2)',
       paddingHorizontal: Spacing[3],
       paddingVertical: Spacing[2],
       borderRadius: BorderRadius.full,
     },
-    transactionRow: {
+
+    section: { gap: Spacing[3] },
+    sectionHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+
+    card: { borderRadius: BorderRadius.xl, overflow: 'hidden', ...Shadow.sm },
+    memberCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: Spacing[4],
+      gap: Spacing[3],
+    },
+    memberRow: {
       flexDirection: 'row',
       alignItems: 'center',
       padding: Spacing[3],
       borderRadius: BorderRadius.lg,
       gap: Spacing[3],
-      marginBottom: Spacing[2],
+      ...Shadow.sm,
     },
-    iconContainer: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+    avatar: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    rolBadge: {
+      paddingHorizontal: Spacing[2],
+      paddingVertical: 2,
+      borderRadius: BorderRadius.sm,
+    },
+    actionBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+
+    debtCard: {
+      borderRadius: BorderRadius.lg,
+      padding: Spacing[4],
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing[3],
+      ...Shadow.sm,
+    },
+    debtInfo: { flex: 1, gap: Spacing[1] },
+
+    emptyInline: {
+      alignItems: 'center',
+      padding: Spacing[5],
+      borderRadius: BorderRadius.xl,
+      gap: Spacing[2],
+    },
+
+    txRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: Spacing[3],
+      borderRadius: BorderRadius.lg,
+      gap: Spacing[3],
+      ...Shadow.sm,
+    },
+    txIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
   });
+

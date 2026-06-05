@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
+import { fetch as expoFetch } from 'expo/fetch';
 
 import type { Database } from '@fiaka/database';
 
@@ -16,5 +17,7 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
+    flowType: 'pkce',
   },
+  global: { fetch: expoFetch as unknown as typeof fetch },
 });

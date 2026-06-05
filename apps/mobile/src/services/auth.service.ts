@@ -1,17 +1,20 @@
 import * as LocalAuthentication from 'expo-local-authentication';
+import * as WebBrowser from 'expo-web-browser';
+import { makeRedirectUri } from 'expo-auth-session';
+import { fetch as expoFetch } from 'expo/fetch';
 
 import type { LoginInput, RegisterInput } from '@fiaka/shared';
 
 import { supabase } from './supabase';
 
+WebBrowser.maybeCompleteAuthSession();
+
 export const AuthService = {
-  async signUp({ email, password, nombre }: RegisterInput) {
+  async signUp({ email, password, nombre, apellido }: RegisterInput) {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: {
-        data: { nombre },
-      },
+      options: { data: { nombre, apellido } },
     });
     if (error) throw error;
     return data;
@@ -28,11 +31,73 @@ export const AuthService = {
     if (error) throw error;
   },
 
-  async resetPassword(email: string) {
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: 'fiaka://reset-password',
+  async signOutLocal() {
+    await supabase.auth.signOut({ scope: 'local' });
+  },
+
+  async signInWithGoogle() {
+    const redirectTo = makeRedirectUri({ scheme: 'fiaka', path: 'auth/callback' });
+
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo, skipBrowserRedirect: true },
+    });
+
+    if (error || !data.url) throw error ?? new Error('No se pudo iniciar Google');
+
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+
+    if (result.type === 'success' && result.url) {
+      const { error: sessionError } = await supabase.auth.exchangeCodeForSession(result.url);
+      if (sessionError) throw sessionError;
+    }
+  },
+
+  async sendPasswordResetOtp(email: string) {
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false },
     });
     if (error) throw error;
+  },
+
+  async verifyPasswordResetOtp(email: string, token: string) {
+    const { error } = await supabase.auth.verifyOtp({
+      email,
+      token,
+      type: 'email',
+    });
+    if (error) throw error;
+  },
+
+  // Llama directamente a la REST API de Supabase con expo/fetch
+  // Evita los bugs del cliente JS en modo PKCE con sesiones de recovery
+  async updatePasswordDirect(newPassword: string): Promise<void> {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) throw new Error('Sesión expirada. Pedí un nuevo código.');
+
+    const url = process.env['EXPO_PUBLIC_SUPABASE_URL']!;
+    const key = process.env['EXPO_PUBLIC_SUPABASE_ANON_KEY']!;
+
+    const response = await (expoFetch as unknown as typeof fetch)(
+      `${url}/auth/v1/user`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`,
+          'apikey': key,
+        },
+        body: JSON.stringify({ password: newPassword }),
+      }
+    );
+
+    if (!response.ok) {
+      const data = await response.json() as { message?: string; msg?: string; error_description?: string };
+      throw new Error(
+        data.message ?? data.msg ?? data.error_description ?? 'No se pudo actualizar la contraseña'
+      );
+    }
   },
 
   async getSession() {

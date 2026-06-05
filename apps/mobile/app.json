@@ -2,12 +2,15 @@
   "expo": {
     "name": "Fiaka",
     "slug": "fiaka",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "fiaka",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "description": "Gestión financiera familiar — controlá tus ingresos, egresos, presupuestos y gastos compartidos.",
+    "primaryColor": "#2563EB",
+    "privacy": "unlisted",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
@@ -57,7 +60,8 @@
         {
           "faceIDPermission": "Permitir autenticación con Face ID"
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true

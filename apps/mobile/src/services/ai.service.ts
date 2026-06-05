@@ -1,6 +1,4 @@
-import type { Transaction } from '@fiaka/shared';
-
-const ANTHROPIC_API_KEY = process.env['EXPO_PUBLIC_ANTHROPIC_API_KEY'];
+import { supabase } from './supabase';
 
 type OcrResult = {
   monto_detectado: number | null;
@@ -15,108 +13,49 @@ type SearchResult = {
   transacciones_filtradas: string[];
 };
 
+type TransactionSummaryItem = {
+  id: string;
+  tipo: string;
+  monto: number;
+  moneda: string;
+  fecha: string;
+  descripcion: string | null;
+  categoria?: string | null;
+};
+
+async function callAiProxy<T>(body: Record<string, unknown>): Promise<T> {
+  // invoke() inyecta el header Authorization automáticamente desde la sesión activa
+  const { data, error } = await supabase.functions.invoke<T>('ai-proxy', { body });
+
+  if (error) {
+    // Fix #8: detectar 401 (sesión expirada) y forzar re-login en lugar de mostrar error genérico.
+    // FunctionsHttpError expone el Response original en `.context`.
+    const httpStatus = (error as { context?: { status?: number } }).context?.status;
+    if (httpStatus === 401) {
+      // Limpiar la sesión local para que useAuth redirija al login automáticamente
+      supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      throw new Error('Tu sesión expiró. Iniciá sesión nuevamente.');
+    }
+    throw new Error(error.message ?? 'Error en el servicio de IA');
+  }
+
+  if (!data) throw new Error('Respuesta vacía del servicio de IA');
+  return data;
+}
+
 export const AiService = {
   async extractFromReceipt(base64Image: string): Promise<OcrResult> {
-    if (!ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY no configurado');
-
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: 'claude-haiku-4-5-20251001',
-        max_tokens: 1024,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'image',
-                source: {
-                  type: 'base64',
-                  media_type: 'image/jpeg',
-                  data: base64Image,
-                },
-              },
-              {
-                type: 'text',
-                text: `Analizá este comprobante/ticket y extraé la siguiente información en JSON:
-{
-  "monto_detectado": número (monto total, null si no encontrás),
-  "texto": "texto completo del ticket",
-  "confianza": número entre 0 y 1 indicando tu confianza en el monto detectado,
-  "fecha_detectada": "YYYY-MM-DD" (null si no encontrás),
-  "establecimiento": "nombre del comercio" (null si no encontrás)
-}
-Respondé SOLO con el JSON, sin texto adicional.`,
-              },
-            ],
-          },
-        ],
-      }),
-    });
-
-    if (!response.ok) throw new Error('Error al procesar imagen con IA');
-
-    const result = (await response.json()) as { content: Array<{ text: string }> };
-    const text = result.content[0]?.text ?? '{}';
-
-    return JSON.parse(text) as OcrResult;
+    return callAiProxy<OcrResult>({ action: 'ocr', base64Image });
   },
 
   async searchTransactions(
     query: string,
-    transactions: Transaction[]
+    transactions: TransactionSummaryItem[]
   ): Promise<SearchResult> {
-    if (!ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY no configurado');
-
-    const transactionsSummary = transactions.slice(0, 200).map((t) => ({
-      id: t.id,
-      tipo: t.tipo,
-      monto: t.monto,
-      moneda: t.moneda,
-      fecha: t.fecha,
-      descripcion: t.descripcion,
-      categoria_id: t.categoria_id,
-    }));
-
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: 'claude-haiku-4-5-20251001',
-        max_tokens: 2048,
-        messages: [
-          {
-            role: 'user',
-            content: `Sos un asistente de finanzas personales. El usuario tiene estas transacciones:
-${JSON.stringify(transactionsSummary, null, 2)}
-
-Pregunta del usuario: "${query}"
-
-Respondé en JSON con este formato:
-{
-  "respuesta": "respuesta en español en lenguaje natural respondiendo la pregunta",
-  "transacciones_filtradas": ["id1", "id2"] (IDs de las transacciones relevantes, array vacío si no aplica)
-}
-Respondé SOLO con el JSON.`,
-          },
-        ],
-      }),
+    return callAiProxy<SearchResult>({
+      action: 'search',
+      query,
+      transactions: transactions.slice(0, 200),
     });
-
-    if (!response.ok) throw new Error('Error en búsqueda IA');
-
-    const result = (await response.json()) as { content: Array<{ text: string }> };
-    const text = result.content[0]?.text ?? '{}';
-
-    return JSON.parse(text) as SearchResult;
   },
 };

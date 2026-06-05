@@ -1,160 +1,144 @@
-import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useRouter, usePathname } from 'expo-router';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useHaptics } from '@/src/hooks/useHaptics';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Shadow, Typography } from '@/src/theme';
+import { Shadow } from '@/src/theme';
 
-type Tab = {
-  route: string;
-  label: string;
-  emoji: string;
-};
+type Tab = { route: string; path: string; label: string; emoji: string };
 
 const TABS: Tab[] = [
-  { route: '/(tabs)', label: 'Inicio', emoji: '🏠' },
-  { route: '/(tabs)/personal', label: 'Movim.', emoji: '📋' },
-  { route: '/(tabs)/graficos', label: 'Gráficos', emoji: '📊' },
-  { route: '/(tabs)/hogar', label: 'Hogar', emoji: '🏡' },
-  { route: '/(tabs)/perfil', label: 'Perfil', emoji: '👤' },
+  { route: '/(tabs)',               path: '/',             label: 'Inicio',       emoji: '🏠' },
+  { route: '/(tabs)/personal',      path: '/personal',     label: 'Movimientos',  emoji: '📋' },
+  { route: '/(tabs)/hogar',         path: '/hogar',        label: 'Hogar',        emoji: '👥' },
+  { route: '/(tabs)/presupuestos',  path: '/presupuestos', label: 'Presupuestos', emoji: '🎯' },
+  { route: '/(tabs)/ajustes',       path: '/ajustes',      label: 'Ajustes',      emoji: '⚙️' },
 ];
 
-type Props = {
-  onPressAdd: () => void;
-};
+function TabItem({
+  tab,
+  active,
+  onPress,
+  colors,
+}: {
+  tab: Tab;
+  active: boolean;
+  onPress: () => void;
+  colors: ReturnType<typeof useTheme>['colors'];
+}) {
+  const scale = useSharedValue(1);
+  const wasActive = useRef(active);
 
-export function CustomTabBar({ onPressAdd }: Props) {
+  useEffect(() => {
+    if (active && !wasActive.current) {
+      scale.value = withSequence(
+        withSpring(1.28, { damping: 5, stiffness: 380 }),
+        withSpring(1, { damping: 10, stiffness: 260 }),
+      );
+    }
+    wasActive.current = active;
+  }, [active]);
+
+  const emojiStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.tab, pressed && { opacity: 0.7 }]}
+      onPress={onPress}
+      accessibilityRole="tab"
+      accessibilityLabel={tab.label}
+      accessibilityState={{ selected: active }}
+    >
+      <Animated.Text style={[styles.tabEmoji, { opacity: active ? 1 : 0.45 }, emojiStyle]}>
+        {tab.emoji}
+      </Animated.Text>
+      <Text style={[styles.tabLabel, { color: active ? colors.primary : colors.textTertiary }]}>
+        {tab.label}
+      </Text>
+      {active && (
+        <View style={[styles.activePill, { backgroundColor: colors.primary }]} />
+      )}
+    </Pressable>
+  );
+}
+
+export function CustomTabBar() {
   const { colors } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const haptics = useHaptics();
 
-  const isActive = (route: string) => {
-    if (route === '/(tabs)') return pathname === '/' || pathname === '/(tabs)' || pathname === '/(tabs)/index';
-    return pathname.startsWith(route);
+  const isActive = (tab: Tab) => {
+    if (tab.path === '/') return pathname === '/' || pathname === '/index';
+    return pathname === tab.path || pathname.startsWith(tab.path + '/');
   };
 
-  const s = styles(colors, insets.bottom);
+  function handlePress(tab: Tab) {
+    if (!isActive(tab)) haptics.light();
+    router.push(tab.route as Parameters<typeof router.push>[0]);
+  }
 
   return (
-    <View style={s.container}>
-      {/* Left side: Inicio + Movim. */}
-      <View style={s.side}>
-        {TABS.slice(0, 2).map((tab) => {
-          const active = isActive(tab.route);
-          return (
-            <TouchableOpacity
-              key={tab.route}
-              style={s.tab}
-              onPress={() => router.push(tab.route as Parameters<typeof router.push>[0])}
-              activeOpacity={0.7}
-            >
-              <Text style={[s.tabEmoji, active && s.tabEmojiActive]}>{tab.emoji}</Text>
-              <Text style={[s.tabLabel, active && { color: colors.primary }]}>{tab.label}</Text>
-              {active && <View style={[s.activeDot, { backgroundColor: colors.primary }]} />}
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {/* Center: botón + */}
-      <View style={s.centerWrapper}>
-        <TouchableOpacity style={[s.addButton, { backgroundColor: colors.primary }]} onPress={onPressAdd} activeOpacity={0.85}>
-          <Text style={s.addIcon}>+</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Right side: Gráficos + Hogar + Perfil */}
-      <View style={s.side}>
-        {TABS.slice(2).map((tab) => {
-          const active = isActive(tab.route);
-          return (
-            <TouchableOpacity
-              key={tab.route}
-              style={s.tab}
-              onPress={() => router.push(tab.route as Parameters<typeof router.push>[0])}
-              activeOpacity={0.7}
-            >
-              <Text style={[s.tabEmoji, active && s.tabEmojiActive]}>{tab.emoji}</Text>
-              <Text style={[s.tabLabel, active && { color: colors.primary }]}>{tab.label}</Text>
-              {active && <View style={[s.activeDot, { backgroundColor: colors.primary }]} />}
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+          paddingBottom: insets.bottom > 0 ? insets.bottom : 8,
+        },
+      ]}
+      accessibilityRole="tablist"
+    >
+      {TABS.map((tab) => (
+        <TabItem
+          key={tab.route}
+          tab={tab}
+          active={isActive(tab)}
+          onPress={() => handlePress(tab)}
+          colors={colors}
+        />
+      ))}
     </View>
   );
 }
 
-const styles = (colors: ReturnType<typeof useTheme>['colors'], bottomInset: number) =>
-  StyleSheet.create({
-    container: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: colors.surface,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-      paddingBottom: bottomInset > 0 ? bottomInset : 8,
-      paddingTop: 8,
-      paddingHorizontal: 4,
-      ...Shadow.md,
-    },
-    side: {
-      flex: 1,
-      flexDirection: 'row',
-      justifyContent: 'space-around',
-    },
-    tab: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingVertical: 4,
-      gap: 2,
-      position: 'relative',
-    },
-    tabEmoji: {
-      fontSize: 22,
-      opacity: 0.45,
-    },
-    tabEmojiActive: {
-      opacity: 1,
-    },
-    tabLabel: {
-      fontSize: 9,
-      fontWeight: '600',
-      color: colors.textTertiary,
-    },
-    activeDot: {
-      position: 'absolute',
-      bottom: -2,
-      width: 4,
-      height: 4,
-      borderRadius: 2,
-    },
-    centerWrapper: {
-      width: 72,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: -20,
-    },
-    addButton: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      alignItems: 'center',
-      justifyContent: 'center',
-      shadowColor: '#2563EB',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.4,
-      shadowRadius: 10,
-      elevation: 8,
-    },
-    addIcon: {
-      color: '#FFFFFF',
-      fontSize: 28,
-      lineHeight: 32,
-      fontWeight: '300',
-      marginTop: Platform.OS === 'android' ? -2 : 0,
-    },
-  });
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    paddingTop: 8,
+    paddingHorizontal: 4,
+    ...Shadow.md,
+  },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
+    gap: 2,
+    position: 'relative',
+    minHeight: 44,
+  },
+  tabEmoji: { fontSize: 20 },
+  tabLabel: { fontSize: 9, fontWeight: '600' },
+  activePill: {
+    position: 'absolute',
+    bottom: -2,
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+  },
+});

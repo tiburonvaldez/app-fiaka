@@ -4,25 +4,198 @@ import {
   Text,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   Alert,
   Switch,
+  Modal,
+  TextInput,
+  Share,
 } from 'react-native';
+import { Spinner } from '@/src/components/ui/Spinner';
 
 import { useRouter } from 'expo-router';
 
 import { AuthService } from '@/src/services/auth.service';
+import { useNotifications } from '@/src/hooks/useNotifications';
+import { UserService } from '@/src/services/user.service';
+import { HouseholdService } from '@/src/services/household.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
+import { useThemeStore } from '@/src/stores/theme.store';
+import { useSyncStore } from '@/src/stores/sync.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import type { Currency, User, NotificationsConfig } from '@fiaka/shared';
+
+const CURRENCIES: Array<{ value: Currency; label: string; flag: string; symbol: string }> = [
+  { value: 'ARS', label: 'Peso argentino',    flag: '🇦🇷', symbol: '$'   },
+  { value: 'USD', label: 'Dólar',             flag: '🇺🇸', symbol: 'US$' },
+  { value: 'BRL', label: 'Real brasileño',    flag: '🇧🇷', symbol: 'R$'  },
+  { value: 'CLP', label: 'Peso chileno',      flag: '🇨🇱', symbol: 'CL$' },
+  { value: 'COP', label: 'Peso colombiano',   flag: '🇨🇴', symbol: 'CO$' },
+  { value: 'UYU', label: 'Peso uruguayo',     flag: '🇺🇾', symbol: '$U'  },
+  { value: 'PEN', label: 'Sol peruano',       flag: '🇵🇪', symbol: 'S/'  },
+  { value: 'GBP', label: 'Libra esterlina',   flag: '🇬🇧', symbol: '£'   },
+];
+
+type ThemeOption = 'system' | 'light' | 'dark';
+
+const THEME_OPTIONS: { value: ThemeOption; label: string; emoji: string; description: string }[] = [
+  { value: 'system', label: 'Sistema', emoji: '⚙️', description: 'Sigue la configuración del dispositivo' },
+  { value: 'light', label: 'Claro', emoji: '☀️', description: 'Siempre modo claro' },
+  { value: 'dark', label: 'Oscuro', emoji: '🌙', description: 'Siempre modo oscuro' },
+];
+
+const NOTIFICATION_OPTIONS: {
+  key: keyof NotificationsConfig;
+  emoji: string;
+  label: string;
+  description: string;
+}[] = [
+  { key: 'egresos_recurrentes', emoji: '🔁', label: 'Egresos recurrentes', description: 'Recordatorio antes de cada egreso programado' },
+  { key: 'presupuesto_80', emoji: '⚡', label: 'Alerta al 80% del presupuesto', description: 'Cuando el gasto supera el 80% del límite' },
+  { key: 'presupuesto_100', emoji: '⚠️', label: 'Presupuesto superado', description: 'Cuando el gasto supera el límite mensual' },
+  { key: 'gasto_compartido', emoji: '🏠', label: 'Nuevo gasto compartido', description: 'Cuando un miembro del hogar registra un gasto' },
+  { key: 'resumen_semanal', emoji: '📊', label: 'Resumen semanal', description: 'Todos los lunes a las 9:00 AM' },
+];
 
 export default function PerfilScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const router = useRouter();
-  const { user } = useAuthStore();
-  const { currentHousehold } = useHouseholdStore();
+  const { user, setUser } = useAuthStore();
+  const { currentHousehold, setCurrentHousehold } = useHouseholdStore();
+  const { colorScheme: savedScheme, setColorScheme } = useThemeStore();
+  const { isSyncing, lastSyncedAt } = useSyncStore();
+  const sync = async () => {};
+
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
+
+  const [showEditName, setShowEditName] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [isSavingName, setIsSavingName] = useState(false);
+
+  const [showCurrency, setShowCurrency] = useState(false);
+  const [isSavingCurrency, setIsSavingCurrency] = useState(false);
+
+  const [showTheme, setShowTheme] = useState(false);
+
+  const [showNotif, setShowNotif] = useState(false);
+  const { updateNotificationConfig } = useNotifications();
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [isSavingPassword, setIsSavingPassword] = useState(false);
+
+  const isAdmin = currentHousehold?.admin_user_id === user?.id;
+
+  async function handleSaveName() {
+    if (!editName.trim() || !user) return;
+    setIsSavingName(true);
+    try {
+      const updated = await UserService.updateProfile(user.id, { nombre: editName.trim() });
+      setUser(updated as User);
+      setShowEditName(false);
+    } catch {
+      Alert.alert('Error', 'No se pudo actualizar el nombre');
+    } finally {
+      setIsSavingName(false);
+    }
+  }
+
+  async function handleSaveCurrency(currency: Currency) {
+    if (!user) return;
+    setIsSavingCurrency(true);
+    try {
+      const updated = await UserService.updateProfile(user.id, { moneda_preferida: currency });
+      setUser(updated as User);
+      setShowCurrency(false);
+    } catch {
+      Alert.alert('Error', 'No se pudo actualizar la moneda');
+    } finally {
+      setIsSavingCurrency(false);
+    }
+  }
+
+  async function handleToggleBiometrics() {
+    if (!user) return;
+    const newValue = !user.biometrico_activo;
+
+    if (newValue) {
+      const ok = await AuthService.authenticateWithBiometrics();
+      if (!ok) {
+        Alert.alert(
+          'No disponible',
+          'Tu dispositivo no soporta autenticación biométrica o no tenés huellas registradas.'
+        );
+        return;
+      }
+    }
+
+    try {
+      const updated = await UserService.updateProfile(user.id, { biometrico_activo: newValue });
+      setUser(updated as User);
+    } catch {
+      Alert.alert('Error', 'No se pudo actualizar la configuración');
+    }
+  }
+
+  async function handleSavePassword() {
+    if (!newPassword || !confirmPassword) return;
+    if (newPassword.length < 8) {
+      Alert.alert('Contraseña muy corta', 'Debe tener al menos 8 caracteres');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      Alert.alert('Las contraseñas no coinciden', 'Verificá que ambas contraseñas sean iguales');
+      return;
+    }
+    setIsSavingPassword(true);
+    try {
+      await AuthService.updatePassword(newPassword);
+      setShowPassword(false);
+      setNewPassword('');
+      setConfirmPassword('');
+      Alert.alert('Contraseña actualizada', 'Tu contraseña fue cambiada correctamente');
+    } catch {
+      Alert.alert('Error', 'No se pudo cambiar la contraseña');
+    } finally {
+      setIsSavingPassword(false);
+    }
+  }
+
+  async function handleShareCode() {
+    if (!currentHousehold) return;
+    await Share.share({
+      message: `Unite a mi hogar "${currentHousehold.nombre}" en Fiaka con el código: ${currentHousehold.codigo_invitacion}`,
+    });
+  }
+
+  async function handleRegenerateCode() {
+    if (!currentHousehold) return;
+    Alert.alert(
+      'Regenerar código',
+      'El código actual dejará de funcionar. Los miembros ya aprobados no se verán afectados.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Regenerar',
+          onPress: async () => {
+            setIsRegenerating(true);
+            try {
+              const updated = await HouseholdService.regenerateInviteCode(currentHousehold.id);
+              setCurrentHousehold(updated);
+            } catch {
+              Alert.alert('Error', 'No se pudo regenerar el código');
+            } finally {
+              setIsRegenerating(false);
+            }
+          },
+        },
+      ]
+    );
+  }
 
   async function handleLogout() {
     Alert.alert('Cerrar sesión', '¿Estás seguro?', [
@@ -42,91 +215,458 @@ export default function PerfilScreen() {
     ]);
   }
 
+  function handleDeleteAccount() {
+    Alert.alert(
+      'Eliminar cuenta',
+      'Esta acción es irreversible. Tus datos serán eliminados permanentemente.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar cuenta',
+          style: 'destructive',
+          onPress: () => {
+            Alert.alert(
+              'Confirmar eliminación',
+              '¿Estás completamente seguro? No podrás recuperar tu cuenta.',
+              [
+                { text: 'Cancelar', style: 'cancel' },
+                {
+                  text: 'Sí, eliminar',
+                  style: 'destructive',
+                  onPress: async () => {
+                    try {
+                      await UserService.softDeleteAccount(user!.id);
+                    } catch {
+                      Alert.alert('Error', 'No se pudo eliminar la cuenta');
+                    }
+                  },
+                },
+              ]
+            );
+          },
+        },
+      ]
+    );
+  }
+
   const s = styles(colors);
+  const currencyInfo = CURRENCIES.find((c) => c.value === user?.moneda_preferida);
+  const currencyDisplay = currencyInfo ? `${currencyInfo.flag} ${currencyInfo.value}` : (user?.moneda_preferida ?? 'ARS');
 
   return (
-    <ScrollView style={s.container} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-      {/* Tarjeta de perfil */}
-      <View style={[s.profileCard, { backgroundColor: colors.primary }]}>
-        <View style={s.avatarLarge}>
-          <Text style={s.avatarText}>{user?.nombre.charAt(0).toUpperCase() ?? '?'}</Text>
+    <>
+      <ScrollView style={s.container} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+
+        {/* Tarjeta de perfil */}
+        <View style={[s.profileCard, { backgroundColor: colors.primary }]}>
+          <Pressable
+            style={s.avatarLarge}
+            onPress={() => {
+              setEditName(user?.nombre ?? '');
+              setShowEditName(true);
+            }}
+          >
+            <Text style={s.avatarText}>{user?.nombre.charAt(0).toUpperCase() ?? '?'}</Text>
+          </Pressable>
+          <Text style={[Typography.headingLarge, { color: '#fff', marginTop: Spacing[3] }]}>
+            {user?.nombre}
+          </Text>
+          <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, marginTop: 4 }}>
+            {user?.email}
+          </Text>
+          {currentHousehold && (
+            <View style={s.householdBadge}>
+              <Text style={{ fontSize: 12, color: '#fff', fontWeight: '600' }}>
+                🏠 {currentHousehold.nombre}
+              </Text>
+            </View>
+          )}
+          <Pressable
+            style={({ pressed }) => [s.editProfileBtn, pressed && { opacity: 0.75 }]}
+            onPress={() => {
+              setEditName(user?.nombre ?? '');
+              setShowEditName(true);
+            }}
+          >
+            <Text style={[Typography.label, { color: '#fff' }]}>Editar nombre</Text>
+          </Pressable>
         </View>
-        <Text style={[Typography.headingLarge, { color: '#fff', marginTop: Spacing[3] }]}>
-          {user?.nombre}
-        </Text>
-        <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, marginTop: 4 }}>
-          {user?.email}
-        </Text>
+
+        {/* MI CUENTA */}
+        <SectionTitle label="MI CUENTA" colors={colors} />
+        <View style={[s.group, { backgroundColor: colors.surface }]}>
+          <SettingRow
+            emoji="🔔"
+            label="Notificaciones"
+            onPress={() => setShowNotif(true)}
+            colors={colors}
+          />
+          <SettingRow
+            emoji="🎨"
+            label="Apariencia"
+            value={THEME_OPTIONS.find((t) => t.value === savedScheme)?.label}
+            onPress={() => setShowTheme(true)}
+            colors={colors}
+          />
+          <SettingRow
+            emoji="💰"
+            label="Moneda preferida"
+            value={currencyDisplay}
+            onPress={() => setShowCurrency(true)}
+            colors={colors}
+          />
+          <SettingRow
+            emoji="🔒"
+            label="Autenticación biométrica"
+            onPress={handleToggleBiometrics}
+            colors={colors}
+            right={
+              <Switch
+                value={user?.biometrico_activo ?? false}
+                trackColor={{ true: colors.primary, false: colors.border }}
+                thumbColor="#fff"
+                onValueChange={handleToggleBiometrics}
+              />
+            }
+          />
+          <SettingRow
+            emoji="🔑"
+            label="Cambiar contraseña"
+            onPress={() => {
+              setNewPassword('');
+              setConfirmPassword('');
+              setShowPassword(true);
+            }}
+            colors={colors}
+            isLast
+          />
+        </View>
+
+        {/* MI HOGAR */}
         {currentHousehold && (
-          <View style={s.householdBadge}>
-            <Text style={{ fontSize: 12, color: '#fff', fontWeight: '600' }}>
-              🏠 {currentHousehold.nombre}
-            </Text>
-          </View>
+          <>
+            <SectionTitle label="MI HOGAR" colors={colors} />
+            <View style={[s.group, { backgroundColor: colors.surface }]}>
+              <SettingRow
+                emoji="📋"
+                label="Código de invitación"
+                value={currentHousehold.codigo_invitacion}
+                onPress={handleShareCode}
+                colors={colors}
+                rightLabel="Compartir"
+              />
+              {isAdmin && (
+                <SettingRow
+                  emoji="🔄"
+                  label="Regenerar código"
+                  onPress={handleRegenerateCode}
+                  colors={colors}
+                  isLast
+                  right={isRegenerating ? <Spinner size={18} color={colors.primary} /> : undefined}
+                />
+              )}
+              {!isAdmin && (
+                <SettingRow emoji="👑" label="Admin" value={currentHousehold.nombre} onPress={() => {}} colors={colors} isLast />
+              )}
+            </View>
+          </>
         )}
-        <TouchableOpacity style={s.editProfileBtn} onPress={() => {}}>
-          <Text style={[Typography.label, { color: '#fff' }]}>Editar perfil</Text>
-        </TouchableOpacity>
-      </View>
 
-      {/* Sección cuenta */}
-      <SectionTitle label="MI CUENTA" colors={colors} />
-      <View style={[s.group, { backgroundColor: colors.surface }]}>
-        <SettingRow emoji="🔔" label="Notificaciones" onPress={() => {}} colors={colors} />
-        <SettingRow emoji="💰" label="Moneda preferida" value={user?.moneda_preferida} onPress={() => {}} colors={colors} />
-        <SettingRow emoji="🔒" label="Autenticación biométrica" onPress={() => {}} colors={colors}
-          right={<Switch value={user?.biometrico_activo ?? false} trackColor={{ true: colors.primary }} onValueChange={() => {}} />}
-        />
-        <SettingRow emoji="🔑" label="Cambiar contraseña" onPress={() => {}} colors={colors} isLast />
-      </View>
+        {/* MIS DATOS */}
+        <SectionTitle label="MIS DATOS" colors={colors} />
+        <View style={[s.group, { backgroundColor: colors.surface }]}>
+          <SettingRow
+            emoji="🔄"
+            label="Sincronizar ahora"
+            value={
+              isSyncing
+                ? 'Sincronizando...'
+                : lastSyncedAt
+                  ? `Última: ${lastSyncedAt.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}`
+                  : 'Nunca sincronizado'
+            }
+            onPress={sync}
+            colors={colors}
+            right={isSyncing ? <Spinner size={18} color={colors.primary} /> : undefined}
+          />
+          <SettingRow emoji="📤" label="Exportar datos" onPress={() => router.push('/export' as Parameters<typeof router.push>[0])} colors={colors} />
+          <SettingRow emoji="🗑️" label="Papelera de transacciones" onPress={() => router.push('/(tabs)/papelera' as Parameters<typeof router.push>[0])} colors={colors} isLast />
+        </View>
 
-      {/* Sección hogar */}
-      {currentHousehold && (
-        <>
-          <SectionTitle label="MI HOGAR" colors={colors} />
-          <View style={[s.group, { backgroundColor: colors.surface }]}>
-            <SettingRow emoji="👥" label="Miembros" onPress={() => {}} colors={colors} />
-            <SettingRow emoji="📋" label="Código de invitación" value={currentHousehold.codigo_invitacion} onPress={() => {}} colors={colors} />
-            <SettingRow emoji="🔄" label="Regenerar link de invitación" onPress={() => {}} colors={colors} isLast />
+        {/* Cerrar sesión */}
+        <Pressable
+          style={({ pressed }) => [s.logoutBtn, { backgroundColor: colors.errorLight }, pressed && { opacity: 0.75 }]}
+          onPress={handleLogout}
+          disabled={isLoggingOut}
+        >
+          <Text style={[Typography.headingSmall, { color: colors.error }]}>
+            {isLoggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
+          </Text>
+        </Pressable>
+
+        <Pressable style={s.deleteAccount} onPress={handleDeleteAccount}>
+          <Text style={[Typography.bodySmall, { color: colors.textTertiary }]}>Eliminar cuenta</Text>
+        </Pressable>
+      </ScrollView>
+
+      {/* Modal editar nombre */}
+      <Modal visible={showEditName} transparent animationType="slide" onRequestClose={() => setShowEditName(false)}>
+        <View style={s.modalOverlay}>
+          <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
+            <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Editar nombre</Text>
+            <TextInput
+              style={[s.modalInput, { borderColor: colors.primary, color: colors.textPrimary, backgroundColor: colors.background }]}
+              value={editName}
+              onChangeText={setEditName}
+              placeholder="Tu nombre"
+              placeholderTextColor={colors.textTertiary}
+              autoFocus
+              maxLength={50}
+              onBlur={() => {}}
+            />
+            <View style={s.modalActions}>
+              <Pressable
+                style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border }, pressed && { opacity: 0.75 }]}
+                onPress={() => setShowEditName(false)}
+              >
+                <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.primary }, (!editName.trim() || isSavingName) && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}
+                onPress={handleSaveName}
+                disabled={!editName.trim() || isSavingName}
+              >
+                {isSavingName
+                  ? <Spinner color="#fff" size={18} />
+                  : <Text style={[Typography.label, { color: '#fff' }]}>Guardar</Text>}
+              </Pressable>
+            </View>
           </View>
-        </>
-      )}
+        </View>
+      </Modal>
 
-      {/* Sección datos */}
-      <SectionTitle label="MIS DATOS" colors={colors} />
-      <View style={[s.group, { backgroundColor: colors.surface }]}>
-        <SettingRow emoji="📤" label="Exportar datos" onPress={() => {}} colors={colors} />
-        <SettingRow emoji="🗑️" label="Papelera" onPress={() => router.push('/(tabs)/papelera' as Parameters<typeof router.push>[0])} colors={colors} isLast />
-      </View>
+      {/* Modal moneda */}
+      <Modal visible={showCurrency} transparent animationType="slide" onRequestClose={() => setShowCurrency(false)}>
+        <View style={s.modalOverlay}>
+          <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
+            <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Moneda preferida</Text>
+            <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
+              Afecta cómo se muestran los montos en toda la app
+            </Text>
+            {CURRENCIES.map((c) => {
+              const isSelected = user?.moneda_preferida === c.value;
+              return (
+                <Pressable
+                  key={c.value}
+                  style={({ pressed }) => [
+                    s.currencyOption,
+                    {
+                      backgroundColor: isSelected ? colors.primaryLight : colors.background,
+                      borderColor: isSelected ? colors.primary : colors.border,
+                    },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                  onPress={() => handleSaveCurrency(c.value)}
+                  disabled={isSavingCurrency}
+                >
+                  <Text style={{ fontSize: 22 }}>{c.flag}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[Typography.bodyMedium, { color: isSelected ? colors.primary : colors.textPrimary }]}>
+                      {c.label}
+                    </Text>
+                    <Text style={[Typography.caption, { color: colors.textTertiary }]}>{c.value}  {c.symbol}</Text>
+                  </View>
+                  {isSavingCurrency && isSelected
+                    ? <Spinner size={18} color={colors.primary} />
+                    : isSelected && <Text style={{ color: colors.primary, fontSize: 18 }}>✓</Text>}
+                </Pressable>
+              );
+            })}
+            <Pressable
+              style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, marginTop: Spacing[2] }, pressed && { opacity: 0.75 }]}
+              onPress={() => setShowCurrency(false)}
+            >
+              <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
-      {/* Cerrar sesión */}
-      <TouchableOpacity
-        style={[s.logoutBtn, { backgroundColor: colors.errorLight }]}
-        onPress={handleLogout}
-        disabled={isLoggingOut}
-      >
-        <Text style={[Typography.headingSmall, { color: colors.error }]}>
-          {isLoggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
-        </Text>
-      </TouchableOpacity>
+      {/* Modal contraseña */}
+      <Modal visible={showPassword} transparent animationType="slide" onRequestClose={() => setShowPassword(false)}>
+        <View style={s.modalOverlay}>
+          <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
+            <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Nueva contraseña</Text>
+            <TextInput
+              style={[s.modalInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+              placeholder="Nueva contraseña (mín. 8 caracteres)"
+              placeholderTextColor={colors.textTertiary}
+              value={newPassword}
+              onChangeText={setNewPassword}
+              secureTextEntry
+              autoFocus
+              onBlur={() => {}}
+            />
+            <TextInput
+              style={[s.modalInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+              placeholder="Confirmar contraseña"
+              placeholderTextColor={colors.textTertiary}
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              secureTextEntry
+              onBlur={() => {}}
+            />
+            {newPassword.length > 0 && newPassword.length < 8 && (
+              <Text style={[Typography.caption, { color: colors.error }]}>
+                La contraseña debe tener al menos 8 caracteres
+              </Text>
+            )}
+            {confirmPassword.length > 0 && newPassword !== confirmPassword && (
+              <Text style={[Typography.caption, { color: colors.error }]}>
+                Las contraseñas no coinciden
+              </Text>
+            )}
+            <View style={s.modalActions}>
+              <Pressable
+                style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border }, pressed && { opacity: 0.75 }]}
+                onPress={() => setShowPassword(false)}
+              >
+                <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  s.modalBtn,
+                  { backgroundColor: colors.primary },
+                  (newPassword.length < 8 || newPassword !== confirmPassword || isSavingPassword) && { opacity: 0.5 },
+                  pressed && { opacity: 0.85 },
+                ]}
+                onPress={handleSavePassword}
+                disabled={newPassword.length < 8 || newPassword !== confirmPassword || isSavingPassword}
+              >
+                {isSavingPassword
+                  ? <Spinner color="#fff" size={18} />
+                  : <Text style={[Typography.label, { color: '#fff' }]}>Cambiar</Text>}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
-      <TouchableOpacity style={s.deleteAccount} onPress={() => {}}>
-        <Text style={[Typography.bodySmall, { color: colors.textTertiary }]}>Eliminar cuenta</Text>
-      </TouchableOpacity>
-    </ScrollView>
+      {/* Modal apariencia */}
+      <Modal visible={showTheme} transparent animationType="slide" onRequestClose={() => setShowTheme(false)}>
+        <View style={s.modalOverlay}>
+          <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
+            <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Apariencia</Text>
+            <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
+              Elegí cómo querés que se vea la app
+            </Text>
+            {THEME_OPTIONS.map((opt) => {
+              const isSelected = savedScheme === opt.value;
+              return (
+                <Pressable
+                  key={opt.value}
+                  style={({ pressed }) => [
+                    s.currencyOption,
+                    {
+                      backgroundColor: isSelected ? colors.primaryLight : colors.background,
+                      borderColor: isSelected ? colors.primary : colors.border,
+                    },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                  onPress={() => {
+                    setColorScheme(opt.value);
+                    setShowTheme(false);
+                  }}
+                >
+                  <Text style={{ fontSize: 22, width: 32, textAlign: 'center' }}>{opt.emoji}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[Typography.bodyMedium, { color: isSelected ? colors.primary : colors.textPrimary }]}>
+                      {opt.label}
+                    </Text>
+                    <Text style={[Typography.caption, { color: colors.textTertiary }]}>{opt.description}</Text>
+                  </View>
+                  {isSelected && <Text style={{ color: colors.primary, fontSize: 18 }}>✓</Text>}
+                </Pressable>
+              );
+            })}
+            <Pressable
+              style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, marginTop: Spacing[2] }, pressed && { opacity: 0.75 }]}
+              onPress={() => setShowTheme(false)}
+            >
+              <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal notificaciones */}
+      <Modal visible={showNotif} transparent animationType="slide" onRequestClose={() => setShowNotif(false)}>
+        <View style={s.modalOverlay}>
+          <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
+            <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Notificaciones</Text>
+            <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
+              Configurá qué alertas querés recibir
+            </Text>
+
+            {NOTIFICATION_OPTIONS.map((opt, i) => {
+              const value = user?.notificaciones_config?.[opt.key] ?? false;
+              const isLast = i === NOTIFICATION_OPTIONS.length - 1;
+              return (
+                <View
+                  key={opt.key}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingVertical: Spacing[3],
+                    borderBottomWidth: isLast ? 0 : 1,
+                    borderBottomColor: colors.border,
+                    gap: Spacing[3],
+                  }}
+                >
+                  <Text style={{ fontSize: 20, width: 28, textAlign: 'center' }}>{opt.emoji}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>{opt.label}</Text>
+                    <Text style={[Typography.caption, { color: colors.textTertiary }]}>{opt.description}</Text>
+                  </View>
+                  <Switch
+                    value={value}
+                    trackColor={{ true: colors.primary, false: colors.border }}
+                    thumbColor="#fff"
+                    onValueChange={(v) => updateNotificationConfig(opt.key, v)}
+                  />
+                </View>
+              );
+            })}
+
+            <Pressable
+              style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.primary, marginTop: Spacing[2] }, pressed && { opacity: 0.85 }]}
+              onPress={() => setShowNotif(false)}
+            >
+              <Text style={[Typography.label, { color: '#fff' }]}>Listo</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+    </>
   );
 }
 
 function SectionTitle({ label, colors }: { label: string; colors: ReturnType<typeof useTheme>['colors'] }) {
   return (
-    <Text style={{ ...Typography.caption, color: colors.textTertiary, letterSpacing: 0.5, marginBottom: Spacing[2], marginTop: Spacing[4] }}>
+    <Text style={{
+      ...Typography.caption,
+      color: colors.textTertiary,
+      letterSpacing: 0.5,
+      marginBottom: Spacing[2],
+      marginTop: Spacing[4],
+    }}>
       {label}
     </Text>
   );
 }
 
 function SettingRow({
-  emoji, label, value, onPress, colors, right, isLast,
+  emoji, label, value, onPress, colors, right, rightLabel, isLast,
 }: {
   emoji: string;
   label: string;
@@ -134,35 +674,41 @@ function SettingRow({
   onPress: () => void;
   colors: ReturnType<typeof useTheme>['colors'];
   right?: React.ReactNode;
+  rightLabel?: string;
   isLast?: boolean;
 }) {
   return (
-    <TouchableOpacity
-      style={[
-        {
-          flexDirection: 'row' as const,
-          alignItems: 'center' as const,
-          padding: Spacing[4],
-          gap: Spacing[3],
-          borderBottomWidth: isLast ? 0 : 1,
-          borderBottomColor: colors.border,
-        },
-      ]}
+    <Pressable
+      style={({ pressed }) => [s_row(colors, isLast), pressed && { opacity: 0.7 }]}
       onPress={onPress}
-      activeOpacity={0.7}
     >
-      <Text style={{ fontSize: 20, width: 28, textAlign: 'center' as const }}>{emoji}</Text>
+      <Text style={{ fontSize: 20, width: 28, textAlign: 'center' }}>{emoji}</Text>
       <Text style={[Typography.bodyMedium, { color: colors.textPrimary, flex: 1 }]}>{label}</Text>
-      {value && <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>{value}</Text>}
-      {right ?? <Text style={{ color: colors.textTertiary }}>›</Text>}
-    </TouchableOpacity>
+      {value && !rightLabel && (
+        <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>{value}</Text>
+      )}
+      {rightLabel && (
+        <Text style={[Typography.label, { color: colors.primary }]}>{rightLabel}</Text>
+      )}
+      {right ?? (!rightLabel && <Text style={{ color: colors.textTertiary, fontSize: 18 }}>›</Text>)}
+    </Pressable>
   );
 }
+
+const s_row = (colors: ReturnType<typeof useTheme>['colors'], isLast?: boolean) => ({
+  flexDirection: 'row' as const,
+  alignItems: 'center' as const,
+  padding: Spacing[4],
+  gap: Spacing[3],
+  borderBottomWidth: isLast ? 0 : 1,
+  borderBottomColor: colors.border,
+});
 
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    content: { padding: Spacing[4], paddingBottom: 40 },
+    content: { padding: Spacing[4], paddingBottom: 48 },
+
     profileCard: {
       borderRadius: 20,
       padding: Spacing[5],
@@ -177,11 +723,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    avatarText: {
-      fontSize: 36,
-      fontWeight: '800',
-      color: '#FFFFFF',
-    },
+    avatarText: { fontSize: 36, fontWeight: '800', color: '#FFFFFF' },
     householdBadge: {
       marginTop: Spacing[3],
       backgroundColor: 'rgba(255,255,255,0.2)',
@@ -197,10 +739,9 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       paddingVertical: Spacing[2],
       borderRadius: 20,
     },
-    group: {
-      borderRadius: 16,
-      overflow: 'hidden',
-    },
+
+    group: { borderRadius: 16, overflow: 'hidden', ...Shadow.sm },
+
     logoutBtn: {
       marginTop: Spacing[5],
       padding: Spacing[4],
@@ -211,5 +752,40 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       alignItems: 'center',
       padding: Spacing[3],
       marginTop: Spacing[2],
+    },
+
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.5)',
+      justifyContent: 'flex-end',
+    },
+    modalCard: {
+      borderTopLeftRadius: BorderRadius['2xl'],
+      borderTopRightRadius: BorderRadius['2xl'],
+      padding: Spacing[5],
+      paddingBottom: Spacing[8],
+      gap: Spacing[3],
+    },
+    modalInput: {
+      borderWidth: 1,
+      borderRadius: BorderRadius.md,
+      padding: Spacing[3],
+      ...Typography.bodyMedium,
+    },
+    modalActions: { flexDirection: 'row', gap: Spacing[3] },
+    modalBtn: {
+      flex: 1,
+      padding: Spacing[3],
+      borderRadius: BorderRadius.md,
+      alignItems: 'center',
+    },
+
+    currencyOption: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: Spacing[4],
+      borderRadius: BorderRadius.lg,
+      borderWidth: 1,
+      gap: Spacing[3],
     },
   });

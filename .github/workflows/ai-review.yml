@@ -1,0 +1,145 @@
+name: AI Code Review & Security Audit
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+
+# Un solo job activo por PR — cancela runs anteriores en el mismo PR
+concurrency:
+  group: ai-review-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  PR_NUMBER: ${{ github.event.pull_request.number }}
+  REPO:      ${{ github.repository }}
+
+jobs:
+  ai-review:
+    name: Review & Security Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      # ─── Setup ───────────────────────────────────────────────────────────────
+
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # necesario para que /review tenga el historial completo
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Bun (requerido por gstack)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Cache gstack skills
+        id: gstack-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.claude/skills/gstack
+          # Cache se invalida si este workflow cambia (puede cambiar la versión de gstack)
+          key: gstack-v1-${{ runner.os }}-${{ hashFiles('.github/workflows/ai-review.yml') }}
+
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Install gstack skills
+        if: steps.gstack-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --single-branch --depth 1 \
+            https://github.com/garrytan/gstack.git \
+            ~/.claude/skills/gstack
+          cd ~/.claude/skills/gstack && ./setup
+
+      # ─── /review ─────────────────────────────────────────────────────────────
+
+      - name: Run /review on PR #${{ env.PR_NUMBER }}
+        id: review
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN:          ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN:      ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "▶ Corriendo /review en PR #$PR_NUMBER…"
+
+          claude \
+            --print \
+            --no-color \
+            --dangerously-skip-permissions \
+            "/review $PR_NUMBER" \
+            > review.md 2>&1 \
+            || echo "⚠ /review terminó con error — ver review.md" >> review.md
+
+          echo "--- review.md (primeras 30 líneas) ---"
+          head -30 review.md
+
+      # ─── /cso ────────────────────────────────────────────────────────────────
+
+      - name: Run /cso security audit
+        id: cso
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN:          ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN:      ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "▶ Corriendo /cso…"
+
+          # Traer la rama base para que el diff esté disponible
+          git fetch origin ${{ github.base_ref }} --quiet
+
+          claude \
+            --print \
+            --no-color \
+            --dangerously-skip-permissions \
+            "/cso" \
+            > cso.md 2>&1 \
+            || echo "⚠ /cso terminó con error — ver cso.md" >> cso.md
+
+          echo "--- cso.md (primeras 30 líneas) ---"
+          head -30 cso.md
+
+      # ─── Detectar severidad, construir comentario y publicar ─────────────────
+
+      - name: Detect severity, post PR comment, set outputs
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node .github/scripts/post-review.mjs \
+            --pr      "$PR_NUMBER" \
+            --repo    "$REPO" \
+            --run-url "https://github.com/$REPO/actions/runs/${{ github.run_id }}" \
+            --review  review.md \
+            --cso     cso.md \
+            >> "$GITHUB_OUTPUT"
+
+      # ─── Job summary (visible en la pestaña Actions del PR) ──────────────────
+
+      - name: Write job summary
+        if: always()
+        run: |
+          echo "## 🔍 /review" >> "$GITHUB_STEP_SUMMARY"
+          cat review.md       >> "$GITHUB_STEP_SUMMARY"
+          echo ""             >> "$GITHUB_STEP_SUMMARY"
+          echo "---"          >> "$GITHUB_STEP_SUMMARY"
+          echo "## 🔒 /cso"  >> "$GITHUB_STEP_SUMMARY"
+          cat cso.md          >> "$GITHUB_STEP_SUMMARY"
+
+      # ─── Fallar el check si se detectaron issues Críticos o Altos ────────────
+
+      - name: Fail check — Critical/High issues found
+        if: steps.check.outputs.blocked == 'true'
+        run: |
+          echo "::error::⛔ /review encontró problemas de severidad Crítica o Alta." \
+               "Revisá el comentario del PR antes de hacer merge."
+          exit 1

@@ -2,11 +2,9 @@ import { useState } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
+  Pressable,
   StyleSheet,
   ScrollView,
-  ActivityIndicator,
-  Alert,
 } from 'react-native';
 
 import { useAuthStore } from '@/src/stores/auth.store';
@@ -17,21 +15,27 @@ import type { Currency } from '@fiaka/shared';
 
 type Props = { onNext: () => void; onBack: () => void };
 
-const CURRENCIES: Array<{ value: Currency; label: string; symbol: string }> = [
-  { value: 'ARS', label: 'Peso argentino', symbol: '$' },
-  { value: 'USD', label: 'Dólar', symbol: 'US$' },
-  { value: 'EUR', label: 'Euro', symbol: '€' },
+const CURRENCIES: Array<{ value: Currency; label: string; flag: string; symbol: string }> = [
+  { value: 'ARS', label: 'Peso argentino',    flag: '🇦🇷', symbol: '$'   },
+  { value: 'USD', label: 'Dólar',             flag: '🇺🇸', symbol: 'US$' },
+  { value: 'BRL', label: 'Real brasileño',    flag: '🇧🇷', symbol: 'R$'  },
+  { value: 'CLP', label: 'Peso chileno',      flag: '🇨🇱', symbol: 'CL$' },
+  { value: 'COP', label: 'Peso colombiano',   flag: '🇨🇴', symbol: 'CO$' },
+  { value: 'UYU', label: 'Peso uruguayo',     flag: '🇺🇾', symbol: '$U'  },
+  { value: 'PEN', label: 'Sol peruano',       flag: '🇵🇪', symbol: 'S/'  },
+  { value: 'GBP', label: 'Libra esterlina',   flag: '🇬🇧', symbol: '£'   },
 ];
 
 export default function OnboardingStep3({ onNext, onBack }: Props) {
   const { colors } = useTheme();
   const { user, setUser } = useAuthStore();
   const [selectedCurrency, setSelectedCurrency] = useState<Currency>(user?.moneda_preferida ?? 'ARS');
-  const [isLoading, setIsLoading] = useState(false);
-
   async function handleContinue() {
+    // Avanzar inmediatamente con actualización local optimista
+    if (user) setUser({ ...user, moneda_preferida: selectedCurrency });
+    onNext();
+    // Guardar en la DB en background
     if (!user) return;
-    setIsLoading(true);
     try {
       const updated = await UserService.updateProfile(user.id, {
         nombre: user.nombre,
@@ -40,12 +44,7 @@ export default function OnboardingStep3({ onNext, onBack }: Props) {
         notificaciones_config: user.notificaciones_config,
       });
       setUser(updated as Parameters<typeof setUser>[0]);
-      onNext();
-    } catch {
-      Alert.alert('Error', 'No se pudo guardar la configuración');
-    } finally {
-      setIsLoading(false);
-    }
+    } catch { /* best effort */ }
   }
 
   const s = styles(colors);
@@ -57,50 +56,47 @@ export default function OnboardingStep3({ onNext, onBack }: Props) {
       <Text style={s.subtitle}>Elegí la moneda principal con la que vas a operar</Text>
 
       <ScrollView style={s.list} showsVerticalScrollIndicator={false}>
-        {CURRENCIES.map((currency) => (
-          <TouchableOpacity
-            key={currency.value}
-            style={[
-              s.currencyCard,
-              selectedCurrency === currency.value && {
-                borderColor: colors.primary,
-                backgroundColor: colors.primaryLight,
-              },
-            ]}
-            onPress={() => setSelectedCurrency(currency.value)}
-          >
-            <Text style={s.currencySymbol}>{currency.symbol}</Text>
-            <View style={s.currencyInfo}>
-              <Text
-                style={[
-                  Typography.headingSmall,
-                  { color: selectedCurrency === currency.value ? colors.primary : colors.textPrimary },
-                ]}
-              >
-                {currency.value}
-              </Text>
-              <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
-                {currency.label}
-              </Text>
-            </View>
-            {selectedCurrency === currency.value && (
-              <Text style={{ color: colors.primary, fontSize: 20 }}>✓</Text>
-            )}
-          </TouchableOpacity>
-        ))}
+        {CURRENCIES.map((currency) => {
+          const selected = selectedCurrency === currency.value;
+          return (
+            <Pressable
+              key={currency.value}
+              style={[
+                s.currencyCard,
+                selected && { borderColor: colors.primary, backgroundColor: colors.primaryLight },
+              ]}
+              onPress={() => setSelectedCurrency(currency.value)}
+            >
+              <Text style={s.flag}>{currency.flag}</Text>
+              <View style={s.currencyInfo}>
+                <Text style={[Typography.headingSmall, { color: selected ? colors.primary : colors.textPrimary }]}>
+                  {currency.value}
+                  <Text style={[Typography.bodySmall, { color: colors.textTertiary }]}>
+                    {'  '}{currency.symbol}
+                  </Text>
+                </Text>
+                <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
+                  {currency.label}
+                </Text>
+              </View>
+              {selected && (
+                <Text style={{ color: colors.primary, fontSize: 20 }}>✓</Text>
+              )}
+            </Pressable>
+          );
+        })}
       </ScrollView>
 
       <View style={s.actions}>
-        <TouchableOpacity style={s.button} onPress={handleContinue} disabled={isLoading}>
-          {isLoading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={s.buttonText}>Continuar</Text>
-          )}
-        </TouchableOpacity>
-        <TouchableOpacity style={s.backButton} onPress={onBack}>
+        <Pressable
+          style={({ pressed }) => [s.button, pressed && { opacity: 0.85 }]}
+          onPress={handleContinue}
+        >
+          <Text style={s.buttonText}>Continuar</Text>
+        </Pressable>
+        <Pressable style={s.backButton} onPress={onBack}>
           <Text style={[Typography.bodyMedium, { color: colors.textTertiary }]}>Volver</Text>
-        </TouchableOpacity>
+        </Pressable>
       </View>
     </View>
   );
@@ -124,7 +120,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderColor: colors.border,
       gap: Spacing[3],
     },
-    currencySymbol: { fontSize: 28, width: 40, textAlign: 'center', color: colors.textPrimary },
+    flag: { fontSize: 28 },
     currencyInfo: { flex: 1 },
     actions: { gap: Spacing[2], paddingTop: Spacing[4] },
     button: {

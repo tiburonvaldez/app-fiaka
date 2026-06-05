@@ -3,11 +3,12 @@ import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
+  Pressable,
   StyleSheet,
   Alert,
-  ActivityIndicator,
 } from 'react-native';
+
+import { Spinner } from '@/src/components/ui/Spinner';
 
 import { useAuthStore } from '@/src/stores/auth.store';
 import { HouseholdService } from '@/src/services/household.service';
@@ -73,7 +74,7 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
           Podés crear un hogar nuevo o unirte a uno existente con un código de invitación
         </Text>
 
-        <TouchableOpacity style={s.optionCard} onPress={() => setMode('create')}>
+        <Pressable style={s.optionCard} onPress={() => setMode('create')}>
           <Text style={s.optionEmoji}>✨</Text>
           <View style={s.optionText}>
             <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
@@ -83,9 +84,9 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
               Soy el primero de mi familia en usar Fiaka
             </Text>
           </View>
-        </TouchableOpacity>
+        </Pressable>
 
-        <TouchableOpacity style={s.optionCard} onPress={() => setMode('join')}>
+        <Pressable style={s.optionCard} onPress={() => setMode('join')}>
           <Text style={s.optionEmoji}>🔗</Text>
           <View style={s.optionText}>
             <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
@@ -95,17 +96,21 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
               Tengo un código de invitación de mi familia
             </Text>
           </View>
-        </TouchableOpacity>
+        </Pressable>
 
-        <TouchableOpacity style={s.skipButton} onPress={onNext}>
-          <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>
-            Hacerlo más tarde
+        {/* Botón de saltar prominente */}
+        <Pressable
+          style={[s.skipButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          onPress={onNext}
+        >
+          <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
+            Configurar más tarde →
           </Text>
-        </TouchableOpacity>
+        </Pressable>
 
-        <TouchableOpacity style={s.backButton} onPress={onBack}>
-          <Text style={[Typography.bodyMedium, { color: colors.textTertiary }]}>Volver</Text>
-        </TouchableOpacity>
+        <Pressable style={s.backButton} onPress={onBack}>
+          <Text style={[Typography.bodySmall, { color: colors.textTertiary }]}>Volver</Text>
+        </Pressable>
       </View>
     );
   }
@@ -122,13 +127,14 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
           value={householdName}
           onChangeText={setHouseholdName}
           autoFocus
+          onBlur={() => {}}
         />
-        <TouchableOpacity style={s.button} onPress={handleCreate} disabled={isLoading}>
-          {isLoading ? <ActivityIndicator color="#fff" /> : <Text style={s.buttonText}>Crear</Text>}
-        </TouchableOpacity>
-        <TouchableOpacity style={s.backButton} onPress={() => setMode('choose')}>
+        <Pressable style={s.button} onPress={handleCreate} disabled={isLoading}>
+          {isLoading ? <Spinner color="#fff" /> : <Text style={s.buttonText}>Crear</Text>}
+        </Pressable>
+        <Pressable style={s.backButton} onPress={() => setMode('choose')}>
           <Text style={[Typography.bodyMedium, { color: colors.textTertiary }]}>Volver</Text>
-        </TouchableOpacity>
+        </Pressable>
       </View>
     );
   }
@@ -146,13 +152,14 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
         keyboardType="number-pad"
         maxLength={6}
         autoFocus
+        onBlur={() => {}}
       />
-      <TouchableOpacity style={s.button} onPress={handleJoin} disabled={isLoading}>
-        {isLoading ? <ActivityIndicator color="#fff" /> : <Text style={s.buttonText}>Unirme</Text>}
-      </TouchableOpacity>
-      <TouchableOpacity style={s.backButton} onPress={() => setMode('choose')}>
+      <Pressable style={s.button} onPress={handleJoin} disabled={isLoading}>
+        {isLoading ? <Spinner color="#fff" /> : <Text style={s.buttonText}>Unirme</Text>}
+      </Pressable>
+      <Pressable style={s.backButton} onPress={() => setMode('choose')}>
         <Text style={[Typography.bodyMedium, { color: colors.textTertiary }]}>Volver</Text>
-      </TouchableOpacity>
+      </Pressable>
     </View>
   );
 }
@@ -197,6 +204,13 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       marginBottom: Spacing[3],
     },
     buttonText: { ...Typography.headingSmall, color: '#FFFFFF' },
-    skipButton: { padding: Spacing[3], marginTop: Spacing[3] },
+    skipButton: {
+      width: '100%',
+      borderWidth: 1,
+      borderRadius: BorderRadius.md,
+      padding: Spacing[4],
+      alignItems: 'center',
+      marginTop: Spacing[4],
+    },
     backButton: { padding: Spacing[3] },
   });

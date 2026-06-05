@@ -3,16 +3,13 @@ import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
+  Pressable,
   StyleSheet,
-  Alert,
-  ActivityIndicator,
 } from 'react-native';
-
-import * as ImagePicker from 'expo-image-picker';
 
 import { useAuthStore } from '@/src/stores/auth.store';
 import { UserService } from '@/src/services/user.service';
+import { AuthService } from '@/src/services/auth.service';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
 
@@ -20,108 +17,95 @@ type Props = { onNext: () => void };
 
 export default function OnboardingStep1({ onNext }: Props) {
   const { colors } = useTheme();
-  const { user, setUser } = useAuthStore();
-  const [nombre, setNombre] = useState(user?.nombre ?? '');
-  const [isLoading, setIsLoading] = useState(false);
+  const { user, session, setUser } = useAuthStore();
+  const [apodo, setApodo] = useState(user?.apodo ?? user?.nombre ?? '');
 
-  async function handlePickAvatar() {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-      base64: true,
-    });
+  function handleContinue() {
+    const trimmed = apodo.trim();
+    const userId = user?.id ?? session?.user?.id;
 
-    if (!result.canceled && result.assets[0] && user) {
-      try {
-        const asset = result.assets[0];
-        if (!asset.base64) return;
-        const updated = await UserService.uploadAvatar(user.id, asset.uri, asset.base64);
-        setUser(updated as Parameters<typeof setUser>[0]);
-      } catch {
-        Alert.alert('Error', 'No se pudo subir la foto');
-      }
-    }
-  }
+    if (user && trimmed) setUser({ ...user, apodo: trimmed });
+    onNext();
 
-  async function handleContinue() {
-    if (!nombre.trim()) {
-      Alert.alert('Error', 'Ingresá tu nombre');
-      return;
-    }
-
-    if (!user) return;
-
-    setIsLoading(true);
-    try {
-      const updated = await UserService.updateProfile(user.id, {
-        nombre: nombre.trim(),
-        moneda_preferida: user.moneda_preferida,
-        biometrico_activo: user.biometrico_activo,
-        notificaciones_config: user.notificaciones_config,
-      });
-      setUser(updated as Parameters<typeof setUser>[0]);
-      onNext();
-    } catch {
-      Alert.alert('Error', 'No se pudo guardar el perfil');
-    } finally {
-      setIsLoading(false);
-    }
+    if (!userId || !trimmed) return;
+    UserService.updateProfile(userId, {
+      nombre: user?.nombre ?? trimmed,
+      apodo: trimmed,
+      moneda_preferida: user?.moneda_preferida ?? 'ARS',
+      biometrico_activo: user?.biometrico_activo ?? false,
+      notificaciones_config: user?.notificaciones_config ?? {
+        egresos_recurrentes: true,
+        presupuesto_80: true,
+        presupuesto_100: true,
+        gasto_compartido: true,
+        resumen_semanal: true,
+        limite_personalizado: false,
+      },
+    }).then((updated) => setUser(updated as Parameters<typeof setUser>[0])).catch(() => {});
   }
 
   const s = styles(colors);
+  const firstName = user?.nombre?.split(' ')[0] ?? '';
 
   return (
     <View style={s.container}>
-      <Text style={s.emoji}>👋</Text>
-      <Text style={s.title}>¡Bienvenido a Fiaka!</Text>
-      <Text style={s.subtitle}>Contanos un poco sobre vos para personalizar tu experiencia</Text>
-
-      <TouchableOpacity style={s.avatarContainer} onPress={handlePickAvatar}>
-        <View style={[s.avatarPlaceholder, { backgroundColor: colors.primaryLight }]}>
-          <Text style={s.avatarEmoji}>📷</Text>
-          <Text style={[Typography.label, { color: colors.primary }]}>Agregar foto</Text>
-        </View>
-      </TouchableOpacity>
+      <Text style={s.emoji}>✨</Text>
+      <Text style={s.title}>
+        {firstName ? `Hola, ${firstName}!` : '¡Bienvenido!'}
+      </Text>
+      <Text style={s.subtitle}>
+        ¿Con qué nombre querés que te llamemos en la app?
+      </Text>
 
       <TextInput
         style={s.input}
-        placeholder="¿Cómo te llamás?"
+        placeholder="Tu apodo o nombre preferido"
         placeholderTextColor={colors.textTertiary}
-        value={nombre}
-        onChangeText={setNombre}
+        value={apodo}
+        onChangeText={setApodo}
         autoCapitalize="words"
         autoFocus
+        onBlur={() => {}}
       />
 
-      <TouchableOpacity style={s.button} onPress={handleContinue} disabled={isLoading}>
-        {isLoading ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={s.buttonText}>Continuar</Text>
-        )}
-      </TouchableOpacity>
+      <Text style={[Typography.bodySmall, { color: colors.textTertiary, marginBottom: Spacing[8], textAlign: 'center' }]}>
+        Este es el nombre que verán los demás en tu hogar
+      </Text>
+
+      <Pressable style={s.button} onPress={handleContinue}>
+        <Text style={s.buttonText}>Continuar</Text>
+      </Pressable>
+
+      <Pressable onPress={() => AuthService.signOut()} hitSlop={12} style={s.signOut}>
+        <Text style={[Typography.bodySmall, { color: colors.textTertiary }]}>
+          Usar otra cuenta
+        </Text>
+      </Pressable>
     </View>
   );
 }
 
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
-    container: { flex: 1, padding: Spacing[6], alignItems: 'center', justifyContent: 'center' },
-    emoji: { fontSize: 48, marginBottom: Spacing[3] },
-    title: { ...Typography.headingLarge, color: colors.textPrimary, textAlign: 'center', marginBottom: Spacing[2] },
-    subtitle: { ...Typography.bodyMedium, color: colors.textSecondary, textAlign: 'center', marginBottom: Spacing[8] },
-    avatarContainer: { marginBottom: Spacing[6] },
-    avatarPlaceholder: {
-      width: 100,
-      height: 100,
-      borderRadius: 50,
+    container: {
+      flex: 1,
+      padding: Spacing[6],
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 4,
     },
-    avatarEmoji: { fontSize: 28 },
+    emoji: { fontSize: 48, marginBottom: Spacing[3] },
+    title: {
+      ...Typography.headingLarge,
+      color: colors.textPrimary,
+      textAlign: 'center',
+      marginBottom: Spacing[2],
+    },
+    subtitle: {
+      ...Typography.bodyMedium,
+      color: colors.textSecondary,
+      textAlign: 'center',
+      marginBottom: Spacing[6],
+    },
     input: {
       width: '100%',
       backgroundColor: colors.surface,
@@ -131,7 +115,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       padding: Spacing[4],
       ...Typography.bodyLarge,
       color: colors.textPrimary,
-      marginBottom: Spacing[4],
+      marginBottom: Spacing[3],
     },
     button: {
       width: '100%',
@@ -141,4 +125,8 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       alignItems: 'center',
     },
     buttonText: { ...Typography.headingSmall, color: '#FFFFFF' },
+    signOut: {
+      marginTop: Spacing[5],
+      alignSelf: 'center',
+    },
   });

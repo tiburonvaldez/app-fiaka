@@ -1,141 +1,276 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
+  Pressable,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ActivityIndicator,
-  Alert,
+  ScrollView,
 } from 'react-native';
 
-import { Link } from 'expo-router';
+import { useRouter } from 'expo-router';
+import * as LocalAuthentication from 'expo-local-authentication';
 
+import { Spinner } from '@/src/components/ui/Spinner';
+import { PasswordInput } from '@/src/components/ui/PasswordInput';
 import { LoginSchema } from '@fiaka/shared';
-
 import { AuthService } from '@/src/services/auth.service';
+import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
 
 export default function LoginScreen() {
+  const router = useRouter();
   const { colors } = useTheme();
+  const { user, registrationSuccess, setRegistrationSuccess } = useAuthStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    checkBiometric();
+  }, []);
+
+  useEffect(() => {
+    if (!registrationSuccess) return;
+    const t = setTimeout(() => setRegistrationSuccess(false), 4000);
+    return () => clearTimeout(t);
+  }, [registrationSuccess, setRegistrationSuccess]);
+
+  useEffect(() => {
+    if (!authError) return;
+    const t = setTimeout(() => setAuthError(null), 5000);
+    return () => clearTimeout(t);
+  }, [authError]);
+
+  async function checkBiometric() {
+    const hasHardware = await LocalAuthentication.hasHardwareAsync();
+    const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+    setBiometricAvailable(hasHardware && isEnrolled && (user?.biometrico_activo ?? false));
+  }
 
   async function handleLogin() {
     const result = LoginSchema.safeParse({ email, password });
     if (!result.success) {
-      Alert.alert('Error', result.error.errors[0]?.message ?? 'Datos inválidos');
+      setAuthError(result.error.errors[0]?.message ?? 'Datos inválidos');
       return;
     }
-
     setIsLoading(true);
+    setAuthError(null);
     try {
       await AuthService.signIn(result.data);
     } catch (error) {
-      Alert.alert('Error', error instanceof Error ? error.message : 'Error al iniciar sesión');
+      setAuthError(error instanceof Error ? error.message : 'Email o contraseña incorrectos');
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function handleGoogle() {
+    setIsGoogleLoading(true);
+    setAuthError(null);
+    try {
+      await AuthService.signInWithGoogle();
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'No se pudo continuar con Google');
+    } finally {
+      setIsGoogleLoading(false);
+    }
+  }
+
+  async function handleBiometric() {
+    const success = await AuthService.authenticateWithBiometrics();
+    if (!success) {
+      setAuthError('No se pudo verificar tu identidad');
     }
   }
 
   const s = styles(colors);
 
   return (
-    <KeyboardAvoidingView
-      style={s.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    <ScrollView
+      style={s.scroll}
+      contentContainerStyle={s.content}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
     >
-      <View style={s.content}>
-        <Text style={s.logo}>Fiaka</Text>
-        <Text style={s.subtitle}>Tu finanzas familiares, ordenadas</Text>
+      {/* Banner de registro exitoso */}
+      {registrationSuccess && (
+        <View style={s.successBanner}>
+          <Text style={s.bannerEmoji}>🎉</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.bannerTitle, { color: colors.success }]}>¡Cuenta creada!</Text>
+            <Text style={[s.bannerMsg, { color: colors.success }]}>Ya podés iniciar sesión con tu email y contraseña.</Text>
+          </View>
+        </View>
+      )}
 
-        <View style={s.form}>
+      {/* Banner de error */}
+      {authError && (
+        <View style={s.errorBanner}>
+          <Text style={s.bannerEmoji}>⚠️</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.bannerTitle, { color: colors.error }]}>Ups, algo salió mal</Text>
+            <Text style={[s.bannerMsg, { color: colors.error }]}>{authError}</Text>
+          </View>
+          <Pressable onPress={() => setAuthError(null)} hitSlop={8}>
+            <Text style={{ color: colors.error, fontSize: 20, fontWeight: '700' }}>×</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {/* Header */}
+      <View style={s.header}>
+        <Text style={s.logo}>Fiaka</Text>
+        <Text style={s.tagline}>Tus finanzas familiares, ordenadas</Text>
+      </View>
+
+      {/* Formulario */}
+      <View style={s.form}>
+        <Text style={s.formTitle}>Iniciar sesión</Text>
+
+        <View style={s.inputGroup}>
+          <Text style={s.label}>Email</Text>
           <TextInput
             style={s.input}
-            placeholder="Email"
+            placeholder="tucorreo@ejemplo.com"
             placeholderTextColor={colors.textTertiary}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
             autoCapitalize="none"
             autoComplete="email"
+            onBlur={() => {}}
           />
-          <TextInput
-            style={s.input}
-            placeholder="Contraseña"
-            placeholderTextColor={colors.textTertiary}
+        </View>
+
+        <View style={s.inputGroup}>
+          <View style={s.labelRow}>
+            <Text style={s.label}>Contraseña</Text>
+            <Pressable onPress={() => router.navigate('/(auth)/forgot-password')} hitSlop={12}>
+              <Text style={[Typography.bodySmall, { color: colors.primary }]}>
+                ¿Olvidaste la tuya?
+              </Text>
+            </Pressable>
+          </View>
+          <PasswordInput
+            placeholder="••••••••"
             value={password}
             onChangeText={setPassword}
-            secureTextEntry
             autoComplete="current-password"
           />
-
-          <TouchableOpacity
-            style={s.button}
-            onPress={handleLogin}
-            disabled={isLoading}
-            activeOpacity={0.8}
-          >
-            {isLoading ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={s.buttonText}>Ingresar</Text>
-            )}
-          </TouchableOpacity>
-
-          <Link href="/(auth)/forgot-password" asChild>
-            <TouchableOpacity style={s.link}>
-              <Text style={s.linkText}>¿Olvidaste tu contraseña?</Text>
-            </TouchableOpacity>
-          </Link>
         </View>
 
-        <View style={s.footer}>
-          <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>
-            ¿No tenés cuenta?{' '}
-          </Text>
-          <Link href="/(auth)/register" asChild>
-            <TouchableOpacity>
-              <Text style={[Typography.bodyMedium, { color: colors.primary }]}>
-                Registrate
-              </Text>
-            </TouchableOpacity>
-          </Link>
-        </View>
+        <Pressable
+          style={({ pressed }) => [s.btnPrimary, pressed && { opacity: 0.85 }]}
+          onPress={handleLogin}
+          disabled={isLoading}
+        >
+          {isLoading ? (
+            <Spinner color="#fff" />
+          ) : (
+            <Text style={s.btnPrimaryText}>Ingresar</Text>
+          )}
+        </Pressable>
       </View>
-    </KeyboardAvoidingView>
+
+      {/* Divisor */}
+      <View style={s.dividerRow}>
+        <View style={[s.dividerLine, { backgroundColor: colors.border }]} />
+        <Text style={[Typography.caption, { color: colors.textTertiary, marginHorizontal: Spacing[3] }]}>
+          o continuá con
+        </Text>
+        <View style={[s.dividerLine, { backgroundColor: colors.border }]} />
+      </View>
+
+      {/* Google */}
+      <Pressable
+        style={({ pressed }) => [s.btnSocial, { borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.85 }]}
+        onPress={handleGoogle}
+        disabled={isGoogleLoading}
+      >
+        {isGoogleLoading ? (
+          <Spinner color={colors.textPrimary} />
+        ) : (
+          <>
+            <Text style={s.googleG}>G</Text>
+            <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>
+              Continuar con Google
+            </Text>
+          </>
+        )}
+      </Pressable>
+
+      {/* Biométrico */}
+      {biometricAvailable && (
+        <Pressable
+          style={({ pressed }) => [s.btnSocial, { borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.85 }]}
+          onPress={handleBiometric}
+        >
+          <Text style={{ fontSize: 20 }}>🔐</Text>
+          <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>
+            Usar huella / Face ID
+          </Text>
+        </Pressable>
+      )}
+
+      {/* Footer */}
+      <View style={s.footer}>
+        <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>
+          ¿No tenés cuenta?{' '}
+        </Text>
+        <Pressable onPress={() => router.push('/(auth)/register')}>
+          <Text style={[Typography.bodyMedium, { color: colors.primary, fontFamily: 'Nunito_700Bold' }]}>
+            Crear cuenta
+          </Text>
+        </Pressable>
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: colors.background,
-    },
+    scroll: { flex: 1, backgroundColor: colors.background },
     content: {
-      flex: 1,
-      justifyContent: 'center',
+      flexGrow: 1,
       padding: Spacing[6],
+      paddingTop: Spacing[16],
+      paddingBottom: Spacing[10],
+    },
+    header: {
+      alignItems: 'center',
+      marginBottom: Spacing[10],
     },
     logo: {
       ...Typography.displayLarge,
       color: colors.primary,
-      textAlign: 'center',
       marginBottom: Spacing[1],
     },
-    subtitle: {
+    tagline: {
       ...Typography.bodyMedium,
       color: colors.textSecondary,
-      textAlign: 'center',
-      marginBottom: Spacing[8],
     },
-    form: {
-      gap: Spacing[3],
+    form: { marginBottom: Spacing[6] },
+    formTitle: {
+      ...Typography.headingLarge,
+      color: colors.textPrimary,
+      marginBottom: Spacing[6],
+    },
+    inputGroup: { marginBottom: Spacing[4] },
+    labelRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: Spacing[2],
+    },
+    label: {
+      ...Typography.label,
+      color: colors.textSecondary,
+      marginBottom: Spacing[2],
     },
     input: {
       backgroundColor: colors.surface,
@@ -146,28 +281,65 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       ...Typography.bodyLarge,
       color: colors.textPrimary,
     },
-    button: {
+    btnPrimary: {
       backgroundColor: colors.primary,
       borderRadius: BorderRadius.md,
       padding: Spacing[4],
       alignItems: 'center',
       marginTop: Spacing[2],
     },
-    buttonText: {
-      ...Typography.headingSmall,
-      color: '#FFFFFF',
-    },
-    link: {
+    btnPrimaryText: { ...Typography.headingSmall, color: '#FFFFFF' },
+    dividerRow: {
+      flexDirection: 'row',
       alignItems: 'center',
-      paddingVertical: Spacing[2],
+      marginBottom: Spacing[4],
     },
-    linkText: {
-      ...Typography.bodyMedium,
-      color: colors.primary,
+    dividerLine: { flex: 1, height: 1 },
+    btnSocial: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Spacing[3],
+      borderWidth: 1,
+      borderRadius: BorderRadius.md,
+      padding: Spacing[4],
+      marginBottom: Spacing[3],
     },
+    googleG: { fontSize: 18, fontWeight: '700', color: '#4285F4' },
     footer: {
       flexDirection: 'row',
       justifyContent: 'center',
-      marginTop: Spacing[8],
+      marginTop: Spacing[6],
+    },
+    successBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing[3],
+      backgroundColor: colors.successLight,
+      borderWidth: 1,
+      borderColor: colors.success,
+      borderRadius: BorderRadius.md,
+      padding: Spacing[4],
+      marginBottom: Spacing[6],
+      ...Shadow.sm,
+    },
+    errorBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing[3],
+      backgroundColor: colors.errorLight,
+      borderWidth: 1,
+      borderColor: colors.error,
+      borderRadius: BorderRadius.md,
+      padding: Spacing[4],
+      marginBottom: Spacing[6],
+      ...Shadow.sm,
+    },
+    bannerEmoji: { fontSize: 24 },
+    bannerTitle: {
+      ...Typography.headingSmall,
+    },
+    bannerMsg: {
+      ...Typography.bodySmall,
     },
   });

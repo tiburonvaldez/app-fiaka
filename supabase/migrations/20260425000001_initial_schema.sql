@@ -3,7 +3,6 @@
 -- ============================================================
 
 -- Extensiones necesarias
-create extension if not exists "uuid-ossp";
 create extension if not exists "pg_trgm";
 
 -- ============================================================
@@ -33,11 +32,11 @@ create table public.users (
 -- TABLA: households
 -- ============================================================
 create table public.households (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   nombre text not null,
   admin_user_id uuid not null references public.users(id),
   codigo_invitacion char(6) not null unique,
-  link_invitacion uuid not null default uuid_generate_v4() unique,
+  link_invitacion uuid not null default gen_random_uuid() unique,
   created_at timestamptz not null default now()
 );
 
@@ -45,7 +44,7 @@ create table public.households (
 -- TABLA: household_members
 -- ============================================================
 create table public.household_members (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   household_id uuid not null references public.households(id) on delete cascade,
   user_id uuid not null references public.users(id) on delete cascade,
   rol text not null default 'miembro' check (rol in ('admin', 'miembro')),
@@ -57,7 +56,7 @@ create table public.household_members (
 -- TABLA: categories
 -- ============================================================
 create table public.categories (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   nombre text not null,
   color text not null,
   icono text not null,
@@ -74,7 +73,7 @@ create table public.categories (
 -- TABLA: payment_methods
 -- ============================================================
 create table public.payment_methods (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   nombre text not null,
   tipo text not null check (tipo in ('efectivo', 'transferencia', 'debito', 'credito', 'billetera_virtual', 'otro')),
   user_id uuid not null references public.users(id) on delete cascade,
@@ -85,7 +84,7 @@ create table public.payment_methods (
 -- TABLA: budgets
 -- ============================================================
 create table public.budgets (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   household_id uuid references public.households(id) on delete cascade,
   user_id uuid references public.users(id) on delete cascade,
   category_id uuid not null references public.categories(id),
@@ -100,7 +99,7 @@ create table public.budgets (
 -- TABLA: transactions
 -- ============================================================
 create table public.transactions (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users(id),
   household_id uuid references public.households(id) on delete set null,
   tipo text not null check (tipo in ('ingreso', 'egreso')),
@@ -146,7 +145,7 @@ create trigger trg_transactions_updated_at
 -- TABLA: transaction_splits
 -- ============================================================
 create table public.transaction_splits (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   transaction_id uuid not null references public.transactions(id) on delete cascade,
   user_id uuid not null references public.users(id),
   monto numeric(12, 2) not null check (monto >= 0),
@@ -160,7 +159,7 @@ create table public.transaction_splits (
 -- TABLA: attachments
 -- ============================================================
 create table public.attachments (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   transaction_id uuid not null references public.transactions(id) on delete cascade,
   url text not null,
   tipo text not null check (tipo in ('imagen', 'pdf')),
@@ -174,7 +173,7 @@ create table public.attachments (
 -- TABLA: debts
 -- ============================================================
 create table public.debts (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   household_id uuid not null references public.households(id) on delete cascade,
   deudor_user_id uuid not null references public.users(id),
   acreedor_user_id uuid not null references public.users(id),
@@ -192,7 +191,7 @@ create table public.debts (
 -- TABLA: push_tokens
 -- ============================================================
 create table public.push_tokens (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users(id) on delete cascade,
   token text not null unique,
   plataforma text not null check (plataforma in ('ios', 'android')),
@@ -203,7 +202,7 @@ create table public.push_tokens (
 -- TABLA: admin_logs
 -- ============================================================
 create table public.admin_logs (
-  id uuid primary key default uuid_generate_v4(),
+  id uuid primary key default gen_random_uuid(),
   admin_user_id uuid not null references public.users(id),
   accion text not null,
   entidad text not null,

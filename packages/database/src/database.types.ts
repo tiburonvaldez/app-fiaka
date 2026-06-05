@@ -1,359 +1,882 @@
-// Este archivo se genera automáticamente con: supabase gen types typescript --local
-// No editar manualmente. Ejecutar `npm run generate-types` desde packages/database.
-
-export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.5"
+  }
   public: {
     Tables: {
-      users: {
-        Row: {
-          id: string;
-          email: string;
-          nombre: string;
-          avatar_url: string | null;
-          telefono: string | null;
-          moneda_preferida: string;
-          notificaciones_config: Json;
-          biometrico_activo: boolean;
-          created_at: string;
-          deleted_at: string | null;
-        };
-        Insert: {
-          id: string;
-          email: string;
-          nombre: string;
-          avatar_url?: string | null;
-          telefono?: string | null;
-          moneda_preferida?: string;
-          notificaciones_config?: Json;
-          biometrico_activo?: boolean;
-          created_at?: string;
-          deleted_at?: string | null;
-        };
-        Update: {
-          email?: string;
-          nombre?: string;
-          avatar_url?: string | null;
-          telefono?: string | null;
-          moneda_preferida?: string;
-          notificaciones_config?: Json;
-          biometrico_activo?: boolean;
-          deleted_at?: string | null;
-        };
-      };
-      households: {
-        Row: {
-          id: string;
-          nombre: string;
-          admin_user_id: string;
-          codigo_invitacion: string;
-          link_invitacion: string;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          nombre: string;
-          admin_user_id: string;
-          codigo_invitacion: string;
-          link_invitacion: string;
-          created_at?: string;
-        };
-        Update: {
-          nombre?: string;
-          admin_user_id?: string;
-          codigo_invitacion?: string;
-          link_invitacion?: string;
-        };
-      };
-      household_members: {
-        Row: {
-          id: string;
-          household_id: string;
-          user_id: string;
-          rol: string;
-          joined_at: string;
-        };
-        Insert: {
-          id?: string;
-          household_id: string;
-          user_id: string;
-          rol?: string;
-          joined_at?: string;
-        };
-        Update: {
-          rol?: string;
-        };
-      };
-      categories: {
-        Row: {
-          id: string;
-          nombre: string;
-          color: string;
-          icono: string;
-          tipo: string;
-          scope: string;
-          household_id: string | null;
-          user_id: string | null;
-          es_sistema: boolean;
-          archivada: boolean;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          nombre: string;
-          color: string;
-          icono: string;
-          tipo: string;
-          scope: string;
-          household_id?: string | null;
-          user_id?: string | null;
-          es_sistema?: boolean;
-          archivada?: boolean;
-          created_at?: string;
-        };
-        Update: {
-          nombre?: string;
-          color?: string;
-          icono?: string;
-          tipo?: string;
-          scope?: string;
-          archivada?: boolean;
-        };
-      };
-      payment_methods: {
-        Row: {
-          id: string;
-          nombre: string;
-          tipo: string;
-          user_id: string;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          nombre: string;
-          tipo: string;
-          user_id: string;
-          created_at?: string;
-        };
-        Update: {
-          nombre?: string;
-          tipo?: string;
-        };
-      };
-      budgets: {
-        Row: {
-          id: string;
-          household_id: string | null;
-          user_id: string | null;
-          category_id: string;
-          monto_limite: number;
-          periodo: string;
-          activo: boolean;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          household_id?: string | null;
-          user_id?: string | null;
-          category_id: string;
-          monto_limite: number;
-          periodo?: string;
-          activo?: boolean;
-          created_at?: string;
-        };
-        Update: {
-          monto_limite?: number;
-          activo?: boolean;
-        };
-      };
-      transactions: {
-        Row: {
-          id: string;
-          user_id: string;
-          household_id: string | null;
-          tipo: string;
-          monto: number;
-          moneda: string;
-          categoria_id: string;
-          payment_method_id: string | null;
-          descripcion: string | null;
-          nota: string | null;
-          tipo_producto: string | null;
-          fecha: string;
-          es_recurrente: boolean;
-          recurrencia_config: Json | null;
-          es_compartida: boolean;
-          estado_sync: string;
-          created_at: string;
-          updated_at: string;
-          deleted_at: string | null;
-        };
-        Insert: {
-          id?: string;
-          user_id: string;
-          household_id?: string | null;
-          tipo: string;
-          monto: number;
-          moneda?: string;
-          categoria_id: string;
-          payment_method_id?: string | null;
-          descripcion?: string | null;
-          nota?: string | null;
-          tipo_producto?: string | null;
-          fecha: string;
-          es_recurrente?: boolean;
-          recurrencia_config?: Json | null;
-          es_compartida?: boolean;
-          estado_sync?: string;
-          created_at?: string;
-          updated_at?: string;
-          deleted_at?: string | null;
-        };
-        Update: {
-          tipo?: string;
-          monto?: number;
-          moneda?: string;
-          categoria_id?: string;
-          payment_method_id?: string | null;
-          descripcion?: string | null;
-          nota?: string | null;
-          tipo_producto?: string | null;
-          fecha?: string;
-          es_recurrente?: boolean;
-          recurrencia_config?: Json | null;
-          es_compartida?: boolean;
-          estado_sync?: string;
-          updated_at?: string;
-          deleted_at?: string | null;
-        };
-      };
-      transaction_splits: {
-        Row: {
-          id: string;
-          transaction_id: string;
-          user_id: string;
-          monto: number;
-          porcentaje: number;
-          pagado: boolean;
-          fecha_pago: string | null;
-        };
-        Insert: {
-          id?: string;
-          transaction_id: string;
-          user_id: string;
-          monto: number;
-          porcentaje: number;
-          pagado?: boolean;
-          fecha_pago?: string | null;
-        };
-        Update: {
-          pagado?: boolean;
-          fecha_pago?: string | null;
-        };
-      };
-      attachments: {
-        Row: {
-          id: string;
-          transaction_id: string;
-          url: string;
-          tipo: string;
-          nombre_archivo: string;
-          tamano_bytes: number;
-          ocr_resultado: Json | null;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          transaction_id: string;
-          url: string;
-          tipo: string;
-          nombre_archivo: string;
-          tamano_bytes: number;
-          ocr_resultado?: Json | null;
-          created_at?: string;
-        };
-        Update: {
-          ocr_resultado?: Json | null;
-        };
-      };
-      debts: {
-        Row: {
-          id: string;
-          household_id: string;
-          deudor_user_id: string;
-          acreedor_user_id: string;
-          monto: number;
-          moneda: string;
-          transaction_id: string | null;
-          pagada: boolean;
-          fecha_pago: string | null;
-          historial_pagos: Json;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          household_id: string;
-          deudor_user_id: string;
-          acreedor_user_id: string;
-          monto: number;
-          moneda?: string;
-          transaction_id?: string | null;
-          pagada?: boolean;
-          fecha_pago?: string | null;
-          historial_pagos?: Json;
-          created_at?: string;
-        };
-        Update: {
-          monto?: number;
-          pagada?: boolean;
-          fecha_pago?: string | null;
-          historial_pagos?: Json;
-        };
-      };
-      push_tokens: {
-        Row: {
-          id: string;
-          user_id: string;
-          token: string;
-          plataforma: string;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          user_id: string;
-          token: string;
-          plataforma: string;
-          created_at?: string;
-        };
-        Update: {
-          token?: string;
-        };
-      };
       admin_logs: {
         Row: {
-          id: string;
-          admin_user_id: string;
-          accion: string;
-          entidad: string;
-          entidad_id: string;
-          metadata: Json;
-          created_at: string;
-        };
+          accion: string
+          admin_user_id: string
+          created_at: string
+          entidad: string
+          entidad_id: string
+          id: string
+          metadata: Json
+        }
         Insert: {
-          id?: string;
-          admin_user_id: string;
-          accion: string;
-          entidad: string;
-          entidad_id: string;
-          metadata?: Json;
-          created_at?: string;
-        };
-        Update: Record<string, never>;
-      };
-    };
-    Views: Record<string, never>;
-    Functions: Record<string, never>;
-    Enums: Record<string, never>;
-  };
-};
+          accion: string
+          admin_user_id: string
+          created_at?: string
+          entidad: string
+          entidad_id: string
+          id?: string
+          metadata?: Json
+        }
+        Update: {
+          accion?: string
+          admin_user_id?: string
+          created_at?: string
+          entidad?: string
+          entidad_id?: string
+          id?: string
+          metadata?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_logs_admin_user_id_fkey"
+            columns: ["admin_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attachments: {
+        Row: {
+          created_at: string
+          id: string
+          nombre_archivo: string
+          ocr_resultado: Json | null
+          tamano_bytes: number
+          tipo: string
+          transaction_id: string
+          url: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          nombre_archivo: string
+          ocr_resultado?: Json | null
+          tamano_bytes: number
+          tipo: string
+          transaction_id: string
+          url: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nombre_archivo?: string
+          ocr_resultado?: Json | null
+          tamano_bytes?: number
+          tipo?: string
+          transaction_id?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attachments_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      budgets: {
+        Row: {
+          activo: boolean
+          category_id: string
+          created_at: string
+          household_id: string
+          id: string
+          monto_limite: number
+          periodo: string
+          user_id: string | null
+        }
+        Insert: {
+          activo?: boolean
+          category_id: string
+          created_at?: string
+          household_id: string
+          id?: string
+          monto_limite: number
+          periodo?: string
+          user_id?: string | null
+        }
+        Update: {
+          activo?: boolean
+          category_id?: string
+          created_at?: string
+          household_id?: string
+          id?: string
+          monto_limite?: number
+          periodo?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "budgets_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "budgets_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories_for_user"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "budgets_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "budgets_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      categories: {
+        Row: {
+          archivada: boolean
+          color: string
+          created_at: string
+          es_sistema: boolean
+          household_id: string | null
+          icono: string
+          id: string
+          nombre: string
+          scope: string
+          tipo: string
+          user_id: string | null
+        }
+        Insert: {
+          archivada?: boolean
+          color: string
+          created_at?: string
+          es_sistema?: boolean
+          household_id?: string | null
+          icono: string
+          id?: string
+          nombre: string
+          scope: string
+          tipo: string
+          user_id?: string | null
+        }
+        Update: {
+          archivada?: boolean
+          color?: string
+          created_at?: string
+          es_sistema?: boolean
+          household_id?: string | null
+          icono?: string
+          id?: string
+          nombre?: string
+          scope?: string
+          tipo?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "categories_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "categories_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      debts: {
+        Row: {
+          acreedor_user_id: string
+          created_at: string
+          deudor_user_id: string
+          fecha_pago: string | null
+          historial_pagos: Json
+          household_id: string
+          id: string
+          moneda: string
+          monto: number
+          pagada: boolean
+          transaction_id: string | null
+        }
+        Insert: {
+          acreedor_user_id: string
+          created_at?: string
+          deudor_user_id: string
+          fecha_pago?: string | null
+          historial_pagos?: Json
+          household_id: string
+          id?: string
+          moneda?: string
+          monto: number
+          pagada?: boolean
+          transaction_id?: string | null
+        }
+        Update: {
+          acreedor_user_id?: string
+          created_at?: string
+          deudor_user_id?: string
+          fecha_pago?: string | null
+          historial_pagos?: Json
+          household_id?: string
+          id?: string
+          moneda?: string
+          monto?: number
+          pagada?: boolean
+          transaction_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "debts_acreedor_user_id_fkey"
+            columns: ["acreedor_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "debts_deudor_user_id_fkey"
+            columns: ["deudor_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "debts_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "debts_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      household_members: {
+        Row: {
+          estado: string
+          household_id: string
+          id: string
+          joined_at: string
+          rol: string
+          user_id: string
+        }
+        Insert: {
+          estado?: string
+          household_id: string
+          id?: string
+          joined_at?: string
+          rol?: string
+          user_id: string
+        }
+        Update: {
+          estado?: string
+          household_id?: string
+          id?: string
+          joined_at?: string
+          rol?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "household_members_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "household_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      households: {
+        Row: {
+          admin_user_id: string
+          codigo_invitacion: string
+          created_at: string
+          id: string
+          link_invitacion: string
+          nombre: string
+        }
+        Insert: {
+          admin_user_id: string
+          codigo_invitacion: string
+          created_at?: string
+          id?: string
+          link_invitacion?: string
+          nombre: string
+        }
+        Update: {
+          admin_user_id?: string
+          codigo_invitacion?: string
+          created_at?: string
+          id?: string
+          link_invitacion?: string
+          nombre?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "households_admin_user_id_fkey"
+            columns: ["admin_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_methods: {
+        Row: {
+          created_at: string
+          id: string
+          nombre: string
+          tipo: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          nombre: string
+          tipo: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nombre?: string
+          tipo?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_methods_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_tokens: {
+        Row: {
+          created_at: string
+          id: string
+          plataforma: string
+          token: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          plataforma: string
+          token: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          plataforma?: string
+          token?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      transaction_splits: {
+        Row: {
+          fecha_pago: string | null
+          id: string
+          monto: number
+          pagado: boolean
+          porcentaje: number
+          transaction_id: string
+          user_id: string
+        }
+        Insert: {
+          fecha_pago?: string | null
+          id?: string
+          monto: number
+          pagado?: boolean
+          porcentaje: number
+          transaction_id: string
+          user_id: string
+        }
+        Update: {
+          fecha_pago?: string | null
+          id?: string
+          monto?: number
+          pagado?: boolean
+          porcentaje?: number
+          transaction_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transaction_splits_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transaction_splits_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      transactions: {
+        Row: {
+          categoria_id: string
+          created_at: string
+          deleted_at: string | null
+          descripcion: string | null
+          es_compartida: boolean
+          es_recurrente: boolean
+          estado_sync: string
+          fecha: string
+          household_id: string | null
+          id: string
+          moneda: string
+          monto: number
+          nota: string | null
+          payment_method_id: string | null
+          recurrencia_config: Json | null
+          tipo: string
+          tipo_producto: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          categoria_id: string
+          created_at?: string
+          deleted_at?: string | null
+          descripcion?: string | null
+          es_compartida?: boolean
+          es_recurrente?: boolean
+          estado_sync?: string
+          fecha: string
+          household_id?: string | null
+          id?: string
+          moneda?: string
+          monto: number
+          nota?: string | null
+          payment_method_id?: string | null
+          recurrencia_config?: Json | null
+          tipo: string
+          tipo_producto?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          categoria_id?: string
+          created_at?: string
+          deleted_at?: string | null
+          descripcion?: string | null
+          es_compartida?: boolean
+          es_recurrente?: boolean
+          estado_sync?: string
+          fecha?: string
+          household_id?: string | null
+          id?: string
+          moneda?: string
+          monto?: number
+          nota?: string | null
+          payment_method_id?: string | null
+          recurrencia_config?: Json | null
+          tipo?: string
+          tipo_producto?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transactions_categoria_id_fkey"
+            columns: ["categoria_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_categoria_id_fkey"
+            columns: ["categoria_id"]
+            isOneToOne: false
+            referencedRelation: "categories_for_user"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_payment_method_id_fkey"
+            columns: ["payment_method_id"]
+            isOneToOne: false
+            referencedRelation: "payment_methods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_category_preferences: {
+        Row: {
+          category_id: string
+          color_personalizado: string | null
+          hidden: boolean
+          icono_personalizado: string | null
+          id: string
+          nombre_personalizado: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          category_id: string
+          color_personalizado?: string | null
+          hidden?: boolean
+          icono_personalizado?: string | null
+          id?: string
+          nombre_personalizado?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          category_id?: string
+          color_personalizado?: string | null
+          hidden?: boolean
+          icono_personalizado?: string | null
+          id?: string
+          nombre_personalizado?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_category_preferences_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_category_preferences_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories_for_user"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_category_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      users: {
+        Row: {
+          avatar_url: string | null
+          biometrico_activo: boolean
+          created_at: string
+          deleted_at: string | null
+          email: string
+          id: string
+          moneda_preferida: string
+          nombre: string
+          notificaciones_config: Json
+          telefono: string | null
+        }
+        Insert: {
+          avatar_url?: string | null
+          biometrico_activo?: boolean
+          created_at?: string
+          deleted_at?: string | null
+          email: string
+          id: string
+          moneda_preferida?: string
+          nombre: string
+          notificaciones_config?: Json
+          telefono?: string | null
+        }
+        Update: {
+          avatar_url?: string | null
+          biometrico_activo?: boolean
+          created_at?: string
+          deleted_at?: string | null
+          email?: string
+          id?: string
+          moneda_preferida?: string
+          nombre?: string
+          notificaciones_config?: Json
+          telefono?: string | null
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      categories_for_user: {
+        Row: {
+          archivada: boolean | null
+          color: string | null
+          created_at: string | null
+          es_sistema: boolean | null
+          household_id: string | null
+          icono: string | null
+          id: string | null
+          nombre: string | null
+          scope: string | null
+          tiene_personalizacion: boolean | null
+          tipo: string | null
+          user_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "categories_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "categories_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Functions: {
+      approve_member: {
+        Args: { p_household_id: string; p_user_id: string }
+        Returns: undefined
+      }
+      generate_invite_code: { Args: never; Returns: string }
+      get_budget_spent: { Args: { p_budget_id: string }; Returns: number }
+      get_upcoming_recurrents: {
+        Args: { p_days_ahead?: number; p_user_id: string }
+        Returns: {
+          categoria_id: string
+          created_at: string
+          deleted_at: string | null
+          descripcion: string | null
+          es_compartida: boolean
+          es_recurrente: boolean
+          estado_sync: string
+          fecha: string
+          household_id: string | null
+          id: string
+          moneda: string
+          monto: number
+          nota: string | null
+          payment_method_id: string | null
+          recurrencia_config: Json | null
+          tipo: string
+          tipo_producto: string | null
+          updated_at: string
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "transactions"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      is_household_admin: { Args: { p_household_id: string }; Returns: boolean }
+      is_household_member: {
+        Args: { p_household_id: string }
+        Returns: boolean
+      }
+      reject_member: {
+        Args: { p_household_id: string; p_user_id: string }
+        Returns: undefined
+      }
+      show_limit: { Args: never; Returns: number }
+      show_trgm: { Args: { "": string }; Returns: string[] }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const

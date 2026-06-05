@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const CurrencySchema = z.enum(['ARS', 'USD', 'EUR', 'otro']);
+export const CurrencySchema = z.enum(['ARS', 'USD', 'BRL', 'CLP', 'COP', 'UYU', 'PEN', 'GBP']);
 
 export const NotificationsConfigSchema = z.object({
   egresos_recurrentes: z.boolean(),
@@ -13,6 +13,8 @@ export const NotificationsConfigSchema = z.object({
 
 export const UpdateProfileSchema = z.object({
   nombre: z.string().min(1, 'El nombre es requerido').max(100),
+  apellido: z.string().max(100).nullable().optional(),
+  apodo: z.string().max(50).nullable().optional(),
   telefono: z.string().nullable().optional(),
   moneda_preferida: CurrencySchema,
   notificaciones_config: NotificationsConfigSchema,
@@ -23,6 +25,7 @@ export const RegisterSchema = z.object({
   email: z.string().email('Email inválido'),
   password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
   nombre: z.string().min(1, 'El nombre es requerido').max(100),
+  apellido: z.string().max(100).optional(),
 });
 
 export const LoginSchema = z.object({

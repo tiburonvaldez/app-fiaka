@@ -2,17 +2,37 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "jsx": "react-native",
-    "lib": ["ES2022", "DOM"],
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./*"],
-      "@fiaka/shared": ["../../packages/shared/src/index.ts"],
-      "@fiaka/database": ["../../packages/database/src/index.ts"],
-      "@fiaka/ui": ["../../packages/ui/src/index.ts"]
+      "@/*": [
+        "./*"
+      ],
+      "@fiaka/shared": [
+        "../../packages/shared/src/index.ts"
+      ],
+      "@fiaka/database": [
+        "../../packages/database/src/index.ts"
+      ],
+      "@fiaka/ui": [
+        "../../packages/ui/src/index.ts"
+      ]
     },
     "noUnusedLocals": false,
     "noUnusedParameters": false
   },
-  "include": ["app", "src", "*.ts", "*.tsx"],
-  "exclude": ["node_modules"]
+  "include": [
+    "app",
+    "src",
+    "*.ts",
+    "*.tsx",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
 }

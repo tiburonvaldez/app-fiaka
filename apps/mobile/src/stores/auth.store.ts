@@ -7,11 +7,17 @@ type AuthState = {
   session: Session | null;
   user: User | null;
   isLoading: boolean;
-  isOnboardingComplete: boolean;
+  isRegistering: boolean;
+  isResettingPassword: boolean;
+  registrationSuccess: boolean;
+  onboardingDone: boolean;
   setSession: (session: Session | null) => void;
   setUser: (user: User | null) => void;
   setLoading: (loading: boolean) => void;
-  setOnboardingComplete: (complete: boolean) => void;
+  setIsRegistering: (v: boolean) => void;
+  setIsResettingPassword: (v: boolean) => void;
+  setRegistrationSuccess: (v: boolean) => void;
+  setOnboardingDone: (v: boolean) => void;
   reset: () => void;
 };
 
@@ -19,10 +25,16 @@ export const useAuthStore = create<AuthState>((set) => ({
   session: null,
   user: null,
   isLoading: true,
-  isOnboardingComplete: false,
+  isRegistering: false,
+  isResettingPassword: false,
+  registrationSuccess: false,
+  onboardingDone: false,
   setSession: (session) => set({ session }),
   setUser: (user) => set({ user }),
   setLoading: (isLoading) => set({ isLoading }),
-  setOnboardingComplete: (isOnboardingComplete) => set({ isOnboardingComplete }),
-  reset: () => set({ session: null, user: null, isLoading: false, isOnboardingComplete: false }),
+  setIsRegistering: (isRegistering) => set({ isRegistering }),
+  setIsResettingPassword: (isResettingPassword) => set({ isResettingPassword }),
+  setRegistrationSuccess: (registrationSuccess) => set({ registrationSuccess }),
+  setOnboardingDone: (onboardingDone) => set({ onboardingDone }),
+  reset: () => set({ session: null, user: null, isLoading: false, onboardingDone: false, isResettingPassword: false, isRegistering: false, registrationSuccess: false }),
 }));

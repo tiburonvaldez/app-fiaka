@@ -3,11 +3,22 @@ import { calculateEqualSplits } from '@fiaka/shared';
 
 import { supabase } from './supabase';
 
+export type LocalTransaction = {
+  id: string;
+  tipo: 'ingreso' | 'egreso';
+  monto: number;
+  moneda: string;
+  fecha: string;
+  descripcion: string | null;
+  es_compartida: boolean;
+  categories: { nombre: string; icono: string; color: string } | null;
+};
+
 export const TransactionsService = {
   async getPersonal(userId: string, params?: { from?: string; to?: string; limit?: number }) {
     let query = supabase
       .from('transactions')
-      .select('*')
+      .select('*, categories(nombre, icono, color)')
       .eq('user_id', userId)
       .is('deleted_at', null)
       .order('fecha', { ascending: false });
@@ -17,6 +28,19 @@ export const TransactionsService = {
     if (params?.limit) query = query.limit(params.limit);
 
     const { data, error } = await query;
+    if (error) throw error;
+    return data ?? [];
+  },
+
+  async getRecent(userId: string, limit = 5) {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('id, tipo, monto, moneda, descripcion, fecha, categories(nombre, icono, color)')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('fecha', { ascending: false })
+      .limit(limit);
+
     if (error) throw error;
     return data ?? [];
   },
@@ -100,7 +124,7 @@ export const TransactionsService = {
 
     const { data, error } = await supabase
       .from('transactions')
-      .select('*')
+      .select('*, categories(nombre, icono, color)')
       .eq('user_id', userId)
       .not('deleted_at', 'is', null)
       .gte('deleted_at', thirtyDaysAgo.toISOString())
@@ -108,6 +132,95 @@ export const TransactionsService = {
 
     if (error) throw error;
     return data ?? [];
+  },
+
+  async permanentDelete(id: string) {
+    const { error } = await supabase
+      .from('transactions')
+      .delete()
+      .eq('id', id);
+
+    if (error) throw error;
+  },
+
+  async emptyTrash(userId: string) {
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    const { error } = await supabase
+      .from('transactions')
+      .delete()
+      .eq('user_id', userId)
+      .not('deleted_at', 'is', null)
+      .gte('deleted_at', thirtyDaysAgo.toISOString());
+
+    if (error) throw error;
+  },
+
+  async getLocalRecent(userId: string, limit = 5): Promise<LocalTransaction[]> {
+    return TransactionsService.getRecent(userId, limit) as Promise<LocalTransaction[]>;
+  },
+
+  async getLocalPersonal(userId: string, params?: { from?: string; to?: string; limit?: number }): Promise<LocalTransaction[]> {
+    return TransactionsService.getPersonal(userId, params) as Promise<LocalTransaction[]>;
+  },
+
+  async searchLocal(userId: string, term: string): Promise<LocalTransaction[]> {
+    const lower = term.toLowerCase();
+    const data = await TransactionsService.getPersonal(userId);
+    return data.filter((t: LocalTransaction) => {
+      const desc = t.descripcion?.toLowerCase() ?? '';
+      const cat = t.categories?.nombre?.toLowerCase() ?? '';
+      const amount = String(t.monto);
+      return desc.includes(lower) || cat.includes(lower) || amount.includes(lower);
+    }) as LocalTransaction[];
+  },
+
+  async getLocalCount(userId: string): Promise<number> {
+    const { count, error } = await supabase
+      .from('transactions')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .is('deleted_at', null);
+
+    if (error) throw error;
+    return count ?? 0;
+  },
+
+  async getCategoryBreakdown(userId: string, year: number, month: number, tipo: 'ingreso' | 'egreso') {
+    const from = `${year}-${String(month).padStart(2, '0')}-01`;
+    const lastDay = new Date(year, month, 0).getDate();
+    const to = `${year}-${String(month).padStart(2, '0')}-${lastDay}`;
+
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('monto, categories(id, nombre, icono, color)')
+      .eq('user_id', userId)
+      .eq('tipo', tipo)
+      .is('deleted_at', null)
+      .gte('fecha', from)
+      .lte('fecha', to);
+
+    if (error) throw error;
+
+    const map = new Map<string, { nombre: string; icono: string; color: string; total: number }>();
+    for (const t of data ?? []) {
+      const cat = t.categories as { id: string; nombre: string; icono: string; color: string } | null;
+      const key = cat?.id ?? 'sin-categoria';
+      const existing = map.get(key);
+      if (existing) {
+        existing.total += t.monto;
+      } else {
+        map.set(key, {
+          nombre: cat?.nombre ?? 'Sin categoría',
+          icono: cat?.icono ?? '❓',
+          color: cat?.color ?? '#94A3B8',
+          total: t.monto,
+        });
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => b.total - a.total);
   },
 
   async getMonthSummary(userId: string, year: number, month: number) {

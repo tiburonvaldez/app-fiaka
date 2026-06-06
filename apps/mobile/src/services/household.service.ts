@@ -87,7 +87,7 @@ export const HouseholdService = {
       .from('household_members')
       .select('household_id, rol, households(*)')
       .eq('user_id', userId)
-      .single();
+      .maybeSingle();
 
     if (error) return null;
     return data;

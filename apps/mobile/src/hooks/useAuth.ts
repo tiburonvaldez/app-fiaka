@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter, useSegments } from 'expo-router';
@@ -25,6 +25,10 @@ export function useAuth() {
   const { session, user, isLoading, onboardingDone, setSession, setUser, setLoading } = useAuthStore();
   const router = useRouter();
   const segments = useSegments();
+  // Tracks whether the navigation guard has run for the first time after app load.
+  // On web, Expo Router restores the last URL (e.g. /(auth)/forgot-password).
+  // We use this flag to redirect non-entry auth screens back to login on cold start.
+  const isFirstRun = useRef(true);
 
   useEffect(() => {
     async function init() {
@@ -89,6 +93,19 @@ export function useAuth() {
     const { isRegistering, isResettingPassword } = useAuthStore.getState();
     if (isRegistering) return;
     if (isResettingPassword) return;
+
+    // Cold-start guard: on first run after app load, ensure we always start
+    // from login, not from a sub-auth route the browser URL may have cached.
+    if (isFirstRun.current) {
+      isFirstRun.current = false;
+      const screen = segments[1] as string | undefined;
+      const inAuthGroupNow = segments[0] === '(auth)' || segments[0] === 'auth';
+      const isEntryScreen = screen === 'login' || screen === 'register';
+      if (!session && inAuthGroupNow && !isEntryScreen && screen) {
+        router.replace('/(auth)/login');
+        return;
+      }
+    }
 
     const inAuthGroup = segments[0] === '(auth)' || segments[0] === 'auth';
     const inOnboarding = segments[0] === 'onboarding';

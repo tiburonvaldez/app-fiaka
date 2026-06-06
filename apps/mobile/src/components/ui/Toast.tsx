@@ -59,8 +59,8 @@ export function Toast() {
         styles.container,
         { top: insets.top + 12, backgroundColor: cfg.bg, borderColor: cfg.border },
         animStyle,
+        { pointerEvents: 'none' },
       ]}
-      pointerEvents="none"
     >
       <View style={styles.iconWrap}>
         <Text style={styles.icon}>{cfg.emoji}</Text>

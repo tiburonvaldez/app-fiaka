@@ -10,6 +10,7 @@ import {
   TextInput,
   FlatList,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { Spinner } from '@/src/components/ui/Spinner';
 
 import { isBudgetWarning, isBudgetExceeded, formatCurrency } from '@fiaka/shared';
@@ -60,6 +61,7 @@ export default function PresupuestosScreen() {
     setIsLoading(true);
     loadBudgets();
   }, [loadBudgets]);
+  useFocusEffect(useCallback(() => { loadBudgets(); }, [loadBudgets]));
 
   async function openCreateModal() {
     if (!user) return;

@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
 
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
 import { formatCurrency } from '@fiaka/shared';
 
@@ -94,6 +94,7 @@ export default function PersonalScreen() {
     setIsLoading(true);
     loadTransactions();
   }, [loadTransactions]);
+  useFocusEffect(useCallback(() => { loadTransactions(); }, [loadTransactions]));
 
   function prevMonth() {
     if (selMonth === 0) { setSelMonth(11); setSelYear((y) => y - 1); }

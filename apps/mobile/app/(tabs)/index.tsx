@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -188,6 +188,7 @@ export default function HomeScreen() {
   }, [summary.balance]);
 
   useEffect(() => { loadData(); }, [user]);
+  useFocusEffect(useCallback(() => { loadData(); }, [user]));
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

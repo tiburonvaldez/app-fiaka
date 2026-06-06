@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, useCallback } from 'react';
+﻿import { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Pressable,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { Spinner } from '@/src/components/ui/Spinner';
 
 import { formatCurrency, getLast6MonthRanges } from '@fiaka/shared';
@@ -68,6 +69,7 @@ export default function GraficosScreen() {
 
   useEffect(() => { loadChart(); }, [loadChart]);
   useEffect(() => { loadBreakdown(); }, [loadBreakdown]);
+  useFocusEffect(useCallback(() => { loadChart(); loadBreakdown(); }, [loadChart, loadBreakdown]));
 
   const maxValue = Math.max(...monthlyData.flatMap((d) => [d.ingresos, d.egresos]), 1);
   const BAR_MAX = 120;

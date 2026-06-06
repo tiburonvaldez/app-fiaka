@@ -73,9 +73,9 @@ function FabOption({
         styles.optionRow,
         { bottom, right },
         animStyle,
+        { pointerEvents: open ? 'auto' : 'none' },
       ]}
-      pointerEvents={open ? 'auto' : 'none'}
-    >
+      >
       <View style={styles.optionLabelWrap}>
         <Text style={styles.optionLabel}>{option.label}</Text>
       </View>
@@ -184,8 +184,7 @@ export default function TabsLayout() {
 
       {/* Dim overlay when FAB open */}
       <Animated.View
-        style={[StyleSheet.absoluteFill, styles.overlay, overlayStyle]}
-        pointerEvents={fabOpen ? 'auto' : 'none'}
+        style={[StyleSheet.absoluteFill, styles.overlay, overlayStyle, { pointerEvents: fabOpen ? 'auto' : 'none' }]}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={closeFAB} />
       </Animated.View>

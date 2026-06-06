@@ -40,14 +40,15 @@ export default function GraficosScreen() {
     const ranges = getLast6MonthRanges();
     const results = await Promise.all(
       ranges.map(async (range) => {
-        const d = new Date(range.start);
-        const summary = await TransactionsService.getMonthSummary(user.id, d.getFullYear(), d.getMonth() + 1);
+        // Parse YYYY-MM-DD as local date components to avoid UTC offset shift
+        const [year, month] = range.start.split('-').map(Number);
+        const summary = await TransactionsService.getMonthSummary(user.id, year, month);
         return {
           label: range.label,
           ingresos: summary.totalIngresos,
           egresos: summary.totalEgresos,
-          monthNum: d.getMonth() + 1,
-          year: d.getFullYear(),
+          monthNum: month,
+          year,
         };
       })
     );

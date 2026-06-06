@@ -66,6 +66,7 @@ const styles = (
       borderWidth,
       borderColor: colors.border,
       borderRadius: radius,
+      overflow: 'hidden',
     },
     input: {
       flex: 1,

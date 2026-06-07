@@ -28,6 +28,7 @@ import { useHouseholdStore } from '@/src/stores/household.store';
 import { useSidebarStore } from '@/src/stores/sidebar.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { useHaptics } from '@/src/hooks/useHaptics';
+import { BorderRadius } from '@/src/theme';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -448,7 +449,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     menuBtn: {
-      width: 34, height: 34, borderRadius: 10,
+      width: 34, height: 34, borderRadius: BorderRadius.md,
       backgroundColor: colors.surface,
       borderWidth: 1, borderColor: colors.border,
       alignItems: 'center', justifyContent: 'center',
@@ -457,7 +458,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     greetingSmall: { fontSize: 11, fontWeight: '500' },
     greetingName: { fontSize: 16, fontWeight: '700' },
     iconBtn: {
-      width: 36, height: 36, borderRadius: 10,
+      width: 36, height: 36, borderRadius: BorderRadius.md,
       borderWidth: 1,
       alignItems: 'center', justifyContent: 'center',
       position: 'relative',
@@ -469,14 +470,14 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderWidth: 1.5, borderColor: colors.background,
     },
     avatarCircle: {
-      width: 36, height: 36, borderRadius: 10,
+      width: 36, height: 36, borderRadius: BorderRadius.md,
       alignItems: 'center', justifyContent: 'center',
     },
     avatarLetter: { fontSize: 14, fontWeight: '700', color: '#fff' },
 
     switcherWrap: { alignItems: 'flex-start' },
-    switcher: { flexDirection: 'row', borderRadius: 10, padding: 3 },
-    switcherBtn: { paddingHorizontal: 14, paddingVertical: 5, borderRadius: 8 },
+    switcher: { flexDirection: 'row', borderRadius: BorderRadius.md, padding: 3 },
+    switcherBtn: { paddingHorizontal: 14, paddingVertical: 5, borderRadius: BorderRadius.sm },
     switcherLabel: { fontSize: 12, fontWeight: '600' },
 
     balanceCard: {
@@ -528,7 +529,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     balanceRowValue: { fontSize: 16, fontWeight: '700', color: '#fff', marginTop: 2 },
 
-    card: { borderRadius: 18, padding: 14 },
+    card: { borderRadius: BorderRadius.xl, padding: 14 },
     chartHeader: {
       flexDirection: 'row', justifyContent: 'space-between',
       alignItems: 'center', marginBottom: 12,
@@ -561,7 +562,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     quickLabel: { fontSize: 10, fontWeight: '700' },
 
-    txCard: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 2 },
+    txCard: { borderRadius: BorderRadius.xl, paddingHorizontal: 14, paddingVertical: 2 },
     txRow: {
       flexDirection: 'row', alignItems: 'center',
       gap: 10, paddingVertical: 11,

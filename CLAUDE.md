@@ -11,9 +11,13 @@ Available gstack skills:
 
 ## Estado actual del proyecto
 **Etapa:** MVP completo y funcional — bugs críticos resueltos, app lista para testing real
-**Última QA session (2026-06-05/06):** Todos los bugs críticos corregidos. App funciona correctamente en web.
+**Última QA session (2026-06-06/07):** Todos los bugs críticos corregidos. App funciona correctamente en web.
 
 ## Fixes aplicados (NO revertir)
+
+### Sesión de QA (2026-06-06/07)
+- `graficos.tsx` — Parseo de fechas YYYY-MM-DD sin `new Date()` para evitar UTC offset shift (gráficos mostraban $0)
+- `household.service.ts` — `.single()` → `.maybeSingle()` en `getMyHousehold` para evitar 406 cuando el usuario no tiene hogar
 
 ### Sesión de QA (2026-06-05/06)
 - `register.tsx` — Error banners inline reemplazan `Alert.alert` invisible en web
@@ -39,6 +43,8 @@ Available gstack skills:
 - ~~Íconos muestran texto de librería~~ → migración a emojis reales
 - ~~Error de notificaciones~~ → `setNotificationHandler` en try-catch + optimistic update
 - ~~Validación de registro invisible~~ → error banners inline
+- ~~Gráficos muestran $0 para todos los meses~~ → parseo de fechas sin UTC offset shift (`c8fbd53`)
+- ~~406 al cargar hogar~~ → `.maybeSingle()` en `getMyHousehold` (`14fea1b`)
 
 ## Warnings de consola conocidos (no críticos)
 - `"shadow*" style props are deprecated. Use "boxShadow"` — Afecta estilos inline en `index.tsx`, `_layout.tsx`, `Sidebar.tsx`, `ColorPicker.tsx`, `Toast.tsx`. No afecta funcionalidad.

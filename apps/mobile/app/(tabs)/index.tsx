@@ -562,7 +562,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     quickLabel: { fontSize: 10, fontWeight: '700' },
 
-    txCard: { borderRadius: BorderRadius.xl, paddingHorizontal: 14, paddingVertical: 2 },
+    txCard: { borderRadius: BorderRadius.xl, paddingLeft: 14, paddingRight: 54, paddingVertical: 2 },
     txRow: {
       flexDirection: 'row', alignItems: 'center',
       gap: 10, paddingVertical: 11,

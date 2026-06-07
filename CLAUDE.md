@@ -47,7 +47,6 @@ Available gstack skills:
 - ~~406 al cargar hogar~~ → `.maybeSingle()` en `getMyHousehold` (`14fea1b`)
 
 ## Warnings de consola conocidos (no críticos)
-- `"shadow*" style props are deprecated. Use "boxShadow"` — Afecta estilos inline en `index.tsx`, `_layout.tsx`, `Sidebar.tsx`, `ColorPicker.tsx`, `Toast.tsx`. No afecta funcionalidad.
 - `[expo-notifications] Listening to push token changes is not yet fully supported on web.` — Solo en modo web, comportamiento esperado.
 
 ## Fixes de New Architecture aplicados en sesión anterior (NO revertir)

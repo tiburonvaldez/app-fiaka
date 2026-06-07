@@ -1,0 +1,47 @@
+{
+  "date": "2026-06-07",
+  "window": "7d",
+  "metrics": {
+    "commits": 17,
+    "contributors": 1,
+    "prs_merged": 0,
+    "insertions": 15184,
+    "deletions": 3459,
+    "net_loc": 11725,
+    "test_loc": 0,
+    "test_ratio": 0.0,
+    "active_days": 3,
+    "sessions": 5,
+    "deep_sessions": 1,
+    "medium_sessions": 2,
+    "micro_sessions": 2,
+    "avg_session_minutes": 30,
+    "loc_per_session_hour": 9467,
+    "feat_pct": 0.06,
+    "fix_pct": 0.76,
+    "chore_pct": 0.12,
+    "test_pct": 0.06,
+    "peak_hour": 2,
+    "ai_assisted_commits": 17,
+    "ai_assist_ratio": 1.0,
+    "streak_days": 3
+  },
+  "authors": {
+    "Santiago": {
+      "commits": 17,
+      "insertions": 15184,
+      "deletions": 3459,
+      "test_ratio": 0.0,
+      "top_area": "apps/mobile/app/(tabs)/"
+    }
+  },
+  "version_range": ["initial", "post-design-review"],
+  "streak_days": 3,
+  "tweetable": "Week of Jun 1: 17 commits, 15k LOC, MVP completo + QA + design polish | Streak: 3d | 100% AI-assisted",
+  "test_health": {
+    "total_test_files": 3,
+    "tests_added_this_period": 0,
+    "regression_test_commits": 1,
+    "test_files_changed": 0
+  }
+}

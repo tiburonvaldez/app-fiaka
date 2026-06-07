@@ -21,8 +21,8 @@ export function today(): string {
 }
 
 export function addDays(date: string, days: number): string {
-  const d = new Date(date);
-  d.setDate(d.getDate() + days);
+  const [year, month, day] = date.split('-').map(Number);
+  const d = new Date(year, month - 1, day + days);
   return formatDate(d);
 }
 

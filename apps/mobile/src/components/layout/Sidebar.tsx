@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet, Animated, BackHandler } from 'react-native';
+import { Platform, View, Text, Pressable, StyleSheet, Animated, BackHandler } from 'react-native';
 
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -68,7 +68,7 @@ export function Sidebar({ isOpen, onClose }: Props) {
   const s = styles(colors, insets.top);
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents={isOpen ? 'auto' : 'none'}>
+    <View style={[StyleSheet.absoluteFill, { pointerEvents: isOpen ? 'auto' : 'none' }]}>
       <Animated.View style={[StyleSheet.absoluteFill, s.overlay, { opacity: overlayAnim }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
@@ -142,11 +142,15 @@ const styles = (colors: ReturnType<typeof useTheme>['colors'], topInset: number)
       backgroundColor: colors.surface,
       paddingTop: topInset + 16,
       paddingHorizontal: Spacing[4],
-      shadowColor: '#000',
-      shadowOffset: { width: 3, height: 0 },
-      shadowOpacity: 0.12,
-      shadowRadius: 12,
-      elevation: 10,
+      ...(Platform.OS === 'web'
+        ? { boxShadow: '3px 0 12px rgba(0,0,0,0.12)' }
+        : {
+            shadowColor: '#000',
+            shadowOffset: { width: 3, height: 0 },
+            shadowOpacity: 0.12,
+            shadowRadius: 12,
+            elevation: 10,
+          }),
     },
     header: {
       flexDirection: 'row',

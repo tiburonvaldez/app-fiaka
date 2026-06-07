@@ -15,7 +15,7 @@ import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
 
-const CODE_LENGTH = 6;
+const CODE_LENGTH = 8;
 
 export default function ForgotPasswordScreen() {
   const { colors } = useTheme();
@@ -108,7 +108,7 @@ export default function ForgotPasswordScreen() {
                 key={i}
                 style={[
                   s.box,
-                  i === 3 && s.boxGap,
+                  i === 4 && s.boxGap,
                   {
                     borderColor: i === otp.length
                       ? colors.primary

@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, useCallback } from 'react';
+﻿import { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Pressable,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { Spinner } from '@/src/components/ui/Spinner';
 
 import { formatCurrency, getLast6MonthRanges } from '@fiaka/shared';
@@ -39,14 +40,15 @@ export default function GraficosScreen() {
     const ranges = getLast6MonthRanges();
     const results = await Promise.all(
       ranges.map(async (range) => {
-        const d = new Date(range.start);
-        const summary = await TransactionsService.getMonthSummary(user.id, d.getFullYear(), d.getMonth() + 1);
+        // Parse YYYY-MM-DD as local date components to avoid UTC offset shift
+        const [year, month] = range.start.split('-').map(Number);
+        const summary = await TransactionsService.getMonthSummary(user.id, year, month);
         return {
           label: range.label,
           ingresos: summary.totalIngresos,
           egresos: summary.totalEgresos,
-          monthNum: d.getMonth() + 1,
-          year: d.getFullYear(),
+          monthNum: month,
+          year,
         };
       })
     );
@@ -68,6 +70,7 @@ export default function GraficosScreen() {
 
   useEffect(() => { loadChart(); }, [loadChart]);
   useEffect(() => { loadBreakdown(); }, [loadBreakdown]);
+  useFocusEffect(useCallback(() => { loadChart(); loadBreakdown(); }, [loadChart, loadBreakdown]));
 
   const maxValue = Math.max(...monthlyData.flatMap((d) => [d.ingresos, d.egresos]), 1);
   const BAR_MAX = 120;

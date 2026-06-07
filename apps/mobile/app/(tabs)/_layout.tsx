@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Slot, usePathname, useRouter } from 'expo-router';
 import Animated, {
@@ -15,6 +15,7 @@ import { CustomTabBar } from '@/src/components/layout/CustomTabBar';
 import { Sidebar } from '@/src/components/layout/Sidebar';
 import { useHaptics } from '@/src/hooks/useHaptics';
 import { useTheme } from '@/src/hooks/useTheme';
+import { Colors } from '@/src/theme';
 import { useSidebarStore } from '@/src/stores/sidebar.store';
 
 // ─── FAB config ──────────────────────────────────────────────────────────────
@@ -23,9 +24,9 @@ const FAB_SIZE = 54;
 const OPTION_SIZE = 46;
 
 const FAB_OPTIONS = [
-  { label: 'Ingreso',  icon: '+',  color: '#22c55e', route: '/transaction/new?tipo=ingreso' },
-  { label: 'Egreso',   icon: '−',  color: '#ef4444', route: '/transaction/new?tipo=egreso' },
-  { label: 'Escanear', icon: '📷', color: '#8B5CF6', route: '/transaction/new?scan=true' },
+  { label: 'Ingreso',  icon: '+',  color: Colors.light.income,  route: '/transaction/new?tipo=ingreso' },
+  { label: 'Egreso',   icon: '−',  color: Colors.light.expense, route: '/transaction/new?tipo=egreso' },
+  { label: 'Escanear', icon: '📷', color: '#8B5CF6',            route: '/transaction/new?scan=true' },
 ] as const;
 
 // ─── Single FAB option ───────────────────────────────────────────────────────
@@ -73,9 +74,9 @@ function FabOption({
         styles.optionRow,
         { bottom, right },
         animStyle,
+        { pointerEvents: open ? 'auto' : 'none' },
       ]}
-      pointerEvents={open ? 'auto' : 'none'}
-    >
+      >
       <View style={styles.optionLabelWrap}>
         <Text style={styles.optionLabel}>{option.label}</Text>
       </View>
@@ -184,8 +185,7 @@ export default function TabsLayout() {
 
       {/* Dim overlay when FAB open */}
       <Animated.View
-        style={[StyleSheet.absoluteFill, styles.overlay, overlayStyle]}
-        pointerEvents={fabOpen ? 'auto' : 'none'}
+        style={[StyleSheet.absoluteFill, styles.overlay, overlayStyle, { pointerEvents: fabOpen ? 'auto' : 'none' }]}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={closeFAB} />
       </Animated.View>
@@ -237,11 +237,15 @@ const styles = StyleSheet.create({
     borderRadius: FAB_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#2563eb',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.38,
-    shadowRadius: 12,
-    elevation: 10,
+    ...(Platform.OS === 'web'
+      ? { boxShadow: '0 5px 18px rgba(37,99,235,0.38)' }
+      : {
+          shadowColor: '#2563eb',
+          shadowOffset: { width: 0, height: 5 },
+          shadowOpacity: 0.38,
+          shadowRadius: 12,
+          elevation: 10,
+        }),
     zIndex: 10,
   },
   fabIcon: {
@@ -266,11 +270,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-    elevation: 4,
+    ...(Platform.OS === 'web'
+      ? { boxShadow: '0 2px 6px rgba(0,0,0,0.12)' }
+      : {
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.12,
+          shadowRadius: 4,
+          elevation: 4,
+        }),
   },
   optionLabel: {
     fontSize: 13,
@@ -283,11 +291,15 @@ const styles = StyleSheet.create({
     borderRadius: OPTION_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 6,
+    ...(Platform.OS === 'web'
+      ? { boxShadow: '0 3px 8px rgba(0,0,0,0.2)' }
+      : {
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: 3 },
+          shadowOpacity: 0.2,
+          shadowRadius: 6,
+          elevation: 6,
+        }),
   },
   optionIcon: {
     fontSize: 22,

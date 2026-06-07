@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -8,7 +9,7 @@ import {
   View,
 } from 'react-native';
 
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -27,6 +28,7 @@ import { useHouseholdStore } from '@/src/stores/household.store';
 import { useSidebarStore } from '@/src/stores/sidebar.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { useHaptics } from '@/src/hooks/useHaptics';
+import { BorderRadius } from '@/src/theme';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -76,7 +78,7 @@ function AnimatedBar({
   progress: SharedValue<number>;
 }) {
   const style = useAnimatedStyle(() => ({
-    height: Math.max(3, Math.round(height * progress.value)),
+    height: Math.max(6, Math.round(height * progress.value)),
   }));
   return (
     <Animated.View
@@ -85,14 +87,14 @@ function AnimatedBar({
   );
 }
 
-function AnimatedBarChart({ data, progress }: { data: ChartBar[]; progress: SharedValue<number> }) {
+function AnimatedBarChart({ data, progress, incomeColor, expenseColor }: { data: ChartBar[]; progress: SharedValue<number>; incomeColor: string; expenseColor: string }) {
   const max = Math.max(...data.flatMap(d => [d.inc, d.eg]), 1);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 48, gap: 5 }}>
       {data.map((d, i) => (
         <View key={i} style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 2 }}>
-          <AnimatedBar height={Math.max(4, Math.round((d.inc / max) * 42))} color="#22c55e" progress={progress} />
-          <AnimatedBar height={Math.max(4, Math.round((d.eg / max) * 42))} color="#ef4444" progress={progress} />
+          <AnimatedBar height={Math.max(4, Math.round((d.inc / max) * 42))} color={incomeColor} progress={progress} />
+          <AnimatedBar height={Math.max(4, Math.round((d.eg / max) * 42))} color={expenseColor} progress={progress} />
         </View>
       ))}
     </View>
@@ -188,6 +190,7 @@ export default function HomeScreen() {
   }, [summary.balance]);
 
   useEffect(() => { loadData(); }, [user]);
+  useFocusEffect(useCallback(() => { loadData(); }, [user]));
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -321,16 +324,16 @@ export default function HomeScreen() {
             <Text style={[s.chartTitle, { color: colors.textPrimary }]}>Últimos 6 meses</Text>
             <View style={s.chartLegend}>
               <View style={s.legendItem}>
-                <View style={[s.legendDot, { backgroundColor: '#22c55e' }]} />
+                <View style={[s.legendDot, { backgroundColor: colors.income }]} />
                 <Text style={[s.legendText, { color: colors.textTertiary }]}>Ing</Text>
               </View>
               <View style={s.legendItem}>
-                <View style={[s.legendDot, { backgroundColor: '#ef4444' }]} />
+                <View style={[s.legendDot, { backgroundColor: colors.expense }]} />
                 <Text style={[s.legendText, { color: colors.textTertiary }]}>Eg</Text>
               </View>
             </View>
           </View>
-          <AnimatedBarChart data={chartData} progress={chartProgress} />
+          <AnimatedBarChart data={chartData} progress={chartProgress} incomeColor={colors.income} expenseColor={colors.expense} />
         </View>
       </FadeUp>
 
@@ -386,8 +389,8 @@ export default function HomeScreen() {
               >
                 <View style={[s.txIcon, {
                   backgroundColor: tx.tipo === 'ingreso'
-                    ? 'rgba(34,197,94,0.12)'
-                    : 'rgba(239,68,68,0.12)',
+                    ? colors.incomeLight
+                    : colors.expenseLight,
                 }]}>
                   <Text style={{ fontSize: 16 }}>
                     {tx.tipo === 'ingreso' ? '💰' : '💸'}
@@ -402,7 +405,7 @@ export default function HomeScreen() {
                   </Text>
                 </View>
                 <View style={s.txRight}>
-                  <Text style={[s.txAmount, { color: tx.tipo === 'ingreso' ? '#22c55e' : '#ef4444' }]}>
+                  <Text style={[s.txAmount, { color: tx.tipo === 'ingreso' ? colors.income : colors.expense }]}>
                     {tx.tipo === 'ingreso' ? '+' : '-'}{formatCurrency(tx.monto, currency)}
                   </Text>
                   <Text style={[s.txDate, { color: colors.textTertiary }]}>
@@ -446,7 +449,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     menuBtn: {
-      width: 34, height: 34, borderRadius: 10,
+      width: 34, height: 34, borderRadius: BorderRadius.md,
       backgroundColor: colors.surface,
       borderWidth: 1, borderColor: colors.border,
       alignItems: 'center', justifyContent: 'center',
@@ -455,7 +458,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     greetingSmall: { fontSize: 11, fontWeight: '500' },
     greetingName: { fontSize: 16, fontWeight: '700' },
     iconBtn: {
-      width: 36, height: 36, borderRadius: 10,
+      width: 36, height: 36, borderRadius: BorderRadius.md,
       borderWidth: 1,
       alignItems: 'center', justifyContent: 'center',
       position: 'relative',
@@ -467,25 +470,29 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderWidth: 1.5, borderColor: colors.background,
     },
     avatarCircle: {
-      width: 36, height: 36, borderRadius: 10,
+      width: 36, height: 36, borderRadius: BorderRadius.md,
       alignItems: 'center', justifyContent: 'center',
     },
     avatarLetter: { fontSize: 14, fontWeight: '700', color: '#fff' },
 
     switcherWrap: { alignItems: 'flex-start' },
-    switcher: { flexDirection: 'row', borderRadius: 10, padding: 3 },
-    switcherBtn: { paddingHorizontal: 14, paddingVertical: 5, borderRadius: 8 },
+    switcher: { flexDirection: 'row', borderRadius: BorderRadius.md, padding: 3 },
+    switcherBtn: { paddingHorizontal: 14, paddingVertical: 5, borderRadius: BorderRadius.sm },
     switcherLabel: { fontSize: 12, fontWeight: '600' },
 
     balanceCard: {
       borderRadius: 22,
       padding: 20,
       overflow: 'hidden',
-      shadowColor: '#1d4ed8',
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.35,
-      shadowRadius: 16,
-      elevation: 10,
+      ...(Platform.OS === 'web'
+        ? { boxShadow: '0 6px 24px rgba(29,78,216,0.35)' }
+        : {
+            shadowColor: '#1d4ed8',
+            shadowOffset: { width: 0, height: 6 },
+            shadowOpacity: 0.35,
+            shadowRadius: 16,
+            elevation: 10,
+          }),
     },
     decCircle1: {
       position: 'absolute', top: -24, right: -24,
@@ -522,7 +529,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     balanceRowValue: { fontSize: 16, fontWeight: '700', color: '#fff', marginTop: 2 },
 
-    card: { borderRadius: 18, padding: 14 },
+    card: { borderRadius: BorderRadius.xl, padding: 14 },
     chartHeader: {
       flexDirection: 'row', justifyContent: 'space-between',
       alignItems: 'center', marginBottom: 12,
@@ -555,13 +562,13 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     quickLabel: { fontSize: 10, fontWeight: '700' },
 
-    txCard: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 2 },
+    txCard: { borderRadius: BorderRadius.xl, paddingLeft: 14, paddingRight: 54, paddingVertical: 2 },
     txRow: {
       flexDirection: 'row', alignItems: 'center',
       gap: 10, paddingVertical: 11,
     },
     txIcon: {
-      width: 40, height: 40, borderRadius: 13,
+      width: 40, height: 40, borderRadius: 20,
       alignItems: 'center', justifyContent: 'center', flexShrink: 0,
     },
     txInfo: { flex: 1, minWidth: 0 },

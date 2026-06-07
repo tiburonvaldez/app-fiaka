@@ -1,11 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
   TextInput,
   Pressable,
   StyleSheet,
-  Alert,
   ScrollView,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
@@ -14,7 +13,7 @@ import { PasswordInput } from '@/src/components/ui/PasswordInput';
 import { AuthService } from '@/src/services/auth.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
 
 const STEPS = [
   {
@@ -54,6 +53,13 @@ export default function RegisterScreen() {
   const [step, setStep] = useState(0);
   const [values, setValues] = useState({ nombre: '', apellido: '', email: '', password: '' });
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(null), 5000);
+    return () => clearTimeout(t);
+  }, [error]);
 
   const s = styles(colors);
   const current = STEPS[step];
@@ -66,20 +72,23 @@ export default function RegisterScreen() {
     const val = values[current.key].trim();
 
     if (step === 0) {
-      if (!val) { Alert.alert('', 'Ingresá tu nombre para continuar'); return; }
+      if (!val) { setError('Ingresá tu nombre para continuar'); return; }
+      setError(null);
       setStep(1);
     } else if (step === 1) {
       // apellido is optional — allow skip
+      setError(null);
       setStep(2);
     } else if (step === 2) {
       if (!val || !val.includes('@') || !val.includes('.')) {
-        Alert.alert('', 'Ingresá un email válido');
+        setError('Ingresá un email válido');
         return;
       }
+      setError(null);
       setStep(3);
     } else {
       if (values.password.length < 8) {
-        Alert.alert('', 'La contraseña debe tener al menos 8 caracteres');
+        setError('La contraseña debe tener al menos 8 caracteres');
         return;
       }
       setIsLoading(true);
@@ -97,8 +106,8 @@ export default function RegisterScreen() {
         setIsLoading(false);
         setIsRegistering(false);
         router.replace('/(auth)/login');
-      } catch (error) {
-        Alert.alert('', error instanceof Error ? error.message : 'No se pudo crear la cuenta');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'No se pudo crear la cuenta');
         setIsLoading(false);
         setIsRegistering(false);
       }
@@ -129,6 +138,17 @@ export default function RegisterScreen() {
         {/* Título */}
         <Text style={s.title}>{current.title}</Text>
         <Text style={s.subtitle}>{current.subtitle}</Text>
+
+        {/* Error banner */}
+        {error && (
+          <View style={s.errorBanner}>
+            <Text style={s.bannerEmoji}>⚠️</Text>
+            <Text style={[s.bannerMsg, { color: colors.error, flex: 1 }]}>{error}</Text>
+            <Pressable onPress={() => setError(null)} hitSlop={8}>
+              <Text style={{ color: colors.error, fontSize: 20, fontWeight: '700' }}>×</Text>
+            </Pressable>
+          </View>
+        )}
 
         {/* Input */}
         {step === 3 ? (
@@ -268,6 +288,20 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     btnPrimaryText: { ...Typography.headingSmall, color: '#FFFFFF' },
     backButton: { alignItems: 'center', paddingVertical: Spacing[4] },
+    errorBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing[3],
+      backgroundColor: colors.errorLight,
+      borderWidth: 1,
+      borderColor: colors.error,
+      borderRadius: BorderRadius.md,
+      padding: Spacing[3],
+      marginBottom: Spacing[4],
+      ...Shadow.sm,
+    },
+    bannerEmoji: { fontSize: 18 },
+    bannerMsg: { ...Typography.bodySmall },
     footer: {
       flexDirection: 'row',
       justifyContent: 'center',

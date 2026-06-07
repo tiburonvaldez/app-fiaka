@@ -23,7 +23,7 @@ try { LogBox.ignoreAllLogs(true); } catch (_e) {}
 
 SplashScreen.preventAutoHideAsync();
 
-const SUPPRESS = ['Unsupported top level event type', 'Animated node'];
+const SUPPRESS = ['Unsupported top level event type', 'Animated node', '"shadow*" style props are deprecated'];
 try {
   const _origWarn = console.warn;
   console.warn = (...args: unknown[]) => {

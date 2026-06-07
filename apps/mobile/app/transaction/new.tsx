@@ -217,7 +217,7 @@ export default function NewTransactionScreen() {
         </View>
 
         {/* Monto */}
-        <View style={[s.amountContainer, { borderColor: tipo === 'ingreso' ? colors.income : colors.primary }]}>
+        <View style={[s.amountContainer, { borderColor: tipo === 'ingreso' ? colors.income : colors.expense }]}>
           <Text style={[Typography.headingMedium, { color: colors.textSecondary }]}>
             {{ ARS: '$', USD: 'US$', BRL: 'R$', CLP: 'CL$', COP: 'CO$', UYU: '$U', PEN: 'S/', GBP: '£' }[user?.moneda_preferida ?? 'ARS'] ?? '$'}
           </Text>

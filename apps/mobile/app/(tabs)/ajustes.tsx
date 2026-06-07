@@ -56,8 +56,8 @@ export default function AjustesScreen() {
 
   const s = styles(colors);
 
-  const settingRow = (emoji: string, label: string, onPress: () => void, right?: React.ReactNode) => (
-    <Pressable style={s.settingRow} onPress={onPress} activeOpacity={0.7}>
+  const settingRow = (emoji: string, label: string, onPress: () => void, right?: React.ReactNode, isLast?: boolean) => (
+    <Pressable style={[s.settingRow, isLast && { borderBottomWidth: 0 }]} onPress={onPress} activeOpacity={0.7}>
       <Text style={s.settingEmoji}>{emoji}</Text>
       <Text style={[Typography.bodyMedium, { color: colors.textPrimary, flex: 1 }]}>{label}</Text>
       {right ?? <Text style={{ color: colors.textTertiary }}>›</Text>}
@@ -98,7 +98,7 @@ export default function AjustesScreen() {
               trackColor={{ true: colors.primary }}
               onValueChange={() => {}}
             />
-          ))}
+          ), true)}
         </View>
       </View>
 
@@ -116,7 +116,7 @@ export default function AjustesScreen() {
               trackColor={{ true: colors.primary }}
               onValueChange={setHapticsEnabled}
             />
-          ))}
+          ), true)}
         </View>
       </View>
 
@@ -128,7 +128,7 @@ export default function AjustesScreen() {
           <View style={[s.group, { backgroundColor: colors.surface }]}>
             {settingRow('📋', 'Copiar código de invitación', handleShareInviteCode)}
             {settingRow('👥', 'Miembros del hogar', () => {})}
-            {settingRow('🔄', 'Nuevo link de invitación', () => {})}
+            {settingRow('🔄', 'Nuevo link de invitación', () => {}, undefined, true)}
           </View>
         </View>
       )}
@@ -139,7 +139,7 @@ export default function AjustesScreen() {
         </Text>
         <View style={[s.group, { backgroundColor: colors.surface }]}>
           {settingRow('🗑️', 'Papelera', () => {})}
-          {settingRow('📤', 'Exportar datos', () => {})}
+          {settingRow('📤', 'Exportar datos', () => {}, undefined, true)}
         </View>
       </View>
 

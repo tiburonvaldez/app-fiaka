@@ -48,6 +48,7 @@ Available gstack skills:
 
 ## Warnings de consola conocidos (no críticos)
 - `[expo-notifications] Listening to push token changes is not yet fully supported on web.` — Solo en modo web, comportamiento esperado.
+- `"shadow*" style props are deprecated. Use "boxShadow"` — Suprimido vía SUPPRESS list en `_layout.tsx`. El código es correcto: todos los shadow* están dentro de `Platform.OS === 'web'` guards o tokens `Shadow.*` que ya usan `boxShadow` en web. El warning es residual, probablemente de un StyleSheet estático de terceros.
 
 ## Fixes de New Architecture aplicados en sesión anterior (NO revertir)
 

@@ -16,8 +16,8 @@ config.resolver.nodeModulesPaths = [
 // Force single copies of React to prevent "Invalid hook call" from version mismatch
 config.resolver.extraNodeModules = {
   ...config.resolver.extraNodeModules,
-  'react': path.resolve(projectRoot, 'node_modules/react'),
-  'react-dom': path.resolve(projectRoot, 'node_modules/react-dom'),
+  'react': path.resolve(monorepoRoot, 'node_modules/react'),
+  'react-dom': path.resolve(monorepoRoot, 'node_modules/react-dom'),
   'react-native': path.resolve(projectRoot, 'node_modules/react-native'),
 };
 
@@ -75,7 +75,7 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     moduleName === 'react-dom'
   ) {
     return {
-      filePath: require.resolve(moduleName, { paths: [projectRoot] }),
+      filePath: require.resolve(moduleName, { paths: [monorepoRoot] }),
       type: 'sourceFile',
     };
   }

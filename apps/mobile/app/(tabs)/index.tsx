@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -76,7 +77,7 @@ function AnimatedBar({
   progress: SharedValue<number>;
 }) {
   const style = useAnimatedStyle(() => ({
-    height: Math.max(3, Math.round(height * progress.value)),
+    height: Math.max(6, Math.round(height * progress.value)),
   }));
   return (
     <Animated.View
@@ -85,14 +86,14 @@ function AnimatedBar({
   );
 }
 
-function AnimatedBarChart({ data, progress }: { data: ChartBar[]; progress: SharedValue<number> }) {
+function AnimatedBarChart({ data, progress, incomeColor, expenseColor }: { data: ChartBar[]; progress: SharedValue<number>; incomeColor: string; expenseColor: string }) {
   const max = Math.max(...data.flatMap(d => [d.inc, d.eg]), 1);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 48, gap: 5 }}>
       {data.map((d, i) => (
         <View key={i} style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 2 }}>
-          <AnimatedBar height={Math.max(4, Math.round((d.inc / max) * 42))} color="#22c55e" progress={progress} />
-          <AnimatedBar height={Math.max(4, Math.round((d.eg / max) * 42))} color="#ef4444" progress={progress} />
+          <AnimatedBar height={Math.max(4, Math.round((d.inc / max) * 42))} color={incomeColor} progress={progress} />
+          <AnimatedBar height={Math.max(4, Math.round((d.eg / max) * 42))} color={expenseColor} progress={progress} />
         </View>
       ))}
     </View>
@@ -322,16 +323,16 @@ export default function HomeScreen() {
             <Text style={[s.chartTitle, { color: colors.textPrimary }]}>Últimos 6 meses</Text>
             <View style={s.chartLegend}>
               <View style={s.legendItem}>
-                <View style={[s.legendDot, { backgroundColor: '#22c55e' }]} />
+                <View style={[s.legendDot, { backgroundColor: colors.income }]} />
                 <Text style={[s.legendText, { color: colors.textTertiary }]}>Ing</Text>
               </View>
               <View style={s.legendItem}>
-                <View style={[s.legendDot, { backgroundColor: '#ef4444' }]} />
+                <View style={[s.legendDot, { backgroundColor: colors.expense }]} />
                 <Text style={[s.legendText, { color: colors.textTertiary }]}>Eg</Text>
               </View>
             </View>
           </View>
-          <AnimatedBarChart data={chartData} progress={chartProgress} />
+          <AnimatedBarChart data={chartData} progress={chartProgress} incomeColor={colors.income} expenseColor={colors.expense} />
         </View>
       </FadeUp>
 
@@ -387,8 +388,8 @@ export default function HomeScreen() {
               >
                 <View style={[s.txIcon, {
                   backgroundColor: tx.tipo === 'ingreso'
-                    ? 'rgba(34,197,94,0.12)'
-                    : 'rgba(239,68,68,0.12)',
+                    ? colors.incomeLight
+                    : colors.expenseLight,
                 }]}>
                   <Text style={{ fontSize: 16 }}>
                     {tx.tipo === 'ingreso' ? '💰' : '💸'}
@@ -403,7 +404,7 @@ export default function HomeScreen() {
                   </Text>
                 </View>
                 <View style={s.txRight}>
-                  <Text style={[s.txAmount, { color: tx.tipo === 'ingreso' ? '#22c55e' : '#ef4444' }]}>
+                  <Text style={[s.txAmount, { color: tx.tipo === 'ingreso' ? colors.income : colors.expense }]}>
                     {tx.tipo === 'ingreso' ? '+' : '-'}{formatCurrency(tx.monto, currency)}
                   </Text>
                   <Text style={[s.txDate, { color: colors.textTertiary }]}>
@@ -482,11 +483,15 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderRadius: 22,
       padding: 20,
       overflow: 'hidden',
-      shadowColor: '#1d4ed8',
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.35,
-      shadowRadius: 16,
-      elevation: 10,
+      ...(Platform.OS === 'web'
+        ? { boxShadow: '0 6px 24px rgba(29,78,216,0.35)' }
+        : {
+            shadowColor: '#1d4ed8',
+            shadowOffset: { width: 0, height: 6 },
+            shadowOpacity: 0.35,
+            shadowRadius: 16,
+            elevation: 10,
+          }),
     },
     decCircle1: {
       position: 'absolute', top: -24, right: -24,
@@ -562,7 +567,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       gap: 10, paddingVertical: 11,
     },
     txIcon: {
-      width: 40, height: 40, borderRadius: 13,
+      width: 40, height: 40, borderRadius: 20,
       alignItems: 'center', justifyContent: 'center', flexShrink: 0,
     },
     txInfo: { flex: 1, minWidth: 0 },

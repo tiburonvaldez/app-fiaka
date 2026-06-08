@@ -1,12 +1,13 @@
 import { Platform } from 'react-native';
 
-// Nunito para calidez + modernidad, carga desde expo-font
 export const FontFamily = {
-  regular: 'Nunito_400Regular',
-  medium: 'Nunito_500Medium',
-  semiBold: 'Nunito_600SemiBold',
-  bold: 'Nunito_700Bold',
-  extraBold: 'Nunito_800ExtraBold',
+  regular: 'Geist_400Regular',
+  medium: 'Geist_500Medium',
+  semiBold: 'Geist_600SemiBold',
+  bold: 'Geist_700Bold',
+  extraBold: 'Geist_800ExtraBold',
+  mono: 'GeistMono_400Regular',
+  monoBold: 'GeistMono_700Bold',
 } as const;
 
 export const FontSize = {
@@ -17,25 +18,27 @@ export const FontSize = {
   xl: 20,
   '2xl': 24,
   '3xl': 30,
-  '4xl': 36,
+  '4xl': 40,
 } as const;
 
 export const LineHeight = {
-  tight: 1.2,
+  tight: 1.15,
   normal: 1.5,
   relaxed: 1.7,
 } as const;
 
 export const Typography = {
   displayLarge: {
-    fontFamily: FontFamily.extraBold,
+    fontFamily: FontFamily.monoBold,
     fontSize: FontSize['4xl'],
     lineHeight: FontSize['4xl'] * LineHeight.tight,
+    letterSpacing: -1,
   },
   displayMedium: {
-    fontFamily: FontFamily.bold,
+    fontFamily: FontFamily.monoBold,
     fontSize: FontSize['3xl'],
     lineHeight: FontSize['3xl'] * LineHeight.tight,
+    letterSpacing: -0.5,
   },
   headingLarge: {
     fontFamily: FontFamily.bold,
@@ -76,16 +79,33 @@ export const Typography = {
     fontFamily: FontFamily.regular,
     fontSize: FontSize.xs,
     lineHeight: FontSize.xs * LineHeight.normal,
+    letterSpacing: 0.4,
+  },
+  overline: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: FontSize.xs,
+    lineHeight: FontSize.xs * LineHeight.normal,
+    letterSpacing: 1.2,
+    textTransform: 'uppercase' as const,
   },
   amount: {
-    fontFamily: FontFamily.extraBold,
+    fontFamily: FontFamily.monoBold,
     fontSize: FontSize['3xl'],
     lineHeight: FontSize['3xl'] * LineHeight.tight,
+    letterSpacing: -0.5,
     ...Platform.select({ android: { includeFontPadding: false } }),
   },
   amountSmall: {
-    fontFamily: FontFamily.bold,
+    fontFamily: FontFamily.monoBold,
     fontSize: FontSize.xl,
     lineHeight: FontSize.xl * LineHeight.tight,
+    letterSpacing: -0.3,
+  },
+  amountLarge: {
+    fontFamily: FontFamily.monoBold,
+    fontSize: FontSize['4xl'],
+    lineHeight: FontSize['4xl'] * LineHeight.tight,
+    letterSpacing: -1,
+    ...Platform.select({ android: { includeFontPadding: false } }),
   },
 } as const;

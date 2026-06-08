@@ -13,11 +13,11 @@ export const Spacing = {
 } as const;
 
 export const BorderRadius = {
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
-  '2xl': 24,
+  sm: 3,
+  md: 4,
+  lg: 6,
+  xl: 6,
+  '2xl': 8,
   full: 9999,
 } as const;
 
@@ -27,25 +27,25 @@ import { Platform } from 'react-native';
 const webShadow = (css: string): any => Platform.OS === 'web' ? { boxShadow: css } : undefined;
 
 export const Shadow = {
-  sm: webShadow('0 1px 2px rgba(0,0,0,0.05)') ?? {
+  sm: webShadow('0 1px 0px rgba(0,0,0,0.06)') ?? {
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.06,
+    shadowRadius: 0,
+    elevation: 0,
+  },
+  md: webShadow('0 1px 3px rgba(0,0,0,0.08)') ?? {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
     shadowRadius: 2,
     elevation: 1,
   },
-  md: webShadow('0 2px 6px rgba(0,0,0,0.08)') ?? {
+  lg: webShadow('0 2px 8px rgba(0,0,0,0.10)') ?? {
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  lg: webShadow('0 4px 12px rgba(0,0,0,0.12)') ?? {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 6,
+    shadowOpacity: 0.10,
+    shadowRadius: 4,
+    elevation: 2,
   },
 };

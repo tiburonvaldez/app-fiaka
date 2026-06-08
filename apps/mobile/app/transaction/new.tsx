@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,6 @@ import {
   ScrollView,
   Alert,
   Switch,
-  KeyboardAvoidingView,
   Platform,
   Modal,
   FlatList,
@@ -17,28 +16,30 @@ import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-na
 import { Spinner } from '@/src/components/ui/Spinner';
 
 import * as Haptics from 'expo-haptics';
-import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { CreateTransactionSchema } from '@fiaka/shared';
 
 import { TransactionsService } from '@/src/services/transactions.service';
-import { AiService } from '@/src/services/ai.service';
 import { CategoryService } from '@/src/services/category.service';
 import { PaymentMethodService } from '@/src/services/payment-method.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import { FontFamily, Spacing } from '@/src/theme';
 import type { Category, PaymentMethod } from '@fiaka/shared';
 
 const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const ITEM_HEIGHT = 44;
 
+const CURRENCY_SYMBOL: Record<string, string> = {
+  ARS: '$', USD: 'US$', BRL: 'R$', CLP: '$', COP: '$', UYU: '$U', PEN: 'S/', GBP: '£',
+};
+
 export default function NewTransactionScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ tipo?: string; scan?: string }>();
+  const params = useLocalSearchParams<{ tipo?: string }>();
   const { user } = useAuthStore();
   const { currentHousehold } = useHouseholdStore();
 
@@ -47,7 +48,7 @@ export default function NewTransactionScreen() {
   const [monto, setMonto] = useState('');
   const [descripcion, setDescripcion] = useState('');
   const [day, setDay] = useState(today.getDate());
-  const [month, setMonth] = useState(today.getMonth()); // 0-indexed
+  const [month, setMonth] = useState(today.getMonth());
   const [year, setYear] = useState(today.getFullYear());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [esCompartida, setEsCompartida] = useState(false);
@@ -58,17 +59,24 @@ export default function NewTransactionScreen() {
   const [selectedParentId, setSelectedParentId] = useState<string | null>(null);
   const [subcategories, setSubcategories] = useState<Category[]>([]);
   const [subcatId, setSubcatId] = useState<string | null>(null);
-  const subRowOpacity = useSharedValue(0);
   const [paymentMethodId, setPaymentMethodId] = useState<string | null>(null);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
+  const [showExtras, setShowExtras] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [ocrLoading, setOcrLoading] = useState(false);
-  const [ocrDetected, setOcrDetected] = useState<number | null>(null);
+
+  const amountRef = useRef<TextInput>(null);
+  const subRowOpacity = useSharedValue(0);
+  const extrasHeight = useSharedValue(0);
+
+  const isIngreso = tipo === 'ingreso';
+  const accentColor = isIngreso ? colors.income : colors.expense;
+  const currencySymbol = CURRENCY_SYMBOL[user?.moneda_preferida ?? 'ARS'] ?? '$';
+  const formattedDate = `${String(day).padStart(2, '0')} ${MONTHS[month]} ${year}`;
 
   useEffect(() => {
     loadCategories();
     if (user) PaymentMethodService.getForUser(user.id).then(setPaymentMethods).catch(() => {});
-    if (params.scan === 'true') handleScan();
+    setTimeout(() => amountRef.current?.focus(), 200);
   }, []);
 
   useEffect(() => {
@@ -90,7 +98,12 @@ export default function NewTransactionScreen() {
 
   const subRowStyle = useAnimatedStyle(() => ({
     opacity: subRowOpacity.value,
-    transform: [{ translateY: (1 - subRowOpacity.value) * 8 }],
+    transform: [{ translateY: (1 - subRowOpacity.value) * 6 }],
+  }));
+
+  const extrasStyle = useAnimatedStyle(() => ({
+    opacity: extrasHeight.value,
+    transform: [{ translateY: (1 - extrasHeight.value) * 8 }],
   }));
 
   async function handleCategorySelect(cat: Category) {
@@ -110,7 +123,7 @@ export default function NewTransactionScreen() {
     try {
       const subs = await CategoryService.getSubcategories(cat.id);
       setSubcategories(subs);
-      if (subs.length > 0) subRowOpacity.value = withTiming(1, { duration: 220 });
+      if (subs.length > 0) subRowOpacity.value = withTiming(1, { duration: 200 });
     } catch { /* silent */ }
   }
 
@@ -124,32 +137,20 @@ export default function NewTransactionScreen() {
     }
   }
 
-  async function handleScan() {
-    const result = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.8 });
-    if (!result.canceled && result.assets[0]?.base64) {
-      setOcrLoading(true);
-      try {
-        const ocrResult = await AiService.extractFromReceipt(result.assets[0].base64);
-        if (ocrResult.monto_detectado && ocrResult.confianza > 0.8) {
-          setMonto(String(ocrResult.monto_detectado));
-          setOcrDetected(ocrResult.monto_detectado);
-        }
-      } catch {
-        Alert.alert('OCR', 'No se pudo procesar la imagen automáticamente');
-      } finally {
-        setOcrLoading(false);
-      }
-    }
+  function toggleExtras() {
+    const next = !showExtras;
+    setShowExtras(next);
+    extrasHeight.value = withTiming(next ? 1 : 0, { duration: 220 });
   }
 
   async function handleSave() {
     if (!categoriaId) {
-      Alert.alert('Error', 'Seleccioná una categoría');
+      Alert.alert('Falta categoría', 'Elegí una categoría para continuar');
       return;
     }
     const montoNum = parseFloat(monto.replace(',', '.'));
     if (isNaN(montoNum) || montoNum <= 0) {
-      Alert.alert('Error', 'Ingresá un monto válido');
+      Alert.alert('Monto inválido', 'Ingresá un monto mayor a cero');
       return;
     }
 
@@ -187,189 +188,236 @@ export default function NewTransactionScreen() {
     }
   }
 
-  const formattedDate = `${String(day).padStart(2, '0')} ${MONTHS[month]} ${year}`;
   const s = styles(colors);
 
   return (
-    <KeyboardAvoidingView style={s.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <View style={s.header}>
-        <Pressable onPress={() => router.back()} style={s.closeButton}>
-          <Text style={{ fontSize: 20, color: colors.textSecondary }}>✕</Text>
+    <View style={s.container}>
+      {/* ── Header ── */}
+      <View style={[s.header, { borderBottomColor: colors.border }]}>
+        <Pressable
+          onPress={() => router.back()}
+          style={({ pressed }) => [s.closeBtn, pressed && { opacity: 0.5 }]}
+          hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
+        >
+          <Text style={[s.closeIcon, { color: colors.textSecondary }]}>✕</Text>
         </Pressable>
-        <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Nueva transacción</Text>
-        <View style={{ width: 36 }} />
-      </View>
 
-      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        {/* Tipo toggle */}
-        <View style={s.typeToggle}>
+        {/* Tipo toggle — tab style */}
+        <View style={s.typeRow}>
           {(['egreso', 'ingreso'] as const).map((t) => (
             <Pressable
               key={t}
-              style={[s.typeButton, tipo === t && { backgroundColor: t === 'ingreso' ? colors.income : colors.expense }]}
               onPress={() => setTipo(t)}
+              style={[
+                s.typeTab,
+                tipo === t && { borderBottomColor: accentColor, borderBottomWidth: 2 },
+              ]}
             >
-              <Text style={[Typography.headingSmall, { color: tipo === t ? '#fff' : colors.textSecondary }]}>
-                {t === 'ingreso' ? '💰 Ingreso' : '💸 Egreso'}
+              <Text style={[
+                s.typeLabel,
+                { color: tipo === t ? accentColor : colors.textTertiary },
+              ]}>
+                {t === 'ingreso' ? 'Ingreso' : 'Egreso'}
               </Text>
             </Pressable>
           ))}
         </View>
 
-        {/* Monto */}
-        <View style={[s.amountContainer, { borderColor: tipo === 'ingreso' ? colors.income : colors.expense }]}>
-          <Text style={[Typography.headingMedium, { color: colors.textSecondary }]}>
-            {{ ARS: '$', USD: 'US$', BRL: 'R$', CLP: 'CL$', COP: 'CO$', UYU: '$U', PEN: 'S/', GBP: '£' }[user?.moneda_preferida ?? 'ARS'] ?? '$'}
-          </Text>
+        <View style={{ width: 36 }} />
+      </View>
+
+      <ScrollView
+        contentContainerStyle={s.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* ── Amount (hero) ── */}
+        <View style={s.amountSection}>
+          <Text style={[s.currencySymbol, { color: colors.textTertiary }]}>{currencySymbol}</Text>
           <TextInput
-            style={s.amountInput}
-            placeholder="0.00"
-            placeholderTextColor={colors.textTertiary}
+            ref={amountRef}
+            style={[s.amountInput, { color: accentColor }]}
+            placeholder="0"
+            placeholderTextColor={colors.border}
             value={monto}
             onChangeText={setMonto}
             keyboardType="decimal-pad"
-            autoFocus={params.scan !== 'true'}
             onBlur={() => {}}
           />
-          <Pressable style={s.scanButton} onPress={handleScan}>
-            {ocrLoading ? <Spinner color={colors.primary} /> : <Text style={{ fontSize: 20 }}>📷</Text>}
-          </Pressable>
         </View>
 
-        {ocrDetected !== null && (
-          <View style={[s.ocrBadge, { backgroundColor: colors.primaryLight }]}>
-            <Text style={[Typography.caption, { color: colors.primary }]}>
-              ✨ Monto detectado automáticamente: ${ocrDetected}
-            </Text>
-          </View>
-        )}
+        {/* ── Categorías ── */}
+        <Text style={[s.fieldLabel, { color: colors.textTertiary }]}>CATEGORÍA</Text>
 
-        {/* Descripción */}
-        <TextInput
-          style={s.input}
-          placeholder="Descripción (opcional)"
-          placeholderTextColor={colors.textTertiary}
-          value={descripcion}
-          onChangeText={setDescripcion}
-            onBlur={() => {}}
-        />
+        <View style={s.categoryGrid}>
+          {categories.map((cat) => {
+            const active = selectedParentId === cat.id;
+            return (
+              <Pressable
+                key={cat.id}
+                style={[
+                  s.categoryChip,
+                  { borderColor: active ? accentColor : colors.border, backgroundColor: active ? accentColor : colors.surface },
+                ]}
+                onPress={() => handleCategorySelect(cat)}
+              >
+                <Text style={{ fontSize: 14 }}>{cat.icono}</Text>
+                <Text style={[s.categoryLabel, { color: active ? '#fff' : colors.textSecondary }]}>
+                  {cat.nombre}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
 
-        {/* Fecha */}
-        <Pressable
-          style={[s.input, s.dateRow]}
-          onPress={() => setShowDatePicker(true)}
-          activeOpacity={0.7}
-        >
-          <Text style={{ fontSize: 18 }}>📅</Text>
-          <Text style={[Typography.bodyLarge, { color: colors.textPrimary, flex: 1 }]}>{formattedDate}</Text>
-          <Text style={[Typography.caption, { color: colors.textTertiary }]}>Cambiar</Text>
-        </Pressable>
-
-        {/* Categorías */}
-        <Text style={[Typography.label, { color: colors.textSecondary, marginBottom: Spacing[2] }]}>Categoría</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipScroll}>
-          {categories.map((cat) => (
-            <Pressable
-              key={cat.id}
-              style={[s.categoryChip, { borderColor: cat.color }, selectedParentId === cat.id && { backgroundColor: cat.color }]}
-              onPress={() => handleCategorySelect(cat)}
-            >
-              <Text style={{ fontSize: 14 }}>{cat.icono}</Text>
-              <Text style={[Typography.label, { color: selectedParentId === cat.id ? '#fff' : cat.color }]}>{cat.nombre}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-
-        {/* Subcategorías */}
         {subcategories.length > 0 && (
-          <Animated.View style={subRowStyle}>
-            <Text style={[Typography.label, { color: colors.textSecondary, marginBottom: Spacing[2] }]}>Subcategoría</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipScroll}>
+          <Animated.View style={[subRowStyle]}>
+            <Text style={[s.fieldLabel, { color: colors.textTertiary, marginBottom: 8 }]}>SUBCATEGORÍA</Text>
+            <View style={s.categoryGrid}>
               {subcategories.map((sub) => {
-                const parentColor = categories.find(c => c.id === selectedParentId)?.color ?? colors.primary;
                 const active = subcatId === sub.id;
                 return (
                   <Pressable
                     key={sub.id}
-                    style={[s.categoryChip, s.subcategoryChip, { borderColor: parentColor }, active && { backgroundColor: parentColor }]}
+                    style={[
+                      s.categoryChip,
+                      { borderColor: active ? accentColor : colors.border, backgroundColor: active ? accentColor : colors.surface },
+                    ]}
                     onPress={() => handleSubcatSelect(sub)}
                   >
                     <Text style={{ fontSize: 12 }}>{sub.icono}</Text>
-                    <Text style={[Typography.label, { color: active ? '#fff' : parentColor, fontSize: 12 }]}>{sub.nombre}</Text>
+                    <Text style={[s.categoryLabel, { color: active ? '#fff' : colors.textSecondary }]}>
+                      {sub.nombre}
+                    </Text>
                   </Pressable>
                 );
               })}
-            </ScrollView>
+            </View>
           </Animated.View>
         )}
 
-        {/* Método de pago */}
-        {paymentMethods.length > 0 && (
-          <>
-            <Text style={[Typography.label, { color: colors.textSecondary, marginBottom: Spacing[2] }]}>
-              Método de pago (opcional)
-            </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipScroll}>
-              <Pressable
-                style={[s.categoryChip, { borderColor: colors.border }, paymentMethodId === null && { backgroundColor: colors.surfaceElevated }]}
-                onPress={() => setPaymentMethodId(null)}
-              >
-                <Text style={[Typography.label, { color: colors.textSecondary }]}>Sin especificar</Text>
-              </Pressable>
-              {paymentMethods.map((m) => (
-                <Pressable
-                  key={m.id}
-                  style={[s.categoryChip, { borderColor: colors.primary }, paymentMethodId === m.id && { backgroundColor: colors.primary }]}
-                  onPress={() => setPaymentMethodId(m.id)}
-                >
-                  <Text style={[Typography.label, { color: paymentMethodId === m.id ? '#fff' : colors.primary }]}>{m.nombre}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          </>
-        )}
-
-        {/* Recurrente */}
-        <View style={s.switchRow}>
-          <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>¿Es recurrente?</Text>
-          <Switch value={esRecurrente} onValueChange={setEsRecurrente} trackColor={{ true: colors.primary }} />
-        </View>
-        {esRecurrente && (
-          <View style={s.frecuenciaRow}>
-            {(['mensual', 'anual'] as const).map((f) => (
-              <Pressable
-                key={f}
-                style={[s.frecuenciaBtn, frecuencia === f && { backgroundColor: colors.primary }]}
-                onPress={() => setFrecuencia(f)}
-              >
-                <Text style={[Typography.label, { color: frecuencia === f ? '#fff' : colors.textSecondary }]}>
-                  {f === 'mensual' ? '📅 Mensual' : '📆 Anual'}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-
-        {/* Compartida */}
-        {currentHousehold && (
-          <View style={s.switchRow}>
-            <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>Compartir con el hogar</Text>
-            <Switch value={esCompartida} onValueChange={setEsCompartida} trackColor={{ true: colors.primary }} />
-          </View>
-        )}
-
-        {/* Guardar */}
+        {/* ── Más detalles toggle ── */}
         <Pressable
-          style={[s.saveButton, { backgroundColor: tipo === 'ingreso' ? colors.income : colors.primary }]}
+          style={[s.extrasToggle, { borderColor: colors.border }]}
+          onPress={toggleExtras}
+        >
+          <Text style={[s.extrasToggleLabel, { color: colors.textSecondary }]}>
+            {showExtras ? 'Menos detalles' : 'Más detalles'}
+          </Text>
+          <Text style={[s.extrasToggleIcon, { color: colors.textTertiary }]}>
+            {showExtras ? '↑' : '↓'}
+          </Text>
+        </Pressable>
+
+        {showExtras && (
+          <Animated.View style={[s.extrasSection, extrasStyle]}>
+            {/* Descripción */}
+            <TextInput
+              style={[s.input, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.surface }]}
+              placeholder="Descripción (opcional)"
+              placeholderTextColor={colors.textTertiary}
+              value={descripcion}
+              onChangeText={setDescripcion}
+              onBlur={() => {}}
+            />
+
+            {/* Fecha */}
+            <Pressable
+              style={[s.input, s.inputRow, { borderColor: colors.border, backgroundColor: colors.surface }]}
+              onPress={() => setShowDatePicker(true)}
+            >
+              <Text style={[s.inputText, { color: colors.textPrimary }]}>{formattedDate}</Text>
+              <Text style={[s.inputHint, { color: colors.textTertiary }]}>Cambiar</Text>
+            </Pressable>
+
+            {/* Método de pago */}
+            {paymentMethods.length > 0 && (
+              <View>
+                <Text style={[s.fieldLabel, { color: colors.textTertiary, marginBottom: 8 }]}>MÉTODO DE PAGO</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  {[{ id: null, nombre: 'Sin especificar' } as { id: string | null; nombre: string }, ...paymentMethods].map((m) => (
+                    <Pressable
+                      key={m.id ?? 'none'}
+                      style={[
+                        s.chipSmall,
+                        { borderColor: paymentMethodId === m.id ? accentColor : colors.border, backgroundColor: paymentMethodId === m.id ? accentColor : colors.surface },
+                        { marginRight: 8 },
+                      ]}
+                      onPress={() => setPaymentMethodId(m.id)}
+                    >
+                      <Text style={[s.chipSmallLabel, { color: paymentMethodId === m.id ? '#fff' : colors.textSecondary }]}>
+                        {m.nombre}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            {/* Recurrente */}
+            <View style={[s.switchRow, { borderColor: colors.border }]}>
+              <Text style={[s.switchLabel, { color: colors.textPrimary }]}>Recurrente</Text>
+              <Switch
+                value={esRecurrente}
+                onValueChange={setEsRecurrente}
+                trackColor={{ true: accentColor }}
+                ios_backgroundColor={colors.border}
+              />
+            </View>
+
+            {esRecurrente && (
+              <View style={s.frecuenciaRow}>
+                {(['mensual', 'anual'] as const).map((f) => (
+                  <Pressable
+                    key={f}
+                    style={[
+                      s.frecuenciaBtn,
+                      { borderColor: frecuencia === f ? accentColor : colors.border, backgroundColor: frecuencia === f ? accentColor : colors.surface },
+                    ]}
+                    onPress={() => setFrecuencia(f)}
+                  >
+                    <Text style={[s.frecuenciaLabel, { color: frecuencia === f ? '#fff' : colors.textSecondary }]}>
+                      {f === 'mensual' ? 'Mensual' : 'Anual'}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+
+            {/* Compartida */}
+            {currentHousehold && (
+              <View style={[s.switchRow, { borderColor: colors.border }]}>
+                <Text style={[s.switchLabel, { color: colors.textPrimary }]}>Compartir con el hogar</Text>
+                <Switch
+                  value={esCompartida}
+                  onValueChange={setEsCompartida}
+                  trackColor={{ true: accentColor }}
+                  ios_backgroundColor={colors.border}
+                />
+              </View>
+            )}
+          </Animated.View>
+        )}
+
+        {/* ── Guardar ── */}
+        <Pressable
+          style={({ pressed }) => [
+            s.saveBtn,
+            { backgroundColor: accentColor },
+            pressed && { opacity: 0.85 },
+          ]}
           onPress={handleSave}
           disabled={isLoading}
-          activeOpacity={0.8}
         >
-          {isLoading ? <Spinner color="#fff" /> : <Text style={[Typography.headingSmall, { color: '#fff' }]}>Guardar</Text>}
+          {isLoading
+            ? <Spinner color="#fff" />
+            : <Text style={s.saveBtnLabel}>Guardar</Text>
+          }
         </Pressable>
+
+        <View style={{ height: 24 }} />
       </ScrollView>
 
-      {/* Date picker modal */}
       <DatePickerModal
         visible={showDatePicker}
         day={day}
@@ -379,9 +427,11 @@ export default function NewTransactionScreen() {
         onCancel={() => setShowDatePicker(false)}
         colors={colors}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
+
+// ─── Date Picker ─────────────────────────────────────────────────────────────
 
 function DatePickerModal({
   visible, day, month, year, onConfirm, onCancel, colors,
@@ -398,7 +448,6 @@ function DatePickerModal({
 
   const currentYear = new Date().getFullYear();
   const days = Array.from({ length: 31 }, (_, i) => i + 1);
-  const months = MONTHS;
   const years = Array.from({ length: 5 }, (_, i) => currentYear - 4 + i);
 
   useEffect(() => {
@@ -407,40 +456,21 @@ function DatePickerModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade">
-      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
-        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: Spacing[4] }}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }}>
+        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 8, borderTopRightRadius: 8, padding: Spacing[4] }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing[4] }}>
             <Pressable onPress={onCancel}>
-              <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>Cancelar</Text>
+              <Text style={{ fontSize: 15, color: colors.textSecondary, fontFamily: FontFamily.medium }}>Cancelar</Text>
             </Pressable>
-            <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>Fecha</Text>
+            <Text style={{ fontSize: 15, color: colors.textPrimary, fontFamily: FontFamily.semiBold }}>Fecha</Text>
             <Pressable onPress={() => onConfirm(selDay, selMonth, selYear)}>
-              <Text style={[Typography.bodyMedium, { color: colors.primary }]}>Listo</Text>
+              <Text style={{ fontSize: 15, color: colors.primary, fontFamily: FontFamily.semiBold }}>Listo</Text>
             </Pressable>
           </View>
-
           <View style={{ flexDirection: 'row', height: ITEM_HEIGHT * 5 }}>
-            <PickerColumn
-              data={days}
-              selected={selDay}
-              onSelect={setSelDay}
-              renderItem={(d) => String(d).padStart(2, '0')}
-              colors={colors}
-            />
-            <PickerColumn
-              data={months.map((m, i) => i)}
-              selected={selMonth}
-              onSelect={setSelMonth}
-              renderItem={(i) => MONTHS[i] ?? ''}
-              colors={colors}
-            />
-            <PickerColumn
-              data={years}
-              selected={selYear}
-              onSelect={setSelYear}
-              renderItem={(y) => String(y)}
-              colors={colors}
-            />
+            <PickerColumn data={days} selected={selDay} onSelect={setSelDay} renderItem={(d) => String(d).padStart(2, '0')} colors={colors} />
+            <PickerColumn data={MONTHS.map((_, i) => i)} selected={selMonth} onSelect={setSelMonth} renderItem={(i) => MONTHS[i] ?? ''} colors={colors} />
+            <PickerColumn data={years} selected={selYear} onSelect={setSelYear} renderItem={(y) => String(y)} colors={colors} />
           </View>
         </View>
       </View>
@@ -481,10 +511,11 @@ function PickerColumn<T extends number>({
           style={{ height: ITEM_HEIGHT, alignItems: 'center', justifyContent: 'center' }}
           onPress={() => onSelect(item)}
         >
-          <Text style={[
-            Typography.bodyLarge,
-            { color: item === selected ? colors.primary : colors.textTertiary, fontWeight: item === selected ? '700' : '400' },
-          ]}>
+          <Text style={{
+            fontSize: 15,
+            fontFamily: item === selected ? FontFamily.monoBold : FontFamily.mono,
+            color: item === selected ? colors.textPrimary : colors.textTertiary,
+          }}>
             {renderItem(item)}
           </Text>
         </Pressable>
@@ -493,55 +524,138 @@ function PickerColumn<T extends number>({
   );
 }
 
+// ─── Styles ──────────────────────────────────────────────────────────────────
+
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    header: {
-      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-      padding: Spacing[4], paddingTop: Spacing[5],
-      borderBottomWidth: 1, borderBottomColor: colors.border,
-    },
-    closeButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-    content: { padding: Spacing[4], gap: Spacing[4], paddingBottom: 40 },
-    typeToggle: {
-      flexDirection: 'row', backgroundColor: colors.surface,
-      borderRadius: BorderRadius.lg, padding: 4, gap: 4,
-    },
-    typeButton: { flex: 1, alignItems: 'center', padding: Spacing[3], borderRadius: BorderRadius.md },
-    amountContainer: {
-      flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface,
-      borderRadius: BorderRadius.lg, padding: Spacing[4], borderWidth: 2, ...Shadow.sm,
-    },
-    amountInput: { flex: 1, ...Typography.displayMedium, color: colors.textPrimary, marginLeft: Spacing[2] },
-    scanButton: { padding: Spacing[2] },
-    ocrBadge: { padding: Spacing[2], borderRadius: BorderRadius.sm, alignItems: 'center' },
-    input: {
-      backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
-      borderRadius: BorderRadius.md, padding: Spacing[4], ...Typography.bodyLarge, color: colors.textPrimary,
-    },
-    dateRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing[3] },
-    chipScroll: { marginBottom: Spacing[2] },
-    categoryChip: {
-      flexDirection: 'row', alignItems: 'center', gap: Spacing[2],
-      paddingHorizontal: Spacing[3], paddingVertical: Spacing[2],
-      borderRadius: BorderRadius.full, borderWidth: 1.5, marginRight: Spacing[2],
-    },
-    subcategoryChip: {
-      paddingHorizontal: Spacing[2], paddingVertical: 5,
-    },
-    switchRow: {
-      flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-      backgroundColor: colors.surface, padding: Spacing[4], borderRadius: BorderRadius.md,
-    },
-    frecuenciaRow: {
-      flexDirection: 'row', gap: Spacing[2], marginTop: -Spacing[2],
-    },
-    frecuenciaBtn: {
-      flex: 1, alignItems: 'center', padding: Spacing[3],
-      borderRadius: BorderRadius.md, backgroundColor: colors.surfaceElevated,
-    },
-    saveButton: {
-      padding: Spacing[4], borderRadius: BorderRadius.lg, alignItems: 'center', marginTop: Spacing[2],
-    },
-  });
 
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingTop: Platform.OS === 'ios' ? 56 : 20,
+      paddingBottom: 0,
+      borderBottomWidth: 1,
+    },
+    closeBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+    closeIcon: { fontSize: 18 },
+
+    typeRow: { flexDirection: 'row' },
+    typeTab: {
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderBottomWidth: 2,
+      borderBottomColor: 'transparent',
+    },
+    typeLabel: { fontSize: 15, fontFamily: FontFamily.semiBold },
+
+    content: { paddingHorizontal: 20, paddingTop: 24, gap: 20 },
+
+    // Amount hero
+    amountSection: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      gap: 8,
+      paddingBottom: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    currencySymbol: { fontSize: 26, fontFamily: FontFamily.mono, paddingBottom: 6 },
+    amountInput: {
+      flex: 1,
+      fontSize: 52,
+      fontFamily: FontFamily.monoBold,
+      letterSpacing: -2,
+      ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
+    },
+
+    // Categories
+    fieldLabel: {
+      fontSize: 10,
+      fontFamily: FontFamily.semiBold,
+      letterSpacing: 1.2,
+      marginBottom: 10,
+    },
+    categoryGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+    },
+    categoryChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 3,
+      borderWidth: 1,
+    },
+    categoryLabel: { fontSize: 13, fontFamily: FontFamily.medium },
+
+    // Extras toggle
+    extrasToggle: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingVertical: 12,
+      borderTopWidth: 1,
+    },
+    extrasToggleLabel: { fontSize: 13, fontFamily: FontFamily.medium },
+    extrasToggleIcon: { fontSize: 14 },
+
+    extrasSection: { gap: 12 },
+
+    // Form fields
+    input: {
+      borderWidth: 1,
+      borderRadius: 4,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 15,
+      fontFamily: FontFamily.regular,
+    },
+    inputRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    inputText: { fontSize: 15, fontFamily: FontFamily.regular },
+    inputHint: { fontSize: 12, fontFamily: FontFamily.regular },
+
+    chipSmall: {
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: 3,
+      borderWidth: 1,
+    },
+    chipSmallLabel: { fontSize: 12, fontFamily: FontFamily.medium },
+
+    switchRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+      borderWidth: 1,
+      borderRadius: 4,
+      backgroundColor: colors.surface,
+    },
+    switchLabel: { fontSize: 14, fontFamily: FontFamily.regular },
+
+    frecuenciaRow: { flexDirection: 'row', gap: 8 },
+    frecuenciaBtn: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: 10,
+      borderRadius: 4,
+      borderWidth: 1,
+    },
+    frecuenciaLabel: { fontSize: 13, fontFamily: FontFamily.medium },
+
+    // Save
+    saveBtn: {
+      paddingVertical: 15,
+      borderRadius: 4,
+      alignItems: 'center',
+      marginTop: 8,
+    },
+    saveBtnLabel: { fontSize: 16, fontFamily: FontFamily.semiBold, color: '#fff' },
+  });

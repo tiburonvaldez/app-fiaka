@@ -17,6 +17,7 @@ import { Spinner } from '@/src/components/ui/Spinner';
 
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import { CreateTransactionSchema } from '@fiaka/shared';
 
@@ -61,17 +62,16 @@ export default function NewTransactionScreen() {
   const [subcatId, setSubcatId] = useState<string | null>(null);
   const [paymentMethodId, setPaymentMethodId] = useState<string | null>(null);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
-  const [showExtras, setShowExtras] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const amountRef = useRef<TextInput>(null);
   const subRowOpacity = useSharedValue(0);
-  const extrasHeight = useSharedValue(0);
 
   const isIngreso = tipo === 'ingreso';
   const accentColor = isIngreso ? colors.income : colors.expense;
   const currencySymbol = CURRENCY_SYMBOL[user?.moneda_preferida ?? 'ARS'] ?? '$';
   const formattedDate = `${String(day).padStart(2, '0')} ${MONTHS[month]} ${year}`;
+  const householdName = currentHousehold?.nombre ?? 'Hogar';
 
   useEffect(() => {
     loadCategories();
@@ -99,11 +99,6 @@ export default function NewTransactionScreen() {
   const subRowStyle = useAnimatedStyle(() => ({
     opacity: subRowOpacity.value,
     transform: [{ translateY: (1 - subRowOpacity.value) * 6 }],
-  }));
-
-  const extrasStyle = useAnimatedStyle(() => ({
-    opacity: extrasHeight.value,
-    transform: [{ translateY: (1 - extrasHeight.value) * 8 }],
   }));
 
   async function handleCategorySelect(cat: Category) {
@@ -135,12 +130,6 @@ export default function NewTransactionScreen() {
       setSubcatId(sub.id);
       setCategoriaId(sub.id);
     }
-  }
-
-  function toggleExtras() {
-    const next = !showExtras;
-    setShowExtras(next);
-    extrasHeight.value = withTiming(next ? 1 : 0, { duration: 220 });
   }
 
   async function handleSave() {
@@ -192,31 +181,29 @@ export default function NewTransactionScreen() {
 
   return (
     <View style={s.container}>
-      {/* ── Header ── */}
-      <View style={[s.header, { borderBottomColor: colors.border }]}>
+      {/* ── Handle ───────────────────────────────────────────────────── */}
+      <View style={s.handleWrap}>
+        <View style={[s.handle, { backgroundColor: colors.border }]} />
+      </View>
+
+      {/* ── Header ───────────────────────────────────────────────────── */}
+      <View style={s.header}>
         <Pressable
           onPress={() => router.back()}
           style={({ pressed }) => [s.closeBtn, pressed && { opacity: 0.5 }]}
           hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
         >
-          <Text style={[s.closeIcon, { color: colors.textSecondary }]}>✕</Text>
+          <Ionicons name="close" size={20} color={colors.textSecondary} />
         </Pressable>
 
-        {/* Tipo toggle — tab style */}
         <View style={s.typeRow}>
           {(['egreso', 'ingreso'] as const).map((t) => (
             <Pressable
               key={t}
-              onPress={() => setTipo(t)}
-              style={[
-                s.typeTab,
-                tipo === t && { borderBottomColor: accentColor, borderBottomWidth: 2 },
-              ]}
+              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setTipo(t); }}
+              style={[s.typeTab, tipo === t && { borderBottomColor: accentColor, borderBottomWidth: 2 }]}
             >
-              <Text style={[
-                s.typeLabel,
-                { color: tipo === t ? accentColor : colors.textTertiary },
-              ]}>
+              <Text style={[s.typeLabel, { color: tipo === t ? accentColor : colors.textTertiary }]}>
                 {t === 'ingreso' ? 'Ingreso' : 'Egreso'}
               </Text>
             </Pressable>
@@ -226,12 +213,15 @@ export default function NewTransactionScreen() {
         <View style={{ width: 36 }} />
       </View>
 
+      {/* hairline */}
+      <View style={[s.hairline, { backgroundColor: colors.border }]} />
+
       <ScrollView
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* ── Amount (hero) ── */}
+        {/* ── Monto ────────────────────────────────────────────────────── */}
         <View style={s.amountSection}>
           <Text style={[s.currencySymbol, { color: colors.textTertiary }]}>{currencySymbol}</Text>
           <TextInput
@@ -246,176 +236,204 @@ export default function NewTransactionScreen() {
           />
         </View>
 
-        {/* ── Categorías ── */}
-        <Text style={[s.fieldLabel, { color: colors.textTertiary }]}>CATEGORÍA</Text>
+        <View style={[s.hairline, { backgroundColor: colors.border }]} />
 
-        <View style={s.categoryGrid}>
-          {categories.map((cat) => {
-            const active = selectedParentId === cat.id;
-            return (
-              <Pressable
-                key={cat.id}
-                style={[
-                  s.categoryChip,
-                  { borderColor: active ? accentColor : colors.border, backgroundColor: active ? accentColor : colors.surface },
-                ]}
-                onPress={() => handleCategorySelect(cat)}
-              >
-                <Text style={{ fontSize: 14 }}>{cat.icono}</Text>
-                <Text style={[s.categoryLabel, { color: active ? '#fff' : colors.textSecondary }]}>
-                  {cat.nombre}
-                </Text>
-              </Pressable>
-            );
-          })}
+        {/* ── Categorías ───────────────────────────────────────────────── */}
+        <View style={s.section}>
+          <Text style={[s.fieldLabel, { color: colors.textTertiary }]}>CATEGORÍA</Text>
+          <View style={s.categoryGrid}>
+            {categories.map((cat) => {
+              const active = selectedParentId === cat.id;
+              return (
+                <Pressable
+                  key={cat.id}
+                  style={[
+                    s.categoryChip,
+                    { borderColor: active ? accentColor : colors.border, backgroundColor: active ? accentColor : colors.surface },
+                  ]}
+                  onPress={() => handleCategorySelect(cat)}
+                >
+                  <Text style={{ fontSize: 14 }}>{cat.icono}</Text>
+                  <Text style={[s.categoryLabel, { color: active ? '#FAF7F2' : colors.textSecondary }]}>
+                    {cat.nombre}
+                  </Text>
+                </Pressable>
+              );
+            })}
+
+            {/* (+) Nueva categoría */}
+            <Pressable
+              style={[s.categoryChip, s.categoryChipNew, { borderColor: colors.border }]}
+              onPress={() => router.push('/categories' as Parameters<typeof router.push>[0])}
+            >
+              <Ionicons name="add" size={14} color={colors.textTertiary} />
+              <Text style={[s.categoryLabel, { color: colors.textTertiary }]}>Nueva</Text>
+            </Pressable>
+          </View>
+
+          {subcategories.length > 0 && (
+            <Animated.View style={[{ marginTop: 12 }, subRowStyle]}>
+              <Text style={[s.fieldLabel, { color: colors.textTertiary, marginBottom: 8 }]}>SUBCATEGORÍA</Text>
+              <View style={s.categoryGrid}>
+                {subcategories.map((sub) => {
+                  const active = subcatId === sub.id;
+                  return (
+                    <Pressable
+                      key={sub.id}
+                      style={[
+                        s.categoryChip,
+                        { borderColor: active ? accentColor : colors.border, backgroundColor: active ? accentColor : colors.surface },
+                      ]}
+                      onPress={() => handleSubcatSelect(sub)}
+                    >
+                      <Text style={{ fontSize: 12 }}>{sub.icono}</Text>
+                      <Text style={[s.categoryLabel, { color: active ? '#FAF7F2' : colors.textSecondary }]}>
+                        {sub.nombre}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Animated.View>
+          )}
         </View>
 
-        {subcategories.length > 0 && (
-          <Animated.View style={[subRowStyle]}>
-            <Text style={[s.fieldLabel, { color: colors.textTertiary, marginBottom: 8 }]}>SUBCATEGORÍA</Text>
-            <View style={s.categoryGrid}>
-              {subcategories.map((sub) => {
-                const active = subcatId === sub.id;
+        <View style={[s.hairline, { backgroundColor: colors.border }]} />
+
+        {/* ── Descripción ──────────────────────────────────────────────── */}
+        <View style={s.section}>
+          <Text style={[s.fieldLabel, { color: colors.textTertiary }]}>DESCRIPCIÓN</Text>
+          <TextInput
+            style={[s.input, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.surface }]}
+            placeholder="Opcional"
+            placeholderTextColor={colors.textTertiary}
+            value={descripcion}
+            onChangeText={setDescripcion}
+            onBlur={() => {}}
+          />
+        </View>
+
+        {/* ── Fecha ────────────────────────────────────────────────────── */}
+        <View style={s.section}>
+          <Text style={[s.fieldLabel, { color: colors.textTertiary }]}>FECHA</Text>
+          <Pressable
+            style={[s.fieldRow, { borderColor: colors.border, backgroundColor: colors.surface }]}
+            onPress={() => setShowDatePicker(true)}
+          >
+            <Text style={[s.fieldRowText, { color: colors.textPrimary }]}>{formattedDate}</Text>
+            <Ionicons name="calendar-outline" size={16} color={colors.textTertiary} />
+          </Pressable>
+        </View>
+
+        {/* ── Método de pago ───────────────────────────────────────────── */}
+        {paymentMethods.length > 0 && (
+          <View style={s.section}>
+            <Text style={[s.fieldLabel, { color: colors.textTertiary }]}>MÉTODO DE PAGO</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
+              {[{ id: null, nombre: 'Sin especificar' } as { id: string | null; nombre: string }, ...paymentMethods].map((m) => {
+                const active = paymentMethodId === m.id;
                 return (
                   <Pressable
-                    key={sub.id}
+                    key={m.id ?? 'none'}
                     style={[
-                      s.categoryChip,
+                      s.chipSmall,
                       { borderColor: active ? accentColor : colors.border, backgroundColor: active ? accentColor : colors.surface },
                     ]}
-                    onPress={() => handleSubcatSelect(sub)}
+                    onPress={() => setPaymentMethodId(m.id)}
                   >
-                    <Text style={{ fontSize: 12 }}>{sub.icono}</Text>
-                    <Text style={[s.categoryLabel, { color: active ? '#fff' : colors.textSecondary }]}>
-                      {sub.nombre}
+                    <Text style={[s.chipSmallLabel, { color: active ? '#FAF7F2' : colors.textSecondary }]}>
+                      {m.nombre}
                     </Text>
                   </Pressable>
                 );
               })}
-            </View>
-          </Animated.View>
+            </ScrollView>
+          </View>
         )}
 
-        {/* ── Más detalles toggle ── */}
-        <Pressable
-          style={[s.extrasToggle, { borderColor: colors.border }]}
-          onPress={toggleExtras}
-        >
-          <Text style={[s.extrasToggleLabel, { color: colors.textSecondary }]}>
-            {showExtras ? 'Menos detalles' : 'Más detalles'}
-          </Text>
-          <Text style={[s.extrasToggleIcon, { color: colors.textTertiary }]}>
-            {showExtras ? '↑' : '↓'}
-          </Text>
-        </Pressable>
+        <View style={[s.hairline, { backgroundColor: colors.border }]} />
 
-        {showExtras && (
-          <Animated.View style={[s.extrasSection, extrasStyle]}>
-            {/* Descripción */}
-            <TextInput
-              style={[s.input, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.surface }]}
-              placeholder="Descripción (opcional)"
-              placeholderTextColor={colors.textTertiary}
-              value={descripcion}
-              onChangeText={setDescripcion}
-              onBlur={() => {}}
+        {/* ── Personal / Hogar ─────────────────────────────────────────── */}
+        {currentHousehold && (
+          <>
+            <View style={s.section}>
+              <Text style={[s.fieldLabel, { color: colors.textTertiary }]}>TIPO</Text>
+              <View style={[s.pillToggle, { borderColor: colors.border }]}>
+                <Pressable
+                  style={[s.pillOption, !esCompartida && { backgroundColor: colors.surfaceElevated }]}
+                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEsCompartida(false); }}
+                >
+                  <Text style={[s.pillOptionLabel, { color: !esCompartida ? colors.textPrimary : colors.textSecondary }]}>
+                    Personal
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[s.pillOption, esCompartida && { backgroundColor: colors.surfaceElevated }]}
+                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEsCompartida(true); }}
+                >
+                  <Text style={[s.pillOptionLabel, { color: esCompartida ? colors.textPrimary : colors.textSecondary }]}>
+                    {householdName}
+                  </Text>
+                </Pressable>
+              </View>
+              {esCompartida && (
+                <Text style={[s.fieldNote, { color: colors.textSecondary }]}>
+                  Se registrará en el hogar {householdName}
+                </Text>
+              )}
+            </View>
+            <View style={[s.hairline, { backgroundColor: colors.border }]} />
+          </>
+        )}
+
+        {/* ── Recurrente ───────────────────────────────────────────────── */}
+        <View style={s.section}>
+          <View style={s.switchRow}>
+            <Text style={[s.switchLabel, { color: colors.textPrimary }]}>Recurrente</Text>
+            <Switch
+              value={esRecurrente}
+              onValueChange={setEsRecurrente}
+              trackColor={{ false: colors.border, true: accentColor }}
+              ios_backgroundColor={colors.border}
             />
-
-            {/* Fecha */}
-            <Pressable
-              style={[s.input, s.inputRow, { borderColor: colors.border, backgroundColor: colors.surface }]}
-              onPress={() => setShowDatePicker(true)}
-            >
-              <Text style={[s.inputText, { color: colors.textPrimary }]}>{formattedDate}</Text>
-              <Text style={[s.inputHint, { color: colors.textTertiary }]}>Cambiar</Text>
-            </Pressable>
-
-            {/* Método de pago */}
-            {paymentMethods.length > 0 && (
-              <View>
-                <Text style={[s.fieldLabel, { color: colors.textTertiary, marginBottom: 8 }]}>MÉTODO DE PAGO</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  {[{ id: null, nombre: 'Sin especificar' } as { id: string | null; nombre: string }, ...paymentMethods].map((m) => (
-                    <Pressable
-                      key={m.id ?? 'none'}
-                      style={[
-                        s.chipSmall,
-                        { borderColor: paymentMethodId === m.id ? accentColor : colors.border, backgroundColor: paymentMethodId === m.id ? accentColor : colors.surface },
-                        { marginRight: 8 },
-                      ]}
-                      onPress={() => setPaymentMethodId(m.id)}
-                    >
-                      <Text style={[s.chipSmallLabel, { color: paymentMethodId === m.id ? '#fff' : colors.textSecondary }]}>
-                        {m.nombre}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              </View>
-            )}
-
-            {/* Recurrente */}
-            <View style={[s.switchRow, { borderColor: colors.border }]}>
-              <Text style={[s.switchLabel, { color: colors.textPrimary }]}>Recurrente</Text>
-              <Switch
-                value={esRecurrente}
-                onValueChange={setEsRecurrente}
-                trackColor={{ true: accentColor }}
-                ios_backgroundColor={colors.border}
-              />
+          </View>
+          {esRecurrente && (
+            <View style={[s.frecuenciaRow, { marginTop: 12 }]}>
+              {(['mensual', 'anual'] as const).map((f) => (
+                <Pressable
+                  key={f}
+                  style={[
+                    s.frecuenciaBtn,
+                    { borderColor: frecuencia === f ? accentColor : colors.border, backgroundColor: frecuencia === f ? accentColor : colors.surface },
+                  ]}
+                  onPress={() => setFrecuencia(f)}
+                >
+                  <Text style={[s.frecuenciaLabel, { color: frecuencia === f ? '#FAF7F2' : colors.textSecondary }]}>
+                    {f === 'mensual' ? 'Mensual' : 'Anual'}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
+          )}
+        </View>
 
-            {esRecurrente && (
-              <View style={s.frecuenciaRow}>
-                {(['mensual', 'anual'] as const).map((f) => (
-                  <Pressable
-                    key={f}
-                    style={[
-                      s.frecuenciaBtn,
-                      { borderColor: frecuencia === f ? accentColor : colors.border, backgroundColor: frecuencia === f ? accentColor : colors.surface },
-                    ]}
-                    onPress={() => setFrecuencia(f)}
-                  >
-                    <Text style={[s.frecuenciaLabel, { color: frecuencia === f ? '#fff' : colors.textSecondary }]}>
-                      {f === 'mensual' ? 'Mensual' : 'Anual'}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
+        <View style={[s.hairline, { backgroundColor: colors.border }]} />
 
-            {/* Compartida */}
-            {currentHousehold && (
-              <View style={[s.switchRow, { borderColor: colors.border }]}>
-                <Text style={[s.switchLabel, { color: colors.textPrimary }]}>Compartir con el hogar</Text>
-                <Switch
-                  value={esCompartida}
-                  onValueChange={setEsCompartida}
-                  trackColor={{ true: accentColor }}
-                  ios_backgroundColor={colors.border}
-                />
-              </View>
-            )}
-          </Animated.View>
-        )}
-
-        {/* ── Guardar ── */}
+        {/* ── Guardar ──────────────────────────────────────────────────── */}
         <Pressable
-          style={({ pressed }) => [
-            s.saveBtn,
-            { backgroundColor: accentColor },
-            pressed && { opacity: 0.85 },
-          ]}
+          style={({ pressed }) => [s.saveBtn, { backgroundColor: accentColor }, pressed && { opacity: 0.85 }]}
           onPress={handleSave}
           disabled={isLoading}
         >
           {isLoading
-            ? <Spinner color="#fff" />
-            : <Text style={s.saveBtnLabel}>Guardar</Text>
+            ? <Spinner color="#FAF7F2" />
+            : <Text style={s.saveBtnLabel}>
+                {isIngreso ? 'Guardar ingreso' : 'Guardar egreso'}
+              </Text>
           }
         </Pressable>
 
-        <View style={{ height: 24 }} />
+        <View style={{ height: 32 }} />
       </ScrollView>
 
       <DatePickerModal
@@ -457,7 +475,7 @@ function DatePickerModal({
   return (
     <Modal visible={visible} transparent animationType="fade">
       <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }}>
-        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 8, borderTopRightRadius: 8, padding: Spacing[4] }}>
+        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: Spacing[4] }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing[4] }}>
             <Pressable onPress={onCancel}>
               <Text style={{ fontSize: 15, color: colors.textSecondary, fontFamily: FontFamily.medium }}>Cancelar</Text>
@@ -530,17 +548,19 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
 
+    // Handle
+    handleWrap: { alignItems: 'center', paddingTop: 10, paddingBottom: 6 },
+    handle: { width: 40, height: 4, borderRadius: 2 },
+
+    // Header
     header: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: 20,
-      paddingTop: Platform.OS === 'ios' ? 56 : 20,
       paddingBottom: 0,
-      borderBottomWidth: 1,
     },
     closeBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-    closeIcon: { fontSize: 18 },
 
     typeRow: { flexDirection: 'row' },
     typeTab: {
@@ -551,16 +571,21 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     typeLabel: { fontSize: 15, fontFamily: FontFamily.semiBold },
 
-    content: { paddingHorizontal: 20, paddingTop: 24, gap: 20 },
+    hairline: { height: 0.5 },
+
+    // Scroll content
+    content: { paddingBottom: 24, gap: 0 },
+
+    // Each section has its own padding
+    section: { paddingHorizontal: 20, paddingVertical: 16, gap: 10 },
 
     // Amount hero
     amountSection: {
       flexDirection: 'row',
       alignItems: 'flex-end',
       gap: 8,
-      paddingBottom: 8,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
+      paddingHorizontal: 20,
+      paddingVertical: 20,
     },
     currencySymbol: { fontSize: 26, fontFamily: FontFamily.mono, paddingBottom: 6 },
     amountInput: {
@@ -571,74 +596,79 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
     },
 
-    // Categories
+    // Field label overline
     fieldLabel: {
       fontSize: 10,
       fontFamily: FontFamily.semiBold,
       letterSpacing: 1.2,
-      marginBottom: 10,
     },
-    categoryGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 8,
-    },
+
+    // Categories
+    categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     categoryChip: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
       paddingHorizontal: 12,
       paddingVertical: 8,
-      borderRadius: 3,
-      borderWidth: 1,
+      borderRadius: 4,
+      borderWidth: 0.5,
+    },
+    categoryChipNew: {
+      borderStyle: 'dashed',
     },
     categoryLabel: { fontSize: 13, fontFamily: FontFamily.medium },
 
-    // Extras toggle
-    extrasToggle: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      paddingVertical: 12,
-      borderTopWidth: 1,
-    },
-    extrasToggleLabel: { fontSize: 13, fontFamily: FontFamily.medium },
-    extrasToggleIcon: { fontSize: 14 },
-
-    extrasSection: { gap: 12 },
-
-    // Form fields
+    // Text input
     input: {
-      borderWidth: 1,
+      borderWidth: 0.5,
       borderRadius: 4,
       paddingHorizontal: 14,
       paddingVertical: 12,
       fontSize: 15,
       fontFamily: FontFamily.regular,
     },
-    inputRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    inputText: { fontSize: 15, fontFamily: FontFamily.regular },
-    inputHint: { fontSize: 12, fontFamily: FontFamily.regular },
 
+    // Date / generic field row
+    fieldRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      borderWidth: 0.5,
+      borderRadius: 4,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    },
+    fieldRowText: { fontSize: 15, fontFamily: FontFamily.regular },
+    fieldNote: { fontSize: 12, fontFamily: FontFamily.regular, marginTop: 4 },
+
+    // Payment method chips
     chipSmall: {
       paddingHorizontal: 12,
       paddingVertical: 7,
-      borderRadius: 3,
-      borderWidth: 1,
+      borderRadius: 4,
+      borderWidth: 0.5,
     },
     chipSmallLabel: { fontSize: 12, fontFamily: FontFamily.medium },
 
+    // Personal / Hogar pill toggle
+    pillToggle: {
+      flexDirection: 'row',
+      borderWidth: 0.5,
+      borderRadius: 4,
+      overflow: 'hidden',
+      alignSelf: 'flex-start',
+    },
+    pillOption: { paddingHorizontal: 16, paddingVertical: 8 },
+    pillOptionLabel: { fontSize: 13, fontFamily: FontFamily.medium },
+
+    // Recurrente
     switchRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      paddingVertical: 12,
-      paddingHorizontal: 14,
-      borderWidth: 1,
-      borderRadius: 4,
-      backgroundColor: colors.surface,
     },
-    switchLabel: { fontSize: 14, fontFamily: FontFamily.regular },
+    switchLabel: { fontSize: 15, fontFamily: FontFamily.regular },
 
     frecuenciaRow: { flexDirection: 'row', gap: 8 },
     frecuenciaBtn: {
@@ -646,16 +676,17 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       alignItems: 'center',
       paddingVertical: 10,
       borderRadius: 4,
-      borderWidth: 1,
+      borderWidth: 0.5,
     },
     frecuenciaLabel: { fontSize: 13, fontFamily: FontFamily.medium },
 
     // Save
     saveBtn: {
-      paddingVertical: 15,
+      marginHorizontal: 20,
+      marginTop: 20,
+      paddingVertical: 16,
       borderRadius: 4,
       alignItems: 'center',
-      marginTop: 8,
     },
-    saveBtnLabel: { fontSize: 16, fontFamily: FontFamily.semiBold, color: '#fff' },
+    saveBtnLabel: { fontSize: 16, fontFamily: FontFamily.semiBold, color: '#FAF7F2' },
   });

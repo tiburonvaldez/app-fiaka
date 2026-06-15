@@ -10,6 +10,7 @@ import {
 import { Spinner } from '@/src/components/ui/Spinner';
 
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
 import { formatCurrency } from '@fiaka/shared';
@@ -17,8 +18,14 @@ import { formatCurrency } from '@fiaka/shared';
 import { TransactionsService } from '@/src/services/transactions.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import { FontFamily, Spacing } from '@/src/theme';
 import { supabase } from '@/src/services/supabase';
+
+const MONTHS_LONG = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
+const DAYS_LONG = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
 type TransactionDetail = {
   id: string;
@@ -35,6 +42,17 @@ type TransactionDetail = {
   categories?: { nombre: string; color: string; icono: string } | null;
   payment_methods?: { nombre: string; tipo: string } | null;
 };
+
+function parseLocalDate(dateStr: string): { dayName: string; day: number; month: string; year: number } {
+  const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number);
+  const date = new Date(y!, m! - 1, d!);
+  return {
+    dayName: DAYS_LONG[date.getDay()] ?? '',
+    day: d!,
+    month: MONTHS_LONG[m! - 1] ?? '',
+    year: y!,
+  };
+}
 
 export default function TransactionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -107,55 +125,72 @@ export default function TransactionDetailScreen() {
   const isOwner = transaction.user_id === user?.id;
   const isIngreso = transaction.tipo === 'ingreso';
   const amountColor = isIngreso ? colors.income : colors.expense;
+  const parsed = parseLocalDate(transaction.fecha);
+  const fechaLabel = `${parsed.dayName} ${parsed.day} de ${parsed.month} de ${parsed.year}`;
+
+  const [cy, cm, cd] = transaction.created_at.slice(0, 10).split('-').map(Number);
+  const createdLabel = `${cd} ${MONTHS_LONG[cm! - 1]} ${cy}`;
 
   return (
-    <View style={s.root}>
-      {/* Header */}
-      <View style={[s.header, { paddingTop: Spacing[2] }]}>
-        <Pressable onPress={() => router.back()} style={s.backBtn} accessibilityRole="button" accessibilityLabel="Volver">
-          <Text style={{ color: colors.primary, fontSize: 16 }}>← Volver</Text>
+    <View style={[s.root, { backgroundColor: colors.background }]}>
+      {/* ── Handle ─────────────────────────────────────────────────────── */}
+      <View style={s.handleWrap}>
+        <View style={[s.handle, { backgroundColor: colors.border }]} />
+      </View>
+
+      {/* ── Header ─────────────────────────────────────────────────────── */}
+      <View style={[s.header, { borderBottomColor: colors.border }]}>
+        <Pressable
+          onPress={() => router.back()}
+          style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.5 }]}
+          hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
+          accessibilityRole="button"
+          accessibilityLabel="Cerrar"
+        >
+          <Ionicons name="close" size={20} color={colors.textSecondary} />
         </Pressable>
-        <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
-          Detalle
-        </Text>
+
+        <Text style={[s.headerTitle, { color: colors.textPrimary }]}>Detalle</Text>
+
         {isOwner ? (
           <Pressable
             onPress={handleDelete}
             disabled={isDeleting}
-            style={s.deleteBtn}
+            style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.5 }]}
+            hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
           >
-            <Text style={[Typography.label, { color: colors.error }]}>Eliminar</Text>
+            {isDeleting
+              ? <Spinner color={colors.expense} />
+              : <Ionicons name="trash-outline" size={18} color={colors.expense} />
+            }
           </Pressable>
         ) : (
-          <View style={{ width: 60 }} />
+          <View style={{ width: 36 }} />
         )}
       </View>
 
-      <ScrollView contentContainerStyle={s.content}>
-        {/* Amount card */}
-        <View style={[s.amountCard, { backgroundColor: isIngreso ? colors.incomeLight : colors.expenseLight }]}>
-          <Text style={[Typography.caption, { color: amountColor, marginBottom: Spacing[1] }]}>
-            {isIngreso ? 'Ingreso' : 'Egreso'}
+      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+        {/* ── Amount hero ────────────────────────────────────────────────── */}
+        <View style={s.hero}>
+          <Text style={[s.heroOverline, { color: colors.textTertiary }]}>
+            {isIngreso ? 'INGRESO' : 'EGRESO'}
           </Text>
-          <Text style={[Typography.amount, { color: amountColor }]}>
+          <Text style={[s.heroAmount, { color: amountColor }]}>
             {isIngreso ? '+' : '-'}{formatCurrency(transaction.monto, transaction.moneda as 'ARS')}
           </Text>
           {transaction.descripcion && (
-            <Text style={[Typography.bodyMedium, { color: amountColor, marginTop: Spacing[2], opacity: 0.8 }]}>
+            <Text style={[s.heroDesc, { color: colors.subText }]}>
               {transaction.descripcion}
             </Text>
           )}
         </View>
 
-        {/* Detail rows */}
-        <View style={[s.card, { backgroundColor: colors.surface }]}>
-          <DetailRow
-            label="Fecha"
-            value={new Date(transaction.fecha).toLocaleDateString('es-AR', {
-              weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
-            })}
-            colors={colors}
-          />
+        {/* hairline */}
+        <View style={[s.hairline, { backgroundColor: colors.border }]} />
+
+        {/* ── Detail rows ────────────────────────────────────────────────── */}
+        <View style={[s.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <DetailRow label="Fecha" value={fechaLabel} colors={colors} />
 
           {transaction.categories && (
             <DetailRow
@@ -173,36 +208,27 @@ export default function TransactionDetailScreen() {
             />
           )}
 
-          <DetailRow
-            label="Moneda"
-            value={transaction.moneda}
-            colors={colors}
-          />
+          <DetailRow label="Moneda" value={transaction.moneda} colors={colors} />
 
           {transaction.es_recurrente && (
             <DetailRow
               label="Recurrente"
               value="Sí — se repite automáticamente"
               colors={colors}
-              isLast={!transaction.es_compartida}
             />
           )}
 
-          {transaction.es_compartida && (
-            <DetailRow
-              label="Compartido con hogar"
-              value="Sí"
-              colors={colors}
-              isLast
-            />
-          )}
+          <DetailRow
+            label="Tipo"
+            value={transaction.es_compartida ? 'Hogar' : 'Personal'}
+            colors={colors}
+            isLast
+          />
         </View>
 
-        <Text style={[Typography.caption, { color: colors.textTertiary, textAlign: 'center' }]}>
-          Creado el{' '}
-          {new Date(transaction.created_at).toLocaleDateString('es-AR', {
-            day: 'numeric', month: 'short', year: 'numeric',
-          })}
+        {/* ── Created at ─────────────────────────────────────────────────── */}
+        <Text style={[s.createdAt, { color: colors.textTertiary }]}>
+          Registrado el {createdLabel}
         </Text>
       </ScrollView>
     </View>
@@ -222,19 +248,19 @@ function DetailRow({
 }) {
   return (
     <View
-      style={[
-        {
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          paddingVertical: Spacing[3],
-          borderBottomWidth: isLast ? 0 : 1,
-          borderBottomColor: colors.border,
-        },
-      ]}
+      style={{
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: 14,
+        borderBottomWidth: isLast ? 0 : 0.5,
+        borderBottomColor: colors.border,
+      }}
     >
-      <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>{label}</Text>
-      <Text style={[Typography.bodyMedium, { color: colors.textPrimary, maxWidth: '60%', textAlign: 'right' }]}>
+      <Text style={{ fontSize: 13, fontFamily: FontFamily.regular, color: colors.textSecondary }}>
+        {label}
+      </Text>
+      <Text style={{ fontSize: 13, fontFamily: FontFamily.medium, color: colors.textPrimary, maxWidth: '60%', textAlign: 'right' }}>
         {value}
       </Text>
     </View>
@@ -243,30 +269,68 @@ function DetailRow({
 
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.background },
+    root: { flex: 1 },
     loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+
+    // Handle
+    handleWrap: { alignItems: 'center', paddingTop: 10, paddingBottom: 6 },
+    handle: { width: 40, height: 4, borderRadius: 2 },
+
+    // Header
     header: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: Spacing[4],
-      paddingVertical: Spacing[3],
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
-      backgroundColor: colors.surface,
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+      borderBottomWidth: 0.5,
     },
-    backBtn: { padding: Spacing[1] },
-    deleteBtn: { padding: Spacing[1] },
-    content: { padding: Spacing[4], gap: Spacing[4] },
-    amountCard: {
-      borderRadius: BorderRadius['2xl'],
-      padding: Spacing[5],
+    iconBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+    headerTitle: { fontSize: 15, fontFamily: FontFamily.semiBold },
+
+    // Content
+    content: { paddingBottom: 40 },
+
+    // Hero
+    hero: {
       alignItems: 'center',
-      ...Shadow.sm,
+      paddingHorizontal: 20,
+      paddingVertical: 32,
+      gap: 8,
     },
+    heroOverline: {
+      fontSize: 10,
+      fontFamily: FontFamily.semiBold,
+      letterSpacing: 1.2,
+    },
+    heroAmount: {
+      fontSize: 44,
+      fontFamily: FontFamily.monoBold,
+      letterSpacing: -1,
+    },
+    heroDesc: {
+      fontSize: 14,
+      fontFamily: FontFamily.regular,
+      textAlign: 'center',
+      marginTop: 4,
+    },
+
+    hairline: { height: 0.5, marginHorizontal: 0 },
+
+    // Detail card
     card: {
-      borderRadius: BorderRadius.xl,
-      paddingHorizontal: Spacing[4],
-      ...Shadow.sm,
+      marginHorizontal: 20,
+      marginTop: 20,
+      borderRadius: 6,
+      borderWidth: 0.5,
+      paddingHorizontal: 16,
+    },
+
+    // Created at
+    createdAt: {
+      fontSize: 12,
+      fontFamily: FontFamily.regular,
+      textAlign: 'center',
+      marginTop: Spacing[4],
     },
   });

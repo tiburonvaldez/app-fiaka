@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { AuthService } from '@/src/services/auth.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
@@ -88,11 +89,14 @@ export default function ForgotPasswordScreen() {
         />
 
         <Pressable onPress={() => setStep('email')} style={s.backBtn}>
-          <Text style={s.backText}>← Volver</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Ionicons name="arrow-back" size={16} color={colors.textSecondary} />
+            <Text style={s.backText}>Volver</Text>
+          </View>
         </Pressable>
 
         <View style={s.otpCenter}>
-          <Text style={s.emoji}>📬</Text>
+          <Ionicons name="mail-outline" size={52} color={colors.primary} style={s.stepIcon} />
           <Text style={s.title}>Revisá tu email</Text>
           <Text style={s.subtitle}>
             Enviamos un código a{'\n'}
@@ -150,10 +154,13 @@ export default function ForgotPasswordScreen() {
       keyboardDismissMode="on-drag"
     >
       <Pressable onPress={() => router.back()} style={s.backBtn}>
-        <Text style={s.backText}>← Volver</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Ionicons name="arrow-back" size={16} color={colors.textSecondary} />
+          <Text style={s.backText}>Volver</Text>
+        </View>
       </Pressable>
 
-      <Text style={s.emoji}>🔑</Text>
+      <Ionicons name="key-outline" size={52} color={colors.primary} style={s.stepIcon} />
       <Text style={s.title}>Recuperar contraseña</Text>
       <Text style={s.subtitle}>
         Ingresá tu email y te mandamos un código para crear una nueva contraseña.
@@ -209,7 +216,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       paddingBottom: Spacing[10],
     },
 
-    emoji: { fontSize: 52, textAlign: 'center', marginBottom: Spacing[4] },
+    stepIcon: { textAlign: 'center', marginBottom: Spacing[4] },
     title: {
       ...Typography.headingLarge,
       color: colors.textPrimary,

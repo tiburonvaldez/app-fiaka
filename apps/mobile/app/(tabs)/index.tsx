@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Dimensions,
   Platform,
   Pressable,
   RefreshControl,
@@ -10,6 +11,7 @@ import {
 } from 'react-native';
 
 import { useFocusEffect, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -23,6 +25,7 @@ import Animated, {
 import { formatCurrency } from '@fiaka/shared';
 
 import { TransactionsService, type LocalTransaction } from '@/src/services/transactions.service';
+import { BudgetService, type BudgetRow } from '@/src/services/budget.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useSidebarStore } from '@/src/stores/sidebar.store';
@@ -31,6 +34,10 @@ import { useHaptics } from '@/src/hooks/useHaptics';
 import { FontFamily } from '@/src/theme';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
+
+const SCREEN_WIDTH = Dimensions.get('window').width;
+const CONTENT_PAD = 20;
+const CARD_WIDTH = SCREEN_WIDTH - CONTENT_PAD * 2;
 
 const MONTHS = [
   'Enero','Febrero','Marzo','Abril','Mayo','Junio',
@@ -68,38 +75,39 @@ function FadeUp({ delay, children }: { delay: number; children: React.ReactNode 
   return <Animated.View style={style}>{children}</Animated.View>;
 }
 
-function AnimatedBar({
-  height,
-  color,
-  progress,
-}: {
-  height: number;
-  color: string;
-  progress: SharedValue<number>;
-}) {
+function AnimatedBar({ height, color, progress }: { height: number; color: string; progress: SharedValue<number> }) {
   const style = useAnimatedStyle(() => ({
     height: Math.max(3, Math.round(height * progress.value)),
   }));
-  return (
-    <Animated.View style={[{ flex: 1, backgroundColor: color, borderRadius: 1 }, style]} />
-  );
+  return <Animated.View style={[{ flex: 1, backgroundColor: color, borderRadius: 1 }, style]} />;
 }
 
-function MiniBarChart({ data, progress, incomeColor, expenseColor }: {
+function MiniBarChart({ data, labels, progress, incomeColor, expenseColor, labelColor }: {
   data: ChartBar[];
+  labels: string[];
   progress: SharedValue<number>;
   incomeColor: string;
   expenseColor: string;
+  labelColor: string;
 }) {
   const max = Math.max(...data.flatMap(d => [d.inc, d.eg]), 1);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 44, gap: 4 }}>
-      {data.map((d, i) => (
-        <View key={i} style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 2 }}>
-          <AnimatedBar height={Math.max(3, Math.round((d.inc / max) * 40))} color={incomeColor} progress={progress} />
-          <AnimatedBar height={Math.max(3, Math.round((d.eg / max) * 40))} color={expenseColor} progress={progress} />
-        </View>
-      ))}
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 44, gap: 4 }}>
+        {data.map((d, i) => (
+          <View key={i} style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 1 }}>
+            <AnimatedBar height={Math.max(3, Math.round((d.inc / max) * 40))} color={incomeColor} progress={progress} />
+            <AnimatedBar height={Math.max(3, Math.round((d.eg / max) * 40))} color={expenseColor} progress={progress} />
+          </View>
+        ))}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 4 }}>
+        {labels.map((l, i) => (
+          <Text key={i} style={{ flex: 1, textAlign: 'center', fontSize: 9, fontFamily: FontFamily.regular, color: labelColor }}>
+            {l}
+          </Text>
+        ))}
+      </View>
     </View>
   );
 }
@@ -116,13 +124,12 @@ export default function HomeScreen() {
 
   const [summary, setSummary] = useState<MonthSummary>({ totalIngresos: 0, totalEgresos: 0, balance: 0 });
   const [prevSummary, setPrevSummary] = useState<MonthSummary>({ totalIngresos: 0, totalEgresos: 0, balance: 0 });
-  const [chartData, setChartData] = useState<ChartBar[]>(
-    Array.from({ length: 6 }, () => ({ inc: 0, eg: 0 })),
-  );
+  const [chartData, setChartData] = useState<ChartBar[]>(Array.from({ length: 6 }, () => ({ inc: 0, eg: 0 })));
   const [recentTxs, setRecentTxs] = useState<LocalTransaction[]>([]);
+  const [budgets, setBudgets] = useState<BudgetRow[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-
   const [displayBalance, setDisplayBalance] = useState(0);
+
   const prevBalanceRef = useRef(0);
   const chartProgress = useSharedValue(0);
 
@@ -132,6 +139,11 @@ export default function HomeScreen() {
   const prevMonthYear = curMonth === 1 ? curYear - 1 : curYear;
   const prevMonthNum = curMonth === 1 ? 12 : curMonth - 1;
   const monthLabel = MONTHS[now.getMonth()] ?? '';
+
+  const chartMonthLabels = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(curYear, now.getMonth() - 5 + i, 1);
+    return (MONTHS[d.getMonth()] ?? '').slice(0, 3);
+  });
 
   async function loadData() {
     if (!user) return;
@@ -158,43 +170,48 @@ export default function HomeScreen() {
       setChartData(chartResults.map(r => ({ inc: r.totalIngresos, eg: r.totalEgresos })));
 
       chartProgress.value = 0;
-      chartProgress.value = withDelay(
-        200,
-        withTiming(1, { duration: 500, easing: Easing.out(Easing.cubic) }),
-      );
+      chartProgress.value = withDelay(200, withTiming(1, { duration: 500, easing: Easing.out(Easing.cubic) }));
     } catch { /* silent */ }
+
+    // Budget bars — household-level, independent fetch
+    if (currentHousehold?.id) {
+      try {
+        const bs = await BudgetService.getForHousehold(currentHousehold.id);
+        setBudgets(bs.sort((a, b) => b.porcentaje - a.porcentaje).slice(0, 3));
+      } catch { /* silent — section just hides */ }
+    } else {
+      setBudgets([]);
+    }
   }
 
+  // Counter animation for balance
   useEffect(() => {
     const target = summary.balance;
     if (target === prevBalanceRef.current) return;
     const start = prevBalanceRef.current;
     prevBalanceRef.current = target;
-
     const steps = 28;
-    const intervalMs = 14;
     let step = 0;
     const timer = setInterval(() => {
       step++;
       const t = step / steps;
       const eased = 1 - Math.pow(1 - t, 3);
       setDisplayBalance(Math.round(start + (target - start) * eased));
-      if (step >= steps) {
-        clearInterval(timer);
-        setDisplayBalance(target);
-      }
-    }, intervalMs);
+      if (step >= steps) { clearInterval(timer); setDisplayBalance(target); }
+    }, 14);
     return () => clearInterval(timer);
   }, [summary.balance]);
 
   useEffect(() => { loadData(); }, [user]);
-  useFocusEffect(useCallback(() => { loadData(); }, [user]));
+  useFocusEffect(useCallback(() => { loadData(); }, [user, currentHousehold?.id]));
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await loadData();
     setRefreshing(false);
-  }, [user]);
+  }, [user, currentHousehold?.id]);
+
+  // ── Derived values ────────────────────────────────────────────────────────
 
   const balanceTrend = (() => {
     if (prevSummary.balance === 0) return null;
@@ -203,7 +220,6 @@ export default function HomeScreen() {
     return raw;
   })();
 
-  // Insight: top spending category from recent transactions
   const topCategory = (() => {
     const counts: Record<string, number> = {};
     for (const tx of recentTxs) {
@@ -216,11 +232,24 @@ export default function HomeScreen() {
     return entries[0]?.[0] ?? null;
   })();
 
+  const insights: Array<{ overline: string; body: string; bold?: string }> = [];
+  if (topCategory) {
+    insights.push({ overline: 'ESTE MES', body: 'Tu gasto mayor fue en ', bold: topCategory });
+  }
+  if (balanceTrend !== null) {
+    const dir = balanceTrend >= 0 ? 'mejor' : 'peor';
+    insights.push({
+      overline: 'VS. MES ANTERIOR',
+      body: `Balance ${dir} que en ${MONTHS[prevMonthNum - 1] ?? ''}: `,
+      bold: `${balanceTrend >= 0 ? '+' : ''}${balanceTrend}%`,
+    });
+  }
+  insights.push({ overline: 'CONSEJO', body: 'Registrá cada movimiento para ver tus patrones de gasto.' });
+
   const currency = user?.moneda_preferida ?? 'ARS';
   const firstName = user?.apodo ?? user?.nombre?.split(' ')[0] ?? '';
   const avatarLetter = firstName[0]?.toUpperCase() ?? 'U';
   const householdName = currentHousehold?.nombre ?? 'Hogar';
-
   const balancePositive = displayBalance >= 0;
   const balanceColor = balancePositive ? colors.income : colors.expense;
 
@@ -232,61 +261,70 @@ export default function HomeScreen() {
       contentContainerStyle={s.content}
       showsVerticalScrollIndicator={false}
       refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          tintColor={colors.primary}
-          colors={[colors.primary]}
-        />
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />
       }
     >
-      {/* ── Header ── */}
+      {/* ── Header ────────────────────────────────────────────────────── */}
       <FadeUp delay={0}>
         <View style={s.header}>
-          <View style={s.headerLeft}>
-            <Pressable
-              style={({ pressed }) => [s.menuBtn, pressed && { opacity: 0.5 }]}
-              onPress={() => { haptics.light(); openSidebar(); }}
-              hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
-            >
-              <View style={s.hamburgerLine} />
-              <View style={[s.hamburgerLine, { width: 14 }]} />
-              <View style={[s.hamburgerLine, { width: 10 }]} />
-            </Pressable>
-            <View>
-              <Text style={[s.greetingSmall, { color: colors.textTertiary }]}>{getGreeting()}</Text>
-              <Text style={[s.greetingName, { color: colors.textPrimary }]}>
-                {firstName || 'Bienvenido'}
-              </Text>
-            </View>
-          </View>
           <Pressable
-            style={({ pressed }) => [s.avatar, { backgroundColor: colors.primary }, pressed && { opacity: 0.7 }]}
-            onPress={() => { haptics.light(); router.push('/(tabs)/perfil' as Parameters<typeof router.push>[0]); }}
+            style={({ pressed }) => [s.menuBtn, pressed && { opacity: 0.5 }]}
+            onPress={() => { haptics.light(); openSidebar(); }}
+            hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
           >
-            <Text style={s.avatarLetter}>{avatarLetter}</Text>
+            <View style={s.hamburgerLine} />
+            <View style={[s.hamburgerLine, { width: 14 }]} />
+            <View style={[s.hamburgerLine, { width: 10 }]} />
           </Pressable>
+
+          <View style={s.headerRight}>
+            <Pressable
+              hitSlop={8}
+              onPress={() => haptics.light()}
+              accessibilityLabel="Notificaciones"
+            >
+              <Ionicons name="notifications-outline" size={22} color={colors.textPrimary} />
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [s.avatar, { backgroundColor: colors.primary }, pressed && { opacity: 0.7 }]}
+              onPress={() => { haptics.light(); router.push('/(tabs)/perfil' as Parameters<typeof router.push>[0]); }}
+            >
+              <Text style={s.avatarLetter}>{avatarLetter}</Text>
+            </Pressable>
+          </View>
         </View>
       </FadeUp>
 
-      {/* ── Context Switcher ── */}
+      {/* ── Greeting ──────────────────────────────────────────────────── */}
+      <FadeUp delay={30}>
+        <View style={s.greeting}>
+          <Text style={[s.greetingOverline, { color: colors.textTertiary }]}>
+            {getGreeting().toUpperCase()}
+          </Text>
+          <Text style={[s.greetingName, { color: colors.textPrimary }]}>
+            {firstName || 'Bienvenido'}
+          </Text>
+        </View>
+      </FadeUp>
+
+      {/* ── Context Switcher ──────────────────────────────────────────── */}
       {currentHousehold && (
-        <FadeUp delay={40}>
+        <FadeUp delay={60}>
           <View style={s.switcherWrap}>
             <View style={[s.switcher, { borderColor: colors.border }]}>
               <Pressable
-                style={[s.switcherBtn, !isHouseholdContext && s.switcherBtnActive]}
+                style={[s.switcherBtn, !isHouseholdContext && { backgroundColor: colors.surfaceElevated }]}
                 onPress={() => { haptics.light(); setHouseholdContext(false); }}
               >
-                <Text style={[s.switcherLabel, { color: !isHouseholdContext ? colors.textPrimary : colors.textTertiary }]}>
+                <Text style={[s.switcherLabel, { color: !isHouseholdContext ? colors.textPrimary : colors.textSecondary }]}>
                   Personal
                 </Text>
               </Pressable>
               <Pressable
-                style={[s.switcherBtn, isHouseholdContext && s.switcherBtnActive]}
+                style={[s.switcherBtn, isHouseholdContext && { backgroundColor: colors.surfaceElevated }]}
                 onPress={() => { haptics.light(); setHouseholdContext(true); }}
               >
-                <Text style={[s.switcherLabel, { color: isHouseholdContext ? colors.textPrimary : colors.textTertiary }]}>
+                <Text style={[s.switcherLabel, { color: isHouseholdContext ? colors.textPrimary : colors.textSecondary }]}>
                   {householdName}
                 </Text>
               </Pressable>
@@ -295,8 +333,8 @@ export default function HomeScreen() {
         </FadeUp>
       )}
 
-      {/* ── Balance ── */}
-      <FadeUp delay={80}>
+      {/* ── Balance Hero ──────────────────────────────────────────────── */}
+      <FadeUp delay={90}>
         <View style={s.balanceSection}>
           <Text style={[s.balancePeriod, { color: colors.textTertiary }]}>
             BALANCE · {monthLabel.toUpperCase()} {curYear}
@@ -305,72 +343,178 @@ export default function HomeScreen() {
             {balancePositive ? '' : '−'}{formatCurrency(Math.abs(displayBalance), currency)}
           </Text>
           {balanceTrend !== null && (
-            <Text style={[s.balanceTrend, { color: balanceTrend >= 0 ? colors.income : colors.expense }]}>
-              {balanceTrend >= 0 ? '↑' : '↓'} {Math.abs(balanceTrend)}% vs. {MONTHS[prevMonthNum - 1]}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+              <Ionicons
+                name={balanceTrend >= 0 ? 'arrow-up' : 'arrow-down'}
+                size={11}
+                color={colors.subText}
+              />
+              <Text style={[s.balanceTrend, { color: colors.subText }]}>
+                {Math.abs(balanceTrend)}% vs. {MONTHS[prevMonthNum - 1]}
+              </Text>
+            </View>
           )}
-          <View style={[s.balanceDivider, { backgroundColor: colors.border }]} />
-          <View style={s.balanceRow}>
-            <View style={s.balanceCol}>
-              <Text style={[s.balanceColLabel, { color: colors.textTertiary }]}>INGRESOS</Text>
-              <Text style={[s.balanceColValue, { color: colors.income }]}>
-                {formatCurrency(summary.totalIngresos, currency)}
-              </Text>
-            </View>
-            <View style={[s.balanceColDivider, { backgroundColor: colors.border }]} />
-            <View style={s.balanceCol}>
-              <Text style={[s.balanceColLabel, { color: colors.textTertiary }]}>EGRESOS</Text>
-              <Text style={[s.balanceColValue, { color: colors.expense }]}>
-                {formatCurrency(summary.totalEgresos, currency)}
-              </Text>
-            </View>
-          </View>
         </View>
       </FadeUp>
 
-      {/* ── Insight ── */}
-      {topCategory && (
-        <FadeUp delay={140}>
-          <View style={[s.insightCard, { backgroundColor: colors.primary }]}>
-            <Text style={s.insightLabel}>ESTE MES</Text>
-            <Text style={s.insightText}>
-              Tu principal gasto fue en <Text style={s.insightBold}>{topCategory}</Text>
+      {/* ── Cards Ingresos / Egresos ───────────────────────────────────── */}
+      <FadeUp delay={130}>
+        <View style={s.cardsRow}>
+          <Pressable
+            style={({ pressed }) => [s.summaryCard, { borderColor: colors.border }, pressed && { opacity: 0.8 }]}
+            onPress={() => { haptics.medium(); router.push('/transaction/new?tipo=ingreso' as Parameters<typeof router.push>[0]); }}
+          >
+            <View style={s.summaryCardHeader}>
+              <Text style={[s.summaryCardLabel, { color: colors.textTertiary }]}>INGRESOS</Text>
+              <Ionicons name="add-circle-outline" size={14} color={colors.income} />
+            </View>
+            <Text style={[s.summaryCardValue, { color: colors.income }]}>
+              {formatCurrency(summary.totalIngresos, currency)}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={({ pressed }) => [s.summaryCard, { borderColor: colors.border }, pressed && { opacity: 0.8 }]}
+            onPress={() => { haptics.medium(); router.push('/transaction/new?tipo=egreso' as Parameters<typeof router.push>[0]); }}
+          >
+            <View style={s.summaryCardHeader}>
+              <Text style={[s.summaryCardLabel, { color: colors.textTertiary }]}>EGRESOS</Text>
+              <Ionicons name="remove-circle-outline" size={14} color={colors.expense} />
+            </View>
+            <Text style={[s.summaryCardValue, { color: colors.expense }]}>
+              {formatCurrency(summary.totalEgresos, currency)}
+            </Text>
+          </Pressable>
+        </View>
+      </FadeUp>
+
+      {/* ── Insight Carrusel ──────────────────────────────────────────── */}
+      <FadeUp delay={170}>
+        <ScrollView
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          style={{ width: CARD_WIDTH }}
+          decelerationRate="fast"
+        >
+          {insights.map((insight, i) => (
+            <View
+              key={i}
+              style={[s.insightCard, { width: CARD_WIDTH, backgroundColor: colors.insightBg }]}
+            >
+              <Text style={[s.insightOverline, { color: colors.textTertiary }]}>{insight.overline}</Text>
+              <Text style={[s.insightBody, { color: colors.textPrimary }]}>
+                {insight.body}
+                {insight.bold && (
+                  <Text style={[s.insightBold, { color: colors.textPrimary }]}>{insight.bold}</Text>
+                )}
+              </Text>
+            </View>
+          ))}
+        </ScrollView>
+      </FadeUp>
+
+      {/* ── Presupuestos Monarch ──────────────────────────────────────── */}
+      {budgets.length > 0 && (
+        <FadeUp delay={210}>
+          <View style={[s.card, { borderColor: colors.border }]}>
+            <View style={s.cardHeader}>
+              <Text style={[s.cardTitle, { color: colors.textPrimary }]}>Presupuestos</Text>
+              <Pressable onPress={() => router.push('/(tabs)/presupuestos' as Parameters<typeof router.push>[0])}>
+                <Text style={[s.seeAll, { color: colors.primary }]}>Ver todos</Text>
+              </Pressable>
+            </View>
+
+            {budgets.map((b, i) => {
+              const barColor = b.porcentaje >= 100 ? colors.expense : b.porcentaje >= 80 ? colors.warning : colors.income;
+              return (
+                <View key={b.id} style={[s.budgetRow, i < budgets.length - 1 && { marginBottom: 14 }]}>
+                  <View style={s.budgetTop}>
+                    <Text style={[s.budgetName, { color: colors.textPrimary }]}>
+                      {b.category.icono}{'  '}{b.category.nombre}
+                    </Text>
+                    <Text style={[s.budgetValues, { color: colors.textSecondary }]}>
+                      {formatCurrency(b.gastado, currency)} / {formatCurrency(b.monto_limite, currency)}
+                    </Text>
+                  </View>
+                  <View style={[s.budgetTrack, { backgroundColor: colors.border }]}>
+                    <View
+                      style={[
+                        s.budgetFill,
+                        {
+                          width: `${Math.min(b.porcentaje, 100)}%` as `${number}%`,
+                          backgroundColor: barColor,
+                        },
+                      ]}
+                    />
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </FadeUp>
+      )}
+
+      {/* ── Movimientos Recientes ─────────────────────────────────────── */}
+      <FadeUp delay={250}>
+        <View style={s.sectionHeader}>
+          <Text style={[s.sectionLabel, { color: colors.textTertiary }]}>ÚLTIMOS MOVIMIENTOS</Text>
+          <Pressable onPress={() => { haptics.light(); router.push('/(tabs)/personal'); }}>
+            <Text style={[s.seeAll, { color: colors.primary }]}>Ver todos</Text>
+          </Pressable>
+        </View>
+      </FadeUp>
+
+      {recentTxs.length > 0 ? (
+        <View style={[s.txList, { borderColor: colors.border }]}>
+          {recentTxs.map((tx, i) => (
+            <FadeUp key={tx.id} delay={290 + i * 40}>
+              <Pressable
+                style={({ pressed }) => [
+                  s.txRow,
+                  i < recentTxs.length - 1 && { borderBottomWidth: 0.5, borderBottomColor: colors.border },
+                  pressed && { backgroundColor: colors.surfaceElevated },
+                ]}
+                onPress={() => { haptics.light(); router.push(`/transaction/${tx.id}` as Parameters<typeof router.push>[0]); }}
+              >
+                <View style={s.txInfo}>
+                  <Text style={[s.txCategory, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {tx.categories?.nombre ?? (tx.tipo === 'ingreso' ? 'Ingreso' : 'Gasto')}
+                  </Text>
+                  {tx.descripcion ? (
+                    <Text style={[s.txDesc, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {tx.descripcion}
+                    </Text>
+                  ) : null}
+                </View>
+                <View style={s.txRight}>
+                  <Text style={[s.txAmount, { color: tx.tipo === 'ingreso' ? colors.income : colors.expense }]}>
+                    {tx.tipo === 'ingreso' ? '+' : '−'}{formatCurrency(tx.monto, currency)}
+                  </Text>
+                  <Text style={[s.txDate, { color: colors.textTertiary }]}>
+                    {new Date(tx.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={14} color={colors.border} />
+              </Pressable>
+            </FadeUp>
+          ))}
+        </View>
+      ) : (
+        <FadeUp delay={290}>
+          <View style={[s.txEmpty, { borderColor: colors.border }]}>
+            <Ionicons name="receipt-outline" size={32} color={colors.textTertiary} />
+            <Text style={[s.txEmptyTitle, { color: colors.textPrimary }]}>Sin movimientos este mes</Text>
+            <Text style={[s.txEmptyText, { color: colors.textSecondary }]}>
+              Usá el botón central para registrar tu primer movimiento
             </Text>
           </View>
         </FadeUp>
       )}
 
-      {/* ── Quick Add ── */}
-      <FadeUp delay={180}>
-        <View style={s.quickRow}>
-          <Pressable
-            style={({ pressed }) => [
-              s.quickBtn,
-              { backgroundColor: colors.income },
-              pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] },
-            ]}
-            onPress={() => { haptics.medium(); router.push('/transaction/new?tipo=ingreso' as Parameters<typeof router.push>[0]); }}
-          >
-            <Text style={s.quickBtnIcon}>+</Text>
-            <Text style={s.quickBtnLabel}>Ingreso</Text>
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [
-              s.quickBtn,
-              { backgroundColor: colors.expense },
-              pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] },
-            ]}
-            onPress={() => { haptics.medium(); router.push('/transaction/new?tipo=egreso' as Parameters<typeof router.push>[0]); }}
-          >
-            <Text style={s.quickBtnIcon}>−</Text>
-            <Text style={s.quickBtnLabel}>Egreso</Text>
-          </Pressable>
-        </View>
-      </FadeUp>
-
-      {/* ── Mini Chart ── */}
-      <FadeUp delay={240}>
-        <View style={[s.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      {/* ── Gráfico 6 meses ───────────────────────────────────────────── */}
+      <FadeUp delay={420}>
+        <View style={[s.card, { borderColor: colors.border }]}>
           <View style={s.cardHeader}>
             <Text style={[s.cardTitle, { color: colors.textPrimary }]}>Últimos 6 meses</Text>
             <View style={s.chartLegend}>
@@ -386,67 +530,14 @@ export default function HomeScreen() {
           </View>
           <MiniBarChart
             data={chartData}
+            labels={chartMonthLabels}
             progress={chartProgress}
             incomeColor={colors.income}
             expenseColor={colors.expense}
+            labelColor={colors.textTertiary}
           />
         </View>
       </FadeUp>
-
-      {/* ── Recent Transactions ── */}
-      <FadeUp delay={300}>
-        <View style={s.sectionHeader}>
-          <Text style={[s.sectionLabel, { color: colors.textTertiary }]}>ÚLTIMOS MOVIMIENTOS</Text>
-          <Pressable onPress={() => { haptics.light(); router.push('/(tabs)/personal'); }}>
-            <Text style={[s.seeAll, { color: colors.primary }]}>Ver todos</Text>
-          </Pressable>
-        </View>
-      </FadeUp>
-
-      {recentTxs.length > 0 ? (
-        <View style={[s.txList, { borderColor: colors.border }]}>
-          {recentTxs.map((tx, i) => (
-            <FadeUp key={tx.id} delay={340 + i * 45}>
-              <Pressable
-                style={({ pressed }) => [
-                  s.txRow,
-                  i < recentTxs.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border },
-                  pressed && { backgroundColor: colors.surfaceElevated },
-                ]}
-                onPress={() => { haptics.light(); router.push(`/transaction/${tx.id}` as Parameters<typeof router.push>[0]); }}
-              >
-                <View style={s.txInfo}>
-                  <Text style={[s.txCategory, { color: colors.textPrimary }]} numberOfLines={1}>
-                    {tx.categories?.nombre ?? (tx.tipo === 'ingreso' ? 'Ingreso' : 'Gasto')}
-                  </Text>
-                  {tx.descripcion ? (
-                    <Text style={[s.txDesc, { color: colors.textTertiary }]} numberOfLines={1}>
-                      {tx.descripcion}
-                    </Text>
-                  ) : null}
-                </View>
-                <View style={s.txRight}>
-                  <Text style={[s.txAmount, { color: tx.tipo === 'ingreso' ? colors.income : colors.expense, fontFamily: FontFamily.monoBold }]}>
-                    {tx.tipo === 'ingreso' ? '+' : '−'}{formatCurrency(tx.monto, currency)}
-                  </Text>
-                  <Text style={[s.txDate, { color: colors.textTertiary }]}>
-                    {new Date(tx.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}
-                  </Text>
-                </View>
-              </Pressable>
-            </FadeUp>
-          ))}
-        </View>
-      ) : (
-        <FadeUp delay={340}>
-          <View style={[s.txEmpty, { borderColor: colors.border }]}>
-            <Text style={[s.txEmptyTitle, { color: colors.textPrimary }]}>Sin movimientos este mes</Text>
-            <Text style={[s.txEmptyText, { color: colors.textTertiary }]}>
-              Registrá tu primer ingreso o egreso arriba
-            </Text>
-          </View>
-        </FadeUp>
-      )}
 
       <View style={{ height: 24 }} />
     </ScrollView>
@@ -458,7 +549,7 @@ export default function HomeScreen() {
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    content: { paddingHorizontal: 20, paddingBottom: 100, gap: 16 },
+    content: { paddingHorizontal: CONTENT_PAD, paddingBottom: 32, gap: 20 },
 
     // Header
     header: {
@@ -467,108 +558,105 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       justifyContent: 'space-between',
       paddingTop: 16,
     },
-    headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    menuBtn: { gap: 4, paddingVertical: 4, justifyContent: 'center' },
-    hamburgerLine: { width: 18, height: 1.5, backgroundColor: colors.textPrimary, borderRadius: 1 },
-    greetingSmall: {
-      fontSize: 10,
-      fontFamily: FontFamily.medium,
-      letterSpacing: 0.8,
-      textTransform: 'uppercase',
-    },
-    greetingName: { fontSize: 16, fontFamily: FontFamily.semiBold, marginTop: 1 },
+    menuBtn: { gap: 5, paddingVertical: 4, justifyContent: 'center' },
+    hamburgerLine: { width: 20, height: 1.5, backgroundColor: colors.textPrimary, borderRadius: 1 },
+    headerRight: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     avatar: {
-      width: 32, height: 32, borderRadius: 4,
+      width: 30, height: 30, borderRadius: 4,
       alignItems: 'center', justifyContent: 'center',
     },
-    avatarLetter: { fontSize: 13, fontFamily: FontFamily.bold, color: '#fff' },
+    avatarLetter: { fontSize: 12, fontFamily: FontFamily.bold, color: '#FAF7F2' },
 
-    // Context switcher
-    switcherWrap: { alignItems: 'flex-start' },
-    switcher: {
-      flexDirection: 'row',
-      borderWidth: 1,
-      borderRadius: 4,
-      overflow: 'hidden',
+    // Greeting
+    greeting: { gap: 2, paddingTop: 4 },
+    greetingOverline: {
+      fontSize: 10,
+      fontFamily: FontFamily.semiBold,
+      letterSpacing: 1.2,
+      textTransform: 'uppercase',
     },
-    switcherBtn: { paddingHorizontal: 14, paddingVertical: 6 },
-    switcherBtnActive: { backgroundColor: colors.surfaceElevated },
+    greetingName: {
+      fontSize: 26,
+      fontFamily: FontFamily.bold,
+      letterSpacing: -0.5,
+      lineHeight: 30,
+    },
+
+    // Switcher
+    switcherWrap: { alignItems: 'flex-start' },
+    switcher: { flexDirection: 'row', borderWidth: 0.5, borderRadius: 4, overflow: 'hidden' },
+    switcherBtn: { paddingHorizontal: 14, paddingVertical: 7 },
     switcherLabel: { fontSize: 12, fontFamily: FontFamily.medium },
 
     // Balance
-    balanceSection: { gap: 4 },
+    balanceSection: { gap: 2 },
     balancePeriod: {
       fontSize: 10,
       fontFamily: FontFamily.semiBold,
       letterSpacing: 1.2,
     },
     balanceAmount: {
-      fontSize: 42,
+      fontSize: 44,
       fontFamily: FontFamily.monoBold,
       letterSpacing: -1.5,
       marginTop: 2,
       ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
     },
-    balanceTrend: { fontSize: 12, fontFamily: FontFamily.medium, marginTop: 2 },
-    balanceDivider: { height: 1, marginTop: 14 },
-    balanceRow: { flexDirection: 'row', gap: 0, marginTop: 12 },
-    balanceCol: { flex: 1, gap: 3 },
-    balanceColDivider: { width: 1, marginHorizontal: 16 },
-    balanceColLabel: {
-      fontSize: 10,
-      fontFamily: FontFamily.semiBold,
-      letterSpacing: 1,
-    },
-    balanceColValue: { fontSize: 17, fontFamily: FontFamily.monoBold, letterSpacing: -0.3 },
+    balanceTrend: { fontSize: 12, fontFamily: FontFamily.medium },
 
-    // Insight
-    insightCard: {
-      borderRadius: 4,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      gap: 3,
+    // Summary cards
+    cardsRow: { flexDirection: 'row', gap: 10 },
+    summaryCard: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      borderWidth: 0.5,
+      borderRadius: 6,
+      padding: 14,
+      gap: 6,
     },
-    insightLabel: {
+    summaryCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    summaryCardLabel: { fontSize: 9, fontFamily: FontFamily.semiBold, letterSpacing: 1 },
+    summaryCardValue: { fontSize: 18, fontFamily: FontFamily.monoBold, letterSpacing: -0.3 },
+
+    // Insight carrusel
+    insightCard: {
+      borderRadius: 6,
+      padding: 16,
+      gap: 5,
+    },
+    insightOverline: {
       fontSize: 9,
       fontFamily: FontFamily.semiBold,
       letterSpacing: 1.5,
-      color: 'rgba(255,255,255,0.65)',
     },
-    insightText: { fontSize: 14, fontFamily: FontFamily.regular, color: '#fff', lineHeight: 20 },
+    insightBody: { fontSize: 14, fontFamily: FontFamily.regular, lineHeight: 20 },
     insightBold: { fontFamily: FontFamily.bold },
 
-    // Quick add
-    quickRow: { flexDirection: 'row', gap: 10 },
-    quickBtn: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 8,
-      paddingVertical: 14,
-      borderRadius: 4,
-    },
-    quickBtnIcon: { fontSize: 20, color: '#fff', fontFamily: FontFamily.bold, lineHeight: 22 },
-    quickBtnLabel: { fontSize: 15, color: '#fff', fontFamily: FontFamily.semiBold },
-
-    // Chart card
+    // Budget bars
     card: {
-      borderRadius: 4,
-      borderWidth: 1,
-      padding: 14,
       backgroundColor: colors.surface,
+      borderWidth: 0.5,
+      borderRadius: 6,
+      padding: 14,
     },
     cardHeader: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: 12,
+      marginBottom: 14,
     },
-    cardTitle: { fontSize: 12, fontFamily: FontFamily.semiBold },
-    chartLegend: { flexDirection: 'row', gap: 10 },
-    legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    legendDot: { width: 6, height: 6, borderRadius: 1 },
-    legendText: { fontSize: 10, fontFamily: FontFamily.medium },
+    cardTitle: { fontSize: 13, fontFamily: FontFamily.semiBold },
+    budgetRow: {},
+    budgetTop: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 5,
+    },
+    budgetName: { fontSize: 13, fontFamily: FontFamily.medium },
+    budgetValues: { fontSize: 11, fontFamily: FontFamily.mono },
+    budgetTrack: { height: 5, borderRadius: 3, overflow: 'hidden' },
+    budgetFill: { height: '100%', borderRadius: 3 },
 
     // Section header
     sectionHeader: {
@@ -576,38 +664,46 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       justifyContent: 'space-between',
       alignItems: 'center',
     },
-    sectionLabel: {
-      fontSize: 10,
-      fontFamily: FontFamily.semiBold,
-      letterSpacing: 1.2,
-    },
+    sectionLabel: { fontSize: 10, fontFamily: FontFamily.semiBold, letterSpacing: 1.2 },
     seeAll: { fontSize: 12, fontFamily: FontFamily.medium },
 
     // Transactions
-    txList: { borderWidth: 1, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.surface },
+    txList: {
+      backgroundColor: colors.surface,
+      borderWidth: 0.5,
+      borderRadius: 6,
+      overflow: 'hidden',
+    },
     txRow: {
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: 14,
-      paddingVertical: 12,
+      paddingVertical: 13,
       gap: 10,
       backgroundColor: colors.surface,
     },
-    txInfo: { flex: 1, minWidth: 0 },
+    txInfo: { flex: 1, minWidth: 0, gap: 2 },
     txCategory: { fontSize: 14, fontFamily: FontFamily.medium },
-    txDesc: { fontSize: 11, fontFamily: FontFamily.regular, marginTop: 2 },
-    txRight: { alignItems: 'flex-end', flexShrink: 0 },
-    txAmount: { fontSize: 14 },
-    txDate: { fontSize: 10, fontFamily: FontFamily.regular, marginTop: 2 },
+    txDesc: { fontSize: 11, fontFamily: FontFamily.regular },
+    txRight: { alignItems: 'flex-end', flexShrink: 0, gap: 2 },
+    txAmount: { fontSize: 14, fontFamily: FontFamily.monoBold, letterSpacing: -0.2 },
+    txDate: { fontSize: 10, fontFamily: FontFamily.regular },
 
     txEmpty: {
-      borderWidth: 1,
-      borderRadius: 4,
-      paddingVertical: 32,
+      backgroundColor: colors.surface,
+      borderWidth: 0.5,
+      borderRadius: 6,
+      paddingVertical: 36,
       paddingHorizontal: 20,
       alignItems: 'center',
-      gap: 6,
+      gap: 8,
     },
     txEmptyTitle: { fontSize: 14, fontFamily: FontFamily.medium },
-    txEmptyText: { fontSize: 12, fontFamily: FontFamily.regular, textAlign: 'center' },
+    txEmptyText: { fontSize: 12, fontFamily: FontFamily.regular, textAlign: 'center', lineHeight: 18 },
+
+    // Chart
+    chartLegend: { flexDirection: 'row', gap: 10 },
+    legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    legendDot: { width: 6, height: 6, borderRadius: 1 },
+    legendText: { fontSize: 10, fontFamily: FontFamily.medium },
   });

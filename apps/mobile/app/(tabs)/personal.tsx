@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -10,13 +10,14 @@ import {
 import { Spinner } from '@/src/components/ui/Spinner';
 
 import { useFocusEffect, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import { formatCurrency } from '@fiaka/shared';
 
 import { TransactionsService } from '@/src/services/transactions.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import { FontFamily, Typography, Spacing } from '@/src/theme';
 
 type TxWithCategory = {
   id: string;
@@ -136,7 +137,7 @@ export default function PersonalScreen() {
 
   return (
     <View style={s.container}>
-      {/* Barra de búsqueda */}
+      {/* ── Search bar ─────────────────────────────────────────────────── */}
       <View style={s.searchBar}>
         <TextInput
           style={s.searchInput}
@@ -144,71 +145,76 @@ export default function PersonalScreen() {
           placeholderTextColor={colors.textTertiary}
           value={searchQuery}
           onChangeText={setSearchQuery}
-            onBlur={() => {}}
+          onBlur={() => {}}
         />
         <Pressable
-          style={s.aiBtn}
+          style={({ pressed }) => [s.aiBtn, { borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.6 }]}
           onPress={() => router.push('/(tabs)/historial' as Parameters<typeof router.push>[0])}
         >
-          <Text style={[Typography.label, { color: colors.primary }]}>✨ IA</Text>
+          <Ionicons name="color-wand-outline" size={14} color={colors.textSecondary} />
+          <Text style={[s.aiBtnLabel, { color: colors.textSecondary }]}>IA</Text>
         </Pressable>
       </View>
 
-      {/* Navegación por mes */}
+      {/* ── Month nav ──────────────────────────────────────────────────── */}
       <View style={s.monthNav}>
-        <Pressable onPress={prevMonth} style={s.monthArrow}>
-          <Text style={{ color: colors.textPrimary, fontSize: 18 }}>‹</Text>
+        <Pressable onPress={prevMonth} style={s.monthArrow} hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}>
+          <Ionicons name="chevron-back" size={18} color={colors.textPrimary} />
         </Pressable>
-        <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
+        <Text style={[s.monthLabel, { color: colors.textPrimary }]}>
           {MONTHS[selMonth]} {selYear}
         </Text>
-        <Pressable onPress={nextMonth} style={s.monthArrow} disabled={isCurrentMonth}>
-          <Text style={{ color: isCurrentMonth ? colors.textTertiary : colors.textPrimary, fontSize: 18 }}>›</Text>
+        <Pressable onPress={nextMonth} style={s.monthArrow} disabled={isCurrentMonth} hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}>
+          <Ionicons name="chevron-forward" size={18} color={isCurrentMonth ? colors.textTertiary : colors.textPrimary} />
         </Pressable>
       </View>
 
-      {/* Resumen del mes */}
+      {/* ── Summary ────────────────────────────────────────────────────── */}
       {!isLoading && filtered.length > 0 && (
-        <View style={[s.summary, { backgroundColor: colors.surface }]}>
+        <View style={[s.summary, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={s.summaryItem}>
-            <Text style={[Typography.caption, { color: colors.textTertiary }]}>Ingresos</Text>
-            <Text style={[Typography.amountSmall, { color: colors.income }]}>
+            <Text style={[s.summaryOverline, { color: colors.textTertiary }]}>INGRESOS</Text>
+            <Text style={[s.summaryAmount, { color: colors.income }]}>
               +{formatCurrency(totalIngresos, currency)}
             </Text>
           </View>
-          <View style={s.summaryDivider} />
+          <View style={[s.summaryDivider, { backgroundColor: colors.border }]} />
           <View style={s.summaryItem}>
-            <Text style={[Typography.caption, { color: colors.textTertiary }]}>Egresos</Text>
-            <Text style={[Typography.amountSmall, { color: colors.expense }]}>
+            <Text style={[s.summaryOverline, { color: colors.textTertiary }]}>EGRESOS</Text>
+            <Text style={[s.summaryAmount, { color: colors.expense }]}>
               -{formatCurrency(totalEgresos, currency)}
             </Text>
           </View>
-          <View style={s.summaryDivider} />
+          <View style={[s.summaryDivider, { backgroundColor: colors.border }]} />
           <View style={s.summaryItem}>
-            <Text style={[Typography.caption, { color: colors.textTertiary }]}>Balance</Text>
-            <Text style={[Typography.amountSmall, { color: totalIngresos >= totalEgresos ? colors.income : colors.expense }]}>
+            <Text style={[s.summaryOverline, { color: colors.textTertiary }]}>BALANCE</Text>
+            <Text style={[s.summaryAmount, { color: totalIngresos >= totalEgresos ? colors.income : colors.expense }]}>
               {formatCurrency(totalIngresos - totalEgresos, currency)}
             </Text>
           </View>
         </View>
       )}
 
-      {/* Filtros */}
+      {/* ── Filters ────────────────────────────────────────────────────── */}
       <View style={s.filters}>
         {(['todos', 'ingresos', 'egresos'] as Filter[]).map((f) => (
           <Pressable
             key={f}
-            style={[s.filterBtn, filter === f && { backgroundColor: colors.primary, borderColor: colors.primary }]}
+            style={[
+              s.filterBtn,
+              { borderColor: filter === f ? colors.textPrimary : colors.border },
+              filter === f ? { backgroundColor: colors.textPrimary } : { backgroundColor: colors.surface },
+            ]}
             onPress={() => setFilter(f)}
           >
-            <Text style={[Typography.label, { color: filter === f ? '#fff' : colors.textSecondary }]}>
+            <Text style={[s.filterLabel, { color: filter === f ? '#FAF7F2' : colors.textSecondary }]}>
               {f.charAt(0).toUpperCase() + f.slice(1)}
             </Text>
           </Pressable>
         ))}
       </View>
 
-      {/* Lista */}
+      {/* ── List ───────────────────────────────────────────────────────── */}
       {isLoading ? (
         <Spinner color={colors.primary} style={{ marginTop: 40 }} />
       ) : (
@@ -219,55 +225,64 @@ export default function PersonalScreen() {
           stickySectionHeadersEnabled={false}
           ListEmptyComponent={
             <View style={s.empty}>
-              <Text style={{ fontSize: 44, marginBottom: Spacing[3] }}>📭</Text>
-              <Text style={[Typography.headingSmall, { color: colors.textPrimary, marginBottom: Spacing[1] }]}>
+              <Ionicons name="receipt-outline" size={44} color={colors.textTertiary} style={{ marginBottom: Spacing[3] }} />
+              <Text style={[s.emptyTitle, { color: colors.textPrimary }]}>
                 {searchQuery ? 'Sin resultados' : `Sin movimientos en ${SHORT_MONTHS[selMonth]}`}
               </Text>
-              <Text style={[Typography.bodySmall, { color: colors.textSecondary, textAlign: 'center' }]}>
+              <Text style={[s.emptySubtitle, { color: colors.textSecondary }]}>
                 {searchQuery ? 'Probá con otro término de búsqueda' : 'Usá el botón + para agregar una transacción'}
               </Text>
             </View>
           }
           renderSectionHeader={({ section }) => (
-            <Text style={[Typography.label, s.sectionHeader]}>{section.title}</Text>
+            <Text style={[s.sectionHeader, { color: colors.textTertiary }]}>{section.title}</Text>
           )}
           renderItem={({ item }) => (
             <Pressable
-              style={[s.row, { backgroundColor: colors.surface }]}
+              style={({ pressed }) => [s.row, { backgroundColor: colors.surface, borderColor: colors.border }, pressed && { opacity: 0.7 }]}
               onPress={() => router.push(`/transaction/${item.id}` as Parameters<typeof router.push>[0])}
-              activeOpacity={0.7}
             >
-              <View style={[s.icon, { backgroundColor: item.tipo === 'ingreso' ? colors.incomeLight : colors.expenseLight }]}>
-                <Text style={{ fontSize: 20 }}>
-                  {item.categories?.icono ?? (item.tipo === 'ingreso' ? '💰' : '💸')}
-                </Text>
+              {/* Category icon */}
+              <View style={[s.iconBox, { borderColor: colors.border, backgroundColor: colors.background }]}>
+                {item.categories?.icono ? (
+                  <Text style={{ fontSize: 18 }}>{item.categories.icono}</Text>
+                ) : (
+                  <Ionicons
+                    name={item.tipo === 'ingreso' ? 'cash-outline' : 'card-outline'}
+                    size={18}
+                    color={colors.textTertiary}
+                  />
+                )}
               </View>
 
+              {/* Info */}
               <View style={s.info}>
-                <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]} numberOfLines={1}>
+                <Text style={[s.rowTitle, { color: colors.textPrimary }]} numberOfLines={1}>
                   {item.descripcion ?? item.categories?.nombre ?? 'Sin descripción'}
                 </Text>
                 <View style={s.infoRow}>
                   {item.categories && (
-                    <View style={[s.catBadge, { backgroundColor: item.categories.color + '20' }]}>
-                      <Text style={[Typography.caption, { color: item.categories.color }]}>
-                        {item.categories.nombre}
-                      </Text>
-                    </View>
+                    <Text style={[s.rowSub, { color: colors.subText }]} numberOfLines={1}>
+                      {item.categories.nombre}
+                    </Text>
                   )}
                   {item.es_compartida && (
-                    <Text style={[Typography.caption, { color: colors.textTertiary }]}>🏠</Text>
+                    <Ionicons name="home-outline" size={11} color={colors.textTertiary} />
                   )}
                 </View>
               </View>
 
-              <Text style={[Typography.amountSmall, { color: item.tipo === 'ingreso' ? colors.income : colors.expense }]}>
-                {item.tipo === 'egreso' ? '-' : '+'}{formatCurrency(item.monto, item.moneda as Parameters<typeof formatCurrency>[1])}
-              </Text>
+              {/* Amount + chevron */}
+              <View style={s.rowRight}>
+                <Text style={[s.amount, { color: item.tipo === 'ingreso' ? colors.income : colors.expense }]}>
+                  {item.tipo === 'egreso' ? '-' : '+'}{formatCurrency(item.monto, item.moneda as Parameters<typeof formatCurrency>[1])}
+                </Text>
+                <Ionicons name="chevron-forward" size={14} color={colors.textTertiary} />
+              </View>
             </Pressable>
           )}
-          ItemSeparatorComponent={() => <View style={{ height: Spacing[2] }} />}
-          SectionSeparatorComponent={() => <View style={{ height: Spacing[2] }} />}
+          ItemSeparatorComponent={() => <View style={{ height: 6 }} />}
+          SectionSeparatorComponent={() => <View style={{ height: 4 }} />}
         />
       )}
     </View>
@@ -278,36 +293,44 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
 
+    // Search
     searchBar: {
       flexDirection: 'row',
-      margin: Spacing[4],
-      marginBottom: Spacing[2],
-      gap: Spacing[2],
+      marginHorizontal: 20,
+      marginTop: 12,
+      marginBottom: 8,
+      gap: 8,
     },
     searchInput: {
       flex: 1,
       backgroundColor: colors.surface,
-      borderRadius: BorderRadius.md,
-      paddingHorizontal: Spacing[3],
-      paddingVertical: Spacing[3],
-      borderWidth: 1,
+      borderRadius: 4,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderWidth: 0.5,
       borderColor: colors.border,
-      ...Typography.bodyMedium,
+      fontSize: 14,
+      fontFamily: FontFamily.regular,
       color: colors.textPrimary,
     },
     aiBtn: {
-      backgroundColor: colors.primaryLight,
-      borderRadius: BorderRadius.md,
-      paddingHorizontal: Spacing[3],
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 12,
+      borderRadius: 4,
+      borderWidth: 0.5,
       justifyContent: 'center',
     },
+    aiBtnLabel: { fontSize: 12, fontFamily: FontFamily.semiBold },
 
+    // Month nav
     monthNav: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: Spacing[4],
-      paddingVertical: Spacing[2],
+      paddingHorizontal: 20,
+      paddingVertical: 10,
     },
     monthArrow: {
       width: 36,
@@ -315,64 +338,94 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
+    monthLabel: {
+      fontSize: 15,
+      fontFamily: FontFamily.semiBold,
+    },
 
+    // Summary
     summary: {
       flexDirection: 'row',
-      marginHorizontal: Spacing[4],
-      borderRadius: BorderRadius.lg,
-      padding: Spacing[3],
-      marginBottom: Spacing[2],
+      marginHorizontal: 20,
+      borderRadius: 6,
+      paddingVertical: 12,
+      paddingHorizontal: 8,
+      marginBottom: 10,
+      borderWidth: 0.5,
     },
-    summaryItem: { flex: 1, alignItems: 'center', gap: 2 },
-    summaryDivider: { width: 1, backgroundColor: colors.border },
+    summaryItem: { flex: 1, alignItems: 'center', gap: 3 },
+    summaryDivider: { width: 0.5 },
+    summaryOverline: {
+      fontSize: 9,
+      fontFamily: FontFamily.semiBold,
+      letterSpacing: 1,
+    },
+    summaryAmount: {
+      fontSize: 13,
+      fontFamily: FontFamily.mono,
+    },
 
+    // Filters
     filters: {
       flexDirection: 'row',
-      paddingHorizontal: Spacing[4],
-      gap: Spacing[2],
-      marginBottom: Spacing[2],
+      paddingHorizontal: 20,
+      gap: 8,
+      marginBottom: 8,
     },
     filterBtn: {
-      paddingHorizontal: Spacing[4],
-      paddingVertical: Spacing[2],
-      borderRadius: BorderRadius.full,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderRadius: 4,
+      borderWidth: 0.5,
+    },
+    filterLabel: {
+      fontSize: 12,
+      fontFamily: FontFamily.medium,
     },
 
-    list: { paddingHorizontal: Spacing[4], paddingBottom: 24 },
+    // List
+    list: { paddingHorizontal: 20, paddingBottom: 24 },
 
     sectionHeader: {
-      color: colors.textTertiary,
-      letterSpacing: 0.3,
-      marginTop: Spacing[3],
-      marginBottom: Spacing[2],
+      fontSize: 10,
+      fontFamily: FontFamily.semiBold,
+      letterSpacing: 1.2,
+      textTransform: 'uppercase',
+      marginTop: 14,
+      marginBottom: 6,
     },
 
-    empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: Spacing[6], gap: Spacing[2] },
+    // Empty
+    empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 32, gap: 8 },
+    emptyTitle: { fontSize: 15, fontFamily: FontFamily.semiBold, textAlign: 'center' },
+    emptySubtitle: { fontSize: 13, fontFamily: FontFamily.regular, textAlign: 'center' },
 
+    // Row
     row: {
       flexDirection: 'row',
       alignItems: 'center',
-      padding: Spacing[3],
-      borderRadius: BorderRadius.lg,
-      gap: Spacing[3],
-      ...Shadow.sm,
+      paddingVertical: 12,
+      paddingHorizontal: 12,
+      borderRadius: 6,
+      borderWidth: 0.5,
+      gap: 10,
     },
-    icon: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
+    iconBox: {
+      width: 36,
+      height: 36,
+      borderRadius: 4,
+      borderWidth: 0.5,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    info: { flex: 1, gap: 3 },
-    infoRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing[2] },
-    catBadge: {
-      paddingHorizontal: Spacing[2],
-      paddingVertical: 2,
-      borderRadius: BorderRadius.sm,
+    info: { flex: 1, gap: 2 },
+    rowTitle: { fontSize: 14, fontFamily: FontFamily.medium },
+    infoRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    rowSub: { fontSize: 12, fontFamily: FontFamily.regular },
+
+    rowRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    amount: {
+      fontSize: 13,
+      fontFamily: FontFamily.mono,
     },
   });
-

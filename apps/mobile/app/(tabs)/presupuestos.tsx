@@ -11,6 +11,7 @@ import {
   FlatList,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { Spinner } from '@/src/components/ui/Spinner';
 
 import { isBudgetWarning, isBudgetExceeded, formatCurrency } from '@fiaka/shared';
@@ -132,7 +133,7 @@ export default function PresupuestosScreen() {
   if (!currentHousehold) {
     return (
       <View style={s.empty}>
-        <Text style={{ fontSize: 48 }}>🎯</Text>
+        <Ionicons name="trophy-outline" size={48} color={colors.textTertiary} />
         <Text style={[Typography.headingMedium, { color: colors.textPrimary, textAlign: 'center' }]}>
           Los presupuestos son del hogar
         </Text>
@@ -179,7 +180,7 @@ export default function PresupuestosScreen() {
           <Spinner color={colors.primary} style={{ marginTop: 60 }} />
         ) : budgets.length === 0 ? (
           <View style={s.emptyInline}>
-            <Text style={{ fontSize: 44 }}>🎯</Text>
+            <Ionicons name="trophy-outline" size={44} color={colors.textTertiary} />
             <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
               Sin presupuestos activos
             </Text>
@@ -220,10 +221,16 @@ export default function PresupuestosScreen() {
                   </View>
                   <View style={{ alignItems: 'flex-end', gap: 2 }}>
                     {isExceeded && (
-                      <Text style={[Typography.label, { color: colors.error }]}>Excedido ⚠️</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Ionicons name="warning-outline" size={14} color={colors.error} />
+                        <Text style={[Typography.label, { color: colors.error }]}>Excedido</Text>
+                      </View>
                     )}
                     {isWarning && !isExceeded && (
-                      <Text style={[Typography.label, { color: colors.warning }]}>Alerta ⚡</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Ionicons name="flash-outline" size={14} color={colors.warning} />
+                        <Text style={[Typography.label, { color: colors.warning }]}>Alerta</Text>
+                      </View>
                     )}
                     <Text style={[Typography.headingSmall, { color: barColor }]}>
                       {budget.porcentaje}%
@@ -346,9 +353,10 @@ export default function PresupuestosScreen() {
             </View>
 
             {/* Período (informativo) */}
-            <View style={[s.periodoInfo, { backgroundColor: colors.primaryLight }]}>
-              <Text style={[Typography.bodySmall, { color: colors.primary }]}>
-                📅 Los presupuestos se reinician automáticamente cada mes
+            <View style={[s.periodoInfo, { backgroundColor: colors.primaryLight, flexDirection: 'row', alignItems: 'center', gap: 8 }]}>
+              <Ionicons name="calendar-outline" size={16} color={colors.primary} />
+              <Text style={[Typography.bodySmall, { color: colors.primary, flex: 1 }]}>
+                Los presupuestos se reinician automáticamente cada mes
               </Text>
             </View>
 

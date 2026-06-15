@@ -10,6 +10,7 @@ import {
 
 import { useRouter } from 'expo-router';
 import * as LocalAuthentication from 'expo-local-authentication';
+import { Ionicons } from '@expo/vector-icons';
 
 import { Spinner } from '@/src/components/ui/Spinner';
 import { PasswordInput } from '@/src/components/ui/PasswordInput';
@@ -100,7 +101,7 @@ export default function LoginScreen() {
       {/* Banner de registro exitoso */}
       {registrationSuccess && (
         <View style={s.successBanner}>
-          <Text style={s.bannerEmoji}>🎉</Text>
+          <Ionicons name="checkmark-circle" size={24} color={colors.success} />
           <View style={{ flex: 1 }}>
             <Text style={[s.bannerTitle, { color: colors.success }]}>¡Cuenta creada!</Text>
             <Text style={[s.bannerMsg, { color: colors.success }]}>Ya podés iniciar sesión con tu email y contraseña.</Text>
@@ -111,7 +112,7 @@ export default function LoginScreen() {
       {/* Banner de error */}
       {authError && (
         <View style={s.errorBanner}>
-          <Text style={s.bannerEmoji}>⚠️</Text>
+          <Ionicons name="warning-outline" size={24} color={colors.error} />
           <View style={{ flex: 1 }}>
             <Text style={[s.bannerTitle, { color: colors.error }]}>Ups, algo salió mal</Text>
             <Text style={[s.bannerMsg, { color: colors.error }]}>{authError}</Text>
@@ -210,7 +211,7 @@ export default function LoginScreen() {
           style={({ pressed }) => [s.btnSocial, { borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.85 }]}
           onPress={handleBiometric}
         >
-          <Text style={{ fontSize: 20 }}>🔐</Text>
+          <Ionicons name="finger-print" size={20} color={colors.textPrimary} />
           <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>
             Usar huella / Face ID
           </Text>
@@ -335,7 +336,6 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       marginBottom: Spacing[6],
       ...Shadow.sm,
     },
-    bannerEmoji: { fontSize: 24 },
     bannerTitle: {
       ...Typography.headingSmall,
     },

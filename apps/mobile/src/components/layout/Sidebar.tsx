@@ -2,23 +2,29 @@ import { useEffect, useRef } from 'react';
 import { Platform, View, Text, Pressable, StyleSheet, Animated, BackHandler } from 'react-native';
 
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useThemeStore } from '@/src/stores/theme.store';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { FontFamily, Spacing } from '@/src/theme';
 
 export const SIDEBAR_WIDTH = 280;
 
-type NavItem = { route: string; label: string; emoji: string };
+type NavItem = {
+  route: string;
+  label: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+};
 
 const SECONDARY_NAV: NavItem[] = [
-  { route: '/(tabs)/graficos', label: 'Gráficos', emoji: '📊' },
-  { route: '/(tabs)/perfil', label: 'Perfil', emoji: '👤' },
-  { route: '/(tabs)/historial', label: 'Búsqueda IA', emoji: '✨' },
-  { route: '/(tabs)/papelera', label: 'Papelera', emoji: '🗑️' },
+  { route: '/(tabs)/graficos',  label: 'Gráficos',    icon: 'bar-chart-outline'  },
+  { route: '/(tabs)/historial', label: 'Búsqueda IA', icon: 'color-wand-outline' },
+  { route: '/(tabs)/ajustes',   label: 'Ajustes',     icon: 'settings-outline'   },
+  { route: '/(tabs)/perfil',    label: 'Perfil',      icon: 'person-outline'     },
+  { route: '/(tabs)/papelera',  label: 'Papelera',    icon: 'trash-outline'      },
 ];
 
 type Props = {
@@ -69,60 +75,79 @@ export function Sidebar({ isOpen, onClose }: Props) {
 
   return (
     <View style={[StyleSheet.absoluteFill, { pointerEvents: isOpen ? 'auto' : 'none' }]}>
+      {/* Dim overlay */}
       <Animated.View style={[StyleSheet.absoluteFill, s.overlay, { opacity: overlayAnim }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
 
+      {/* Panel */}
       <Animated.View style={[s.sidebar, { transform: [{ translateX: slideAnim }] }]}>
+
+        {/* ── User header ──────────────────────────────────────────────── */}
         <View style={s.header}>
-          <View style={[s.avatar, { backgroundColor: colors.primaryLight }]}>
-            <Text style={[Typography.headingSmall, { color: colors.primary }]}>
+          <View style={[s.avatar, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+            <Text style={[s.avatarInitial, { color: colors.textPrimary }]}>
               {user?.nombre.charAt(0).toUpperCase() ?? '?'}
             </Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[Typography.headingSmall, { color: colors.textPrimary }]} numberOfLines={1}>
+            <Text style={[s.userName, { color: colors.textPrimary }]} numberOfLines={1}>
               {user?.nombre ?? 'Usuario'}
             </Text>
             {currentHousehold && (
-              <Text style={[Typography.caption, { color: colors.textSecondary }]} numberOfLines={1}>
-                🏠 {currentHousehold.nombre}
-              </Text>
+              <View style={s.householdRow}>
+                <Ionicons name="home-outline" size={11} color={colors.textSecondary} />
+                <Text style={[s.householdName, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {currentHousehold.nombre}
+                </Text>
+              </View>
             )}
           </View>
         </View>
 
-        <View style={s.divider} />
+        {/* hairline */}
+        <View style={[s.divider, { backgroundColor: colors.border }]} />
 
-        <Text style={[Typography.caption, { color: colors.textTertiary, marginBottom: Spacing[2], letterSpacing: 0.5 }]}>
-          MÁS SECCIONES
-        </Text>
+        {/* ── Section overline ─────────────────────────────────────────── */}
+        <Text style={[s.overline, { color: colors.textTertiary }]}>MÁS SECCIONES</Text>
 
+        {/* ── Nav items ────────────────────────────────────────────────── */}
         <View style={s.nav}>
           {SECONDARY_NAV.map((item) => (
             <Pressable
               key={item.route}
-              style={({ pressed }) => [s.navItem, pressed && { opacity: 0.7 }]}
+              style={({ pressed }) => [s.navItem, pressed && { backgroundColor: colors.border }]}
               onPress={() => navigate(item.route)}
             >
-              <Text style={s.navEmoji}>{item.emoji}</Text>
-              <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>{item.label}</Text>
-              <Text style={{ color: colors.textTertiary, marginLeft: 'auto' }}>›</Text>
+              <View style={s.navIconWrap}>
+                <Ionicons name={item.icon} size={18} color={colors.textSecondary} />
+              </View>
+              <Text style={[s.navLabel, { color: colors.textPrimary }]}>{item.label}</Text>
+              <Ionicons name="chevron-forward" size={14} color={colors.textTertiary} style={{ marginLeft: 'auto' }} />
             </Pressable>
           ))}
         </View>
 
-        <View style={s.divider} />
+        {/* hairline */}
+        <View style={[s.divider, { backgroundColor: colors.border }]} />
 
+        {/* ── Theme toggle ─────────────────────────────────────────────── */}
         <Pressable
-          style={({ pressed }) => [s.themeToggle, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [s.navItem, pressed && { backgroundColor: colors.border }]}
           onPress={() => { setColorScheme(isDark ? 'light' : 'dark'); onClose(); }}
         >
-          <Text style={s.navEmoji}>{isDark ? '☀️' : '🌙'}</Text>
-          <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>
+          <View style={s.navIconWrap}>
+            <Ionicons
+              name={isDark ? 'sunny-outline' : 'moon-outline'}
+              size={18}
+              color={colors.textSecondary}
+            />
+          </View>
+          <Text style={[s.navLabel, { color: colors.textPrimary }]}>
             {isDark ? 'Modo claro' : 'Modo oscuro'}
           </Text>
         </Pressable>
+
       </Animated.View>
     </View>
   );
@@ -142,16 +167,11 @@ const styles = (colors: ReturnType<typeof useTheme>['colors'], topInset: number)
       backgroundColor: colors.surface,
       paddingTop: topInset + 16,
       paddingHorizontal: Spacing[4],
-      ...(Platform.OS === 'web'
-        ? { boxShadow: '3px 0 12px rgba(0,0,0,0.12)' }
-        : {
-            shadowColor: '#000',
-            shadowOffset: { width: 3, height: 0 },
-            shadowOpacity: 0.12,
-            shadowRadius: 12,
-            elevation: 10,
-          }),
+      borderRightWidth: 0.5,
+      borderRightColor: colors.border,
     },
+
+    // Header
     header: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -159,37 +179,62 @@ const styles = (colors: ReturnType<typeof useTheme>['colors'], topInset: number)
       marginBottom: Spacing[4],
     },
     avatar: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
+      width: 36,
+      height: 36,
+      borderRadius: 4,
+      borderWidth: 0.5,
       alignItems: 'center',
       justifyContent: 'center',
     },
+    avatarInitial: {
+      fontSize: 15,
+      fontFamily: FontFamily.semiBold,
+    },
+    userName: {
+      fontSize: 14,
+      fontFamily: FontFamily.semiBold,
+    },
+    householdRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      marginTop: 2,
+    },
+    householdName: {
+      fontSize: 12,
+      fontFamily: FontFamily.regular,
+    },
+
+    // Divider
     divider: {
-      height: 1,
-      backgroundColor: colors.border,
+      height: 0.5,
       marginVertical: Spacing[3],
     },
-    nav: {
-      gap: Spacing[1],
+
+    // Overline
+    overline: {
+      fontSize: 10,
+      fontFamily: FontFamily.semiBold,
+      letterSpacing: 1.2,
+      marginBottom: Spacing[2],
     },
+
+    // Nav
+    nav: { gap: 2 },
     navItem: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: Spacing[3],
-      padding: Spacing[3],
-      borderRadius: BorderRadius.md,
+      paddingVertical: 11,
+      paddingHorizontal: 8,
+      borderRadius: 4,
     },
-    navEmoji: {
-      fontSize: 20,
-      width: 28,
-      textAlign: 'center',
-    },
-    themeToggle: {
-      flexDirection: 'row',
+    navIconWrap: {
+      width: 24,
       alignItems: 'center',
-      gap: Spacing[3],
-      padding: Spacing[3],
-      marginTop: Spacing[2],
+    },
+    navLabel: {
+      fontSize: 14,
+      fontFamily: FontFamily.medium,
     },
   });

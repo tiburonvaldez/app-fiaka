@@ -14,6 +14,7 @@ import { Spinner } from '@/src/components/ui/Spinner';
 
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
 
 import { formatCurrency } from '@fiaka/shared';
 import type { Debt, Household } from '@fiaka/shared';
@@ -216,7 +217,7 @@ export default function HogarScreen() {
     return (
       <View style={s.container}>
         <View style={s.emptyState}>
-          <Text style={{ fontSize: 56 }}>🏠</Text>
+          <Ionicons name="home-outline" size={56} color={colors.textTertiary} />
           <Text style={[Typography.headingLarge, { color: colors.textPrimary, textAlign: 'center' }]}>
             Sin hogar todavía
           </Text>
@@ -373,13 +374,13 @@ export default function HogarScreen() {
                   style={[s.actionBtn, { backgroundColor: colors.successLight }]}
                   onPress={() => handleApprove(pm.user_id)}
                 >
-                  <Text style={[Typography.label, { color: colors.success }]}>✓</Text>
+                  <Ionicons name="checkmark" size={16} color={colors.success} />
                 </Pressable>
                 <Pressable
                   style={[s.actionBtn, { backgroundColor: colors.errorLight }]}
                   onPress={() => handleReject(pm.user_id)}
                 >
-                  <Text style={[Typography.label, { color: colors.error }]}>✕</Text>
+                  <Ionicons name="close" size={16} color={colors.error} />
                 </Pressable>
               </View>
             </View>
@@ -459,10 +460,11 @@ export default function HogarScreen() {
                 </View>
                 {isInvolved && (
                   <Pressable
-                    style={[s.actionBtn, { backgroundColor: colors.successLight, paddingHorizontal: Spacing[3] }]}
+                    style={[s.actionBtn, { backgroundColor: colors.successLight, paddingHorizontal: Spacing[3], flexDirection: 'row', gap: 4, width: 'auto' }]}
                     onPress={() => handleMarkDebtPaid(debt.id)}
                   >
-                    <Text style={[Typography.label, { color: colors.success }]}>✓ Saldar</Text>
+                    <Ionicons name="checkmark" size={14} color={colors.success} />
+                    <Text style={[Typography.label, { color: colors.success }]}>Saldar</Text>
                   </Pressable>
                 )}
               </View>
@@ -486,7 +488,7 @@ export default function HogarScreen() {
 
         {householdTxs.length === 0 ? (
           <View style={[s.emptyInline, { backgroundColor: colors.surface }]}>
-            <Text style={{ fontSize: 32 }}>📋</Text>
+            <Ionicons name="list-outline" size={32} color={colors.textSecondary} />
             <Text style={[Typography.bodySmall, { color: colors.textSecondary, textAlign: 'center' }]}>
               Sin gastos del hogar todavía
             </Text>
@@ -500,7 +502,7 @@ export default function HogarScreen() {
               activeOpacity={0.7}
             >
               <View style={[s.txIcon, { backgroundColor: t.tipo === 'ingreso' ? colors.incomeLight : colors.expenseLight }]}>
-                <Text style={{ fontSize: 18 }}>🏠</Text>
+                <Ionicons name="home-outline" size={18} color={t.tipo === 'ingreso' ? colors.income : colors.expense} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]} numberOfLines={1}>

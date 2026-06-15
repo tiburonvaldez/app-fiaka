@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { PasswordInput } from '@/src/components/ui/PasswordInput';
 import { AuthService } from '@/src/services/auth.service';
 import { useAuthStore } from '@/src/stores/auth.store';
@@ -17,28 +18,28 @@ import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
 
 const STEPS = [
   {
-    emoji: '👋',
+    icon: 'happy-outline' as const,
     title: '¿Cómo te llamás?',
     subtitle: 'Solo tu nombre — nada de apellidos todavía',
     placeholder: 'Ej: Santiago',
     key: 'nombre' as const,
   },
   {
-    emoji: '👤',
+    icon: 'person-outline' as const,
     title: '¿Y tu apellido?',
     subtitle: 'Para identificarte en el hogar',
     placeholder: 'Tu apellido',
     key: 'apellido' as const,
   },
   {
-    emoji: '📧',
+    icon: 'mail-outline' as const,
     title: '¿Cuál es tu email?',
     subtitle: 'Lo usarás para iniciar sesión',
     placeholder: 'tucorreo@ejemplo.com',
     key: 'email' as const,
   },
   {
-    emoji: '🔒',
+    icon: 'lock-closed-outline' as const,
     title: 'Creá tu contraseña',
     subtitle: 'Mínimo 8 caracteres',
     placeholder: 'Contraseña',
@@ -132,8 +133,10 @@ export default function RegisterScreen() {
           Paso {step + 1} de {STEPS.length}
         </Text>
 
-        {/* Emoji grande */}
-        <Text style={s.emoji}>{current.emoji}</Text>
+        {/* Ícono de paso */}
+        <View style={s.stepIcon}>
+          <Ionicons name={current.icon} size={64} color={colors.primary} />
+        </View>
 
         {/* Título */}
         <Text style={s.title}>{current.title}</Text>
@@ -142,7 +145,7 @@ export default function RegisterScreen() {
         {/* Error banner */}
         {error && (
           <View style={s.errorBanner}>
-            <Text style={s.bannerEmoji}>⚠️</Text>
+            <Ionicons name="warning-outline" size={18} color={colors.error} />
             <Text style={[s.bannerMsg, { color: colors.error, flex: 1 }]}>{error}</Text>
             <Pressable onPress={() => setError(null)} hitSlop={8}>
               <Text style={{ color: colors.error, fontSize: 20, fontWeight: '700' }}>×</Text>
@@ -189,18 +192,22 @@ export default function RegisterScreen() {
           {isLoading ? (
             <Spinner color="#fff" />
           ) : (
-            <Text style={s.btnPrimaryText}>
-              {step === 3 ? 'Crear cuenta' : 'Continuar →'}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={s.btnPrimaryText}>
+                {step === 3 ? 'Crear cuenta' : 'Continuar'}
+              </Text>
+              {step < 3 && <Ionicons name="arrow-forward" size={16} color="#fff" />}
+            </View>
           )}
         </Pressable>
 
         {/* Volver */}
         {step > 0 && (
           <Pressable style={s.backButton} onPress={() => setStep(s => s - 1)}>
-            <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>
-              ← Volver
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Ionicons name="arrow-back" size={16} color={colors.textSecondary} />
+              <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>Volver</Text>
+            </View>
           </Pressable>
         )}
 
@@ -246,9 +253,8 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       letterSpacing: 1,
       textTransform: 'uppercase',
     },
-    emoji: {
-      fontSize: 64,
-      textAlign: 'center',
+    stepIcon: {
+      alignItems: 'center',
       marginBottom: Spacing[6],
     },
     title: {
@@ -300,7 +306,6 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       marginBottom: Spacing[4],
       ...Shadow.sm,
     },
-    bannerEmoji: { fontSize: 18 },
     bannerMsg: { ...Typography.bodySmall },
     footer: {
       flexDirection: 'row',

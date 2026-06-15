@@ -11,6 +11,7 @@ import { Spinner } from '@/src/components/ui/Spinner';
 
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
 
 import { formatCurrency } from '@fiaka/shared';
 
@@ -124,7 +125,10 @@ export default function PapeleraScreen() {
       {/* Header */}
       <View style={s.header}>
         <Pressable onPress={() => router.back()} style={s.backBtn} accessibilityRole="button" accessibilityLabel="Volver">
-          <Text style={{ color: colors.primary, fontSize: 16 }}>← Volver</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Ionicons name="arrow-back" size={16} color={colors.primary} />
+            <Text style={{ color: colors.primary, fontSize: 16 }}>Volver</Text>
+          </View>
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={[Typography.headingLarge, { color: colors.textPrimary }]}>Papelera</Text>
@@ -148,7 +152,7 @@ export default function PapeleraScreen() {
           contentContainerStyle={s.list}
           ListEmptyComponent={
             <View style={s.empty}>
-              <Text style={{ fontSize: 52 }}>🗑️</Text>
+              <Ionicons name="trash-outline" size={52} color={colors.textTertiary} />
               <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
                 La papelera está vacía
               </Text>
@@ -167,9 +171,15 @@ export default function PapeleraScreen() {
               <View style={[s.row, { backgroundColor: colors.surface }]}>
                 {/* Ícono con categoría */}
                 <View style={[s.icon, { backgroundColor: isIngreso ? colors.incomeLight : colors.expenseLight }]}>
-                  <Text style={{ fontSize: 20 }}>
-                    {item.categories?.icono ?? (isIngreso ? '💰' : '💸')}
-                  </Text>
+                  {item.categories?.icono ? (
+                    <Text style={{ fontSize: 20 }}>{item.categories.icono}</Text>
+                  ) : (
+                    <Ionicons
+                      name={isIngreso ? 'cash-outline' : 'card-outline'}
+                      size={20}
+                      color={isIngreso ? colors.income : colors.expense}
+                    />
+                  )}
                 </View>
 
                 {/* Info */}

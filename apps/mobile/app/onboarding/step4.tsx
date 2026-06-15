@@ -17,10 +17,10 @@ export default function OnboardingStep4({ onNext, onBack }: Props) {
   const [isLoading, setIsLoading] = useState(false);
 
   async function handleEnableNotifications() {
+    if (Platform.OS === 'web') { onNext(); return; }
     setIsLoading(true);
     try {
       const { status } = await Notifications.requestPermissionsAsync();
-
       if (status === 'granted' && user) {
         const token = await Notifications.getExpoPushTokenAsync();
         if (token.data) {

@@ -12,7 +12,7 @@ type ThemeState = {
 };
 
 export const useThemeStore = create<ThemeState>((set) => ({
-  colorScheme: 'system',
+  colorScheme: 'light',
 
   setColorScheme: (colorScheme) => {
     set({ colorScheme });

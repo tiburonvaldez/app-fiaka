@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import { AuthService } from '@/src/services/auth.service';
 import { useAuthStore } from '@/src/stores/auth.store';
@@ -56,11 +57,13 @@ export default function AjustesScreen() {
 
   const s = styles(colors);
 
-  const settingRow = (emoji: string, label: string, onPress: () => void, right?: React.ReactNode, isLast?: boolean) => (
+  const settingRow = (icon: string, label: string, onPress: () => void, right?: React.ReactNode, isLast?: boolean) => (
     <Pressable style={[s.settingRow, isLast && { borderBottomWidth: 0 }]} onPress={onPress} activeOpacity={0.7}>
-      <Text style={s.settingEmoji}>{emoji}</Text>
+      <View style={s.settingIconWrap}>
+        <Ionicons name={icon as React.ComponentProps<typeof Ionicons>['name']} size={20} color={colors.textSecondary} />
+      </View>
       <Text style={[Typography.bodyMedium, { color: colors.textPrimary, flex: 1 }]}>{label}</Text>
-      {right ?? <Text style={{ color: colors.textTertiary }}>›</Text>}
+      {right ?? <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />}
     </Pressable>
   );
 
@@ -89,10 +92,10 @@ export default function AjustesScreen() {
           CUENTA
         </Text>
         <View style={[s.group, { backgroundColor: colors.surface }]}>
-          {settingRow('👤', 'Editar perfil', () => router.push('/perfil' as Parameters<typeof router.push>[0]))}
-          {settingRow('🏷️', 'Categorías', () => router.push('/categories' as Parameters<typeof router.push>[0]))}
-          {settingRow('💳', 'Métodos de pago', () => router.push('/payment-methods' as Parameters<typeof router.push>[0]))}
-          {settingRow('🔒', 'Autenticación biométrica', () => {}, (
+          {settingRow('person-outline', 'Editar perfil', () => router.push('/perfil' as Parameters<typeof router.push>[0]))}
+          {settingRow('pricetag-outline', 'Categorías', () => router.push('/categories' as Parameters<typeof router.push>[0]))}
+          {settingRow('card-outline', 'Métodos de pago', () => router.push('/payment-methods' as Parameters<typeof router.push>[0]))}
+          {settingRow('lock-closed-outline', 'Autenticación biométrica', () => {}, (
             <Switch
               value={user?.biometrico_activo ?? false}
               trackColor={{ true: colors.primary }}
@@ -107,10 +110,10 @@ export default function AjustesScreen() {
           APARIENCIA
         </Text>
         <View style={[s.group, { backgroundColor: colors.surface }]}>
-          {settingRow(isDark ? '☀️' : '🌙', isDark ? 'Modo claro' : 'Modo oscuro', () =>
+          {settingRow(isDark ? 'sunny-outline' : 'moon-outline', isDark ? 'Modo claro' : 'Modo oscuro', () =>
             setColorScheme(isDark ? 'light' : 'dark')
           )}
-          {settingRow('📳', 'Vibraciones', () => setHapticsEnabled(!hapticsEnabled), (
+          {settingRow('pulse-outline', 'Vibraciones', () => setHapticsEnabled(!hapticsEnabled), (
             <Switch
               value={hapticsEnabled}
               trackColor={{ true: colors.primary }}
@@ -126,9 +129,9 @@ export default function AjustesScreen() {
             HOGAR
           </Text>
           <View style={[s.group, { backgroundColor: colors.surface }]}>
-            {settingRow('📋', 'Copiar código de invitación', handleShareInviteCode)}
-            {settingRow('👥', 'Miembros del hogar', () => {})}
-            {settingRow('🔄', 'Nuevo link de invitación', () => {}, undefined, true)}
+            {settingRow('copy-outline', 'Copiar código de invitación', handleShareInviteCode)}
+            {settingRow('people-outline', 'Miembros del hogar', () => {})}
+            {settingRow('refresh-outline', 'Nuevo link de invitación', () => {}, undefined, true)}
           </View>
         </View>
       )}
@@ -138,8 +141,8 @@ export default function AjustesScreen() {
           DATOS
         </Text>
         <View style={[s.group, { backgroundColor: colors.surface }]}>
-          {settingRow('🗑️', 'Papelera', () => {})}
-          {settingRow('📤', 'Exportar datos', () => {}, undefined, true)}
+          {settingRow('trash-outline', 'Papelera', () => {})}
+          {settingRow('share-outline', 'Exportar datos', () => {}, undefined, true)}
         </View>
       </View>
 
@@ -190,7 +193,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
     },
-    settingEmoji: { fontSize: 20, width: 28, textAlign: 'center' },
+    settingIconWrap: { width: 28, alignItems: 'center' },
     logoutButton: {
       padding: Spacing[4],
       borderRadius: BorderRadius.xl,

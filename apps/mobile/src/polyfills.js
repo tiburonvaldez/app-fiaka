@@ -1,21 +1,3 @@
-// ─── Fix 1: __FUSEBOX_REACT_DEVTOOLS_DISPATCHER__ ────────────────────────────
-(function () {
-  var props = [
-    '__FUSEBOX_REACT_DEVTOOLS_DISPATCHER__',
-    '__REACT_DEVTOOLS_GLOBAL_HOOK__',
-  ];
-  props.forEach(function (prop) {
-    try {
-      var existing = global[prop];
-      Object.defineProperty(global, prop, {
-        configurable: true,
-        writable: true,
-        value: existing,
-      });
-    } catch (_e) {}
-  });
-})();
-
 // ─── Fix 2: Silence known Fabric/New-Architecture JS errors ───────────────────
 (function () {
   try {

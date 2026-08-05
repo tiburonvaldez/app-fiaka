@@ -5,7 +5,6 @@ import {
   TextInput,
   Pressable,
   StyleSheet,
-  Alert,
   ScrollView,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
@@ -15,6 +14,7 @@ import { AuthService } from '@/src/services/auth.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { notifyError } from '@/src/utils/notify';
 
 const CODE_LENGTH = 8;
 
@@ -34,7 +34,7 @@ export default function ForgotPasswordScreen() {
   async function handleSendOtp() {
     const trimmed = email.trim().toLowerCase();
     if (!trimmed || !trimmed.includes('@')) {
-      Alert.alert('', 'Ingresá un email válido');
+      notifyError('Ingresá un email válido');
       return;
     }
     setIsLoading(true);
@@ -45,7 +45,7 @@ export default function ForgotPasswordScreen() {
       setStep('otp');
       setTimeout(() => hiddenRef.current?.focus(), 300);
     } catch {
-      Alert.alert('', 'No encontramos una cuenta con ese email');
+      notifyError('No encontramos una cuenta con ese email');
     } finally {
       setIsLoading(false);
     }
@@ -60,7 +60,7 @@ export default function ForgotPasswordScreen() {
       router.replace('/(auth)/reset-password');
     } catch {
       setIsResettingPassword(false);
-      Alert.alert('', 'Código incorrecto o expirado. Pedí uno nuevo.');
+      notifyError('Código incorrecto o expirado. Pedí uno nuevo.');
     } finally {
       setIsLoading(false);
     }

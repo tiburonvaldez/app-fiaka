@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   Platform,
   Pressable,
@@ -8,10 +8,11 @@ import {
 } from 'react-native';
 
 import { useRouter, usePathname } from 'expo-router';
+import { BlurView } from 'expo-blur';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -23,12 +24,10 @@ import { useTheme } from '@/src/hooks/useTheme';
 import { useFabStore } from '@/src/stores/fab.store';
 import { FontFamily } from '@/src/theme';
 
-export const ISLAND_HEIGHT = 58;
+export const ISLAND_HEIGHT = 68;
 export const ISLAND_MARGIN = 16;
 
-const FAB_SIZE = 42;
-const OPTION_SIZE = 44;
-const OPTION_GAP = 10;
+const FAB_SIZE = 68;
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -49,7 +48,7 @@ type FabOptionDef = {
 
 // ─── Data ────────────────────────────────────────────────────────────────────
 
-const TABS: TabDef[] = [
+export const TABS: TabDef[] = [
   { route: '/(tabs)',              path: '/',             label: 'Inicio',        icon: 'home-outline',      activeIcon: 'home' },
   { route: '/(tabs)/personal',    path: '/personal',     label: 'Movimientos',   icon: 'list-outline',      activeIcon: 'list' },
   { route: '/(tabs)/hogar',       path: '/hogar',        label: 'Hogar',         icon: 'people-outline',    activeIcon: 'people' },
@@ -62,80 +61,105 @@ const FAB_OPTIONS: FabOptionDef[] = [
   { label: 'Escanear ticket', icon: 'scan-outline',type: 'neutral', route: '/transaction/new?scan=true' },
 ];
 
-// ─── FabOption ───────────────────────────────────────────────────────────────
+// ─── FabSheet ────────────────────────────────────────────────────────────────
+// A regular bottom sheet — same surface/border/radius language as the rest
+// of the app's overlays (see ConfirmDialog), anchored flush to the bottom of
+// the screen, not floating over content. Roomy full-width rows, no bounce.
 
-function FabOption({
-  option,
-  index,
-  islandBottom,
-}: {
-  option: FabOptionDef;
-  index: number;
-  islandBottom: number;
-}) {
+const SHEET_OFFSCREEN = 420;
+
+function FabSheet() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { fabOpen, closeFab } = useFabStore();
   const router = useRouter();
   const haptics = useHaptics();
 
-  const opacity = useSharedValue(0);
-  const translateY = useSharedValue(16);
-  const scale = useSharedValue(0.85);
+  const translateY = useSharedValue(SHEET_OFFSCREEN);
+  const backdropOpacity = useSharedValue(0);
 
   useEffect(() => {
     if (fabOpen) {
-      const delay = index * 30;
-      opacity.value = withDelay(delay, withTiming(1, { duration: 140 }));
-      translateY.value = withDelay(delay, withSpring(0, { damping: 18, stiffness: 380 }));
-      scale.value = withDelay(delay, withSpring(1, { damping: 16, stiffness: 360 }));
+      translateY.value = withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) });
+      backdropOpacity.value = withTiming(1, { duration: 220 });
     } else {
-      opacity.value = withTiming(0, { duration: 100 });
-      translateY.value = withTiming(12, { duration: 100 });
-      scale.value = withTiming(0.85, { duration: 100 });
+      translateY.value = withTiming(SHEET_OFFSCREEN, { duration: 200, easing: Easing.in(Easing.cubic) });
+      backdropOpacity.value = withTiming(0, { duration: 160 });
     }
   }, [fabOpen]);
 
-  const animStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateY: translateY.value }, { scale: scale.value }],
+  const sheetStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.value }],
+  }));
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: backdropOpacity.value,
   }));
 
-  const bgColor =
-    option.type === 'income'
-      ? colors.income
-      : option.type === 'expense'
-        ? colors.expense
-        : colors.subText;
-
-  const bottomOffset = islandBottom + ISLAND_HEIGHT + OPTION_GAP + index * (OPTION_SIZE + OPTION_GAP);
-
-  function handlePress() {
+  function handlePress(route: string) {
     haptics.medium();
     closeFab();
-    setTimeout(() => router.push(option.route as Parameters<typeof router.push>[0]), 120);
+    setTimeout(() => router.push(route as Parameters<typeof router.push>[0]), 150);
   }
 
   return (
-    <Animated.View
-      style={[
-        styles.optionRow,
-        { bottom: bottomOffset, pointerEvents: fabOpen ? 'auto' : 'none' },
-        animStyle,
-      ]}
-    >
-      <View style={[styles.optionLabel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <Text style={[styles.optionLabelText, { color: colors.textPrimary }]}>
-          {option.label}
-        </Text>
-      </View>
-      <Pressable
-        style={[styles.optionCircle, { backgroundColor: bgColor }]}
-        onPress={handlePress}
-        hitSlop={8}
+    <>
+      <Animated.View
+        pointerEvents={fabOpen ? 'auto' : 'none'}
+        style={[StyleSheet.absoluteFill, styles.sheetBackdrop, backdropStyle]}
       >
-        <Ionicons name={option.icon} size={20} color="#FAF7F2" />
-      </Pressable>
-    </Animated.View>
+        <Pressable style={StyleSheet.absoluteFill} onPress={closeFab} accessibilityLabel="Cerrar" />
+      </Animated.View>
+
+      <Animated.View
+        pointerEvents={fabOpen ? 'auto' : 'none'}
+        style={[
+          styles.sheet,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+            paddingBottom: insets.bottom + 16,
+          },
+          Platform.select({
+            web: { boxShadow: '0 -8px 24px rgba(20,15,10,0.14)' } as object,
+            default: {
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: -4 },
+              shadowOpacity: 0.1,
+              shadowRadius: 16,
+              elevation: 24,
+            },
+          }),
+          sheetStyle,
+        ]}
+      >
+        <View style={[styles.sheetGrabber, { backgroundColor: colors.border }]} />
+        <Text style={[styles.sheetTitle, { color: colors.textTertiary }]}>NUEVO MOVIMIENTO</Text>
+
+        {FAB_OPTIONS.map((opt, i) => {
+          const bgColor =
+            opt.type === 'income' ? colors.income : opt.type === 'expense' ? colors.expense : colors.subText;
+          return (
+            <Pressable
+              key={opt.label}
+              style={({ pressed }) => [
+                styles.sheetRow,
+                i < FAB_OPTIONS.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border },
+                pressed && { backgroundColor: colors.background },
+              ]}
+              onPress={() => handlePress(opt.route)}
+              accessibilityLabel={opt.label}
+              accessibilityRole="menuitem"
+            >
+              <View style={[styles.sheetIcon, { backgroundColor: bgColor }]}>
+                <Ionicons name={opt.icon} size={20} color="#FAF7F2" />
+              </View>
+              <Text style={[styles.sheetRowLabel, { color: colors.textPrimary }]}>{opt.label}</Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+            </Pressable>
+          );
+        })}
+      </Animated.View>
+    </>
   );
 }
 
@@ -145,10 +169,12 @@ function TabItem({
   tab,
   active,
   onPress,
+  onMeasured,
 }: {
   tab: TabDef;
   active: boolean;
   onPress: () => void;
+  onMeasured: (x: number, width: number) => void;
 }) {
   const { colors } = useTheme();
 
@@ -156,21 +182,16 @@ function TabItem({
     <Pressable
       style={({ pressed }) => [styles.tab, pressed && { opacity: 0.7 }]}
       onPress={onPress}
+      onLayout={(e) => onMeasured(e.nativeEvent.layout.x, e.nativeEvent.layout.width)}
       accessibilityRole="tab"
       accessibilityLabel={tab.label}
       accessibilityState={{ selected: active }}
     >
-      {active && <View style={[styles.activeDot, { backgroundColor: colors.primary }]} />}
       <Ionicons
         name={active ? tab.activeIcon : tab.icon}
-        size={22}
+        size={27}
         color={active ? colors.primary : colors.textSecondary}
       />
-      {active && (
-        <Text style={[styles.tabLabel, { color: colors.primary }]} numberOfLines={1}>
-          {tab.label}
-        </Text>
-      )}
     </Pressable>
   );
 }
@@ -189,7 +210,7 @@ export function CustomTabBar() {
 
   const fabRotation = useSharedValue(0);
   useEffect(() => {
-    fabRotation.value = withSpring(fabOpen ? 45 : 0, { damping: 12, stiffness: 260 });
+    fabRotation.value = withSpring(fabOpen ? 45 : 0, { damping: 20, stiffness: 280 });
   }, [fabOpen]);
 
   const fabIconStyle = useAnimatedStyle(() => ({
@@ -200,6 +221,34 @@ export function CustomTabBar() {
     if (tab.path === '/') return pathname === '/' || pathname === '/index';
     return pathname === tab.path || pathname.startsWith(tab.path + '/');
   }
+
+  const activeIndex = TABS.findIndex(isActive);
+
+  // ── Sliding tab indicator ──────────────────────────────────────────────────
+  const INDICATOR_WIDTH = 30;
+  const indicatorX = useSharedValue(0);
+  const tabLayouts = useRef<Array<{ x: number; width: number } | null>>([null, null, null, null]);
+
+  function setIndicator(x: number, width: number, animate: boolean) {
+    const target = x + width / 2 - INDICATOR_WIDTH / 2;
+    indicatorX.value = animate
+      ? withTiming(target, { duration: 420, easing: Easing.inOut(Easing.cubic) })
+      : target;
+  }
+
+  function reportTabLayout(index: number, x: number, width: number) {
+    tabLayouts.current[index] = { x, width };
+    if (index === activeIndex) setIndicator(x, width, false);
+  }
+
+  useEffect(() => {
+    const layout = tabLayouts.current[activeIndex];
+    if (layout) setIndicator(layout.x, layout.width, true);
+  }, [activeIndex]);
+
+  const indicatorStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: indicatorX.value }],
+  }));
 
   function handleTabPress(tab: TabDef) {
     if (fabOpen) closeFab();
@@ -212,49 +261,110 @@ export function CustomTabBar() {
     fabOpen ? closeFab() : openFab();
   }
 
-  const islandBg = isDark ? 'rgba(26,26,22,0.95)' : 'rgba(255,255,255,0.95)';
+  // Web fakes the frosted look with a CSS backdrop-filter over a translucent
+  // fill; native gets a real frosted-glass effect via expo-blur (matches the
+  // "barra flotante transparente y difuminada tipo iOS" ask from QA).
+  // Border and shadow live on a separate, non-clipped wrapper (see
+  // `islandWrap`) so the glass edge-highlight and drop shadow read clearly —
+  // `overflow:hidden` on the island itself (needed to clip the blur to the
+  // rounded pill) would otherwise cut the shadow off on Android.
+  const islandBg = isDark ? 'rgba(26,26,22,0.68)' : 'rgba(255,255,255,0.68)';
+  const islandBgWeb = isDark ? 'rgba(26,26,22,0.92)' : 'rgba(255,255,255,0.92)';
+  const glassBorder = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.7)';
+  const IslandContainer = (Platform.OS === 'web' ? View : BlurView) as React.ComponentType<Record<string, unknown>>;
+  const islandTint: 'dark' | 'light' = isDark ? 'dark' : 'light';
+  const islandContainerProps = Platform.OS === 'web'
+    ? { style: [styles.island, { backgroundColor: islandBgWeb, borderColor: glassBorder, backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' } as object] }
+    : { style: [styles.island, { borderColor: glassBorder }], intensity: Platform.OS === 'ios' ? 55 : 90, tint: islandTint };
 
   return (
     <View style={[StyleSheet.absoluteFill, { pointerEvents: 'box-none' }]}>
-      {/* FAB options — rendered above the island */}
-      {FAB_OPTIONS.map((opt, i) => (
-        <FabOption key={opt.label} option={opt} index={i} islandBottom={islandBottom} />
-      ))}
-
-      {/* Island pill */}
+      {/* Island pill — shadow lives on this outer wrapper (no overflow:hidden,
+          so it isn't clipped); the inner IslandContainer clips the blur to
+          the rounded shape. Together with the light glass border above, this
+          is what sells the "floating glass" read instead of a flat tint. */}
       <View
         style={[
-          styles.island,
-          {
-            bottom: islandBottom,
-            backgroundColor: islandBg,
-            borderColor: colors.border,
-            ...(Platform.OS === 'web'
-              ? { backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' } as object
-              : null),
-          },
+          styles.islandWrap,
+          { bottom: islandBottom, backgroundColor: 'transparent' },
+          Platform.select({
+            web: { boxShadow: isDark ? '0 8px 28px rgba(0,0,0,0.45)' : '0 8px 28px rgba(60,50,40,0.18)' } as object,
+            default: {
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: 6 },
+              shadowOpacity: isDark ? 0.5 : 0.16,
+              shadowRadius: 18,
+              elevation: 8,
+            },
+          }),
         ]}
-        accessibilityRole="tablist"
       >
-        <TabItem tab={TABS[0]} active={isActive(TABS[0])} onPress={() => handleTabPress(TABS[0])} />
-        <TabItem tab={TABS[1]} active={isActive(TABS[1])} onPress={() => handleTabPress(TABS[1])} />
+        <IslandContainer {...islandContainerProps} accessibilityRole="tablist">
+          {Platform.OS !== 'web' && (
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: islandBg }]} pointerEvents="none" />
+          )}
+          <Animated.View
+            style={[styles.indicator, { width: INDICATOR_WIDTH, backgroundColor: colors.primary }, indicatorStyle]}
+          />
 
-        {/* Central FAB */}
+          <TabItem
+            tab={TABS[0]}
+            active={isActive(TABS[0])}
+            onPress={() => handleTabPress(TABS[0])}
+            onMeasured={(x, w) => reportTabLayout(0, x, w)}
+          />
+          <TabItem
+            tab={TABS[1]}
+            active={isActive(TABS[1])}
+            onPress={() => handleTabPress(TABS[1])}
+            onMeasured={(x, w) => reportTabLayout(1, x, w)}
+          />
+
+          {/* Spacer — reserves the FAB's footprint in the row; the real FAB
+              renders as an absolute sibling below so it isn't clipped by the
+              blurred pill's overflow:hidden (it overflows the pill on purpose). */}
+          <View style={styles.fabSpacer} pointerEvents="none" />
+
+          <TabItem
+            tab={TABS[2]}
+            active={isActive(TABS[2])}
+            onPress={() => handleTabPress(TABS[2])}
+            onMeasured={(x, w) => reportTabLayout(2, x, w)}
+          />
+          <TabItem
+            tab={TABS[3]}
+            active={isActive(TABS[3])}
+            onPress={() => handleTabPress(TABS[3])}
+            onMeasured={(x, w) => reportTabLayout(3, x, w)}
+          />
+        </IslandContainer>
+      </View>
+
+      {/* Central FAB — floats above the pill, halo in the brand accent color.
+          Rendered outside the (now-clipped) island so it can overflow it. */}
+      <View
+        pointerEvents="box-none"
+        style={[styles.fabWrap, { bottom: islandBottom + ISLAND_HEIGHT - FAB_SIZE / 2 }]}
+      >
         <Pressable
-          style={[styles.fab, { backgroundColor: colors.textPrimary }]}
+          style={[
+            styles.fab,
+            { backgroundColor: colors.primary },
+          ]}
           onPress={handleFabPress}
           accessibilityLabel="Nueva transacción"
           accessibilityRole="button"
           hitSlop={4}
         >
           <Animated.View style={fabIconStyle}>
-            <Ionicons name="add" size={24} color="#FAF7F2" />
+            <Ionicons name="add" size={28} color="#FAF7F2" />
           </Animated.View>
         </Pressable>
-
-        <TabItem tab={TABS[2]} active={isActive(TABS[2])} onPress={() => handleTabPress(TABS[2])} />
-        <TabItem tab={TABS[3]} active={isActive(TABS[3])} onPress={() => handleTabPress(TABS[3])} />
       </View>
+
+      {/* FAB options — a regular bottom sheet, rendered last so it covers
+          the pill/FAB while open instead of floating oddly above/behind it. */}
+      <FabSheet />
     </View>
   );
 }
@@ -262,16 +372,22 @@ export function CustomTabBar() {
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  island: {
+  islandWrap: {
     position: 'absolute',
     left: 28,
     right: 28,
     height: ISLAND_HEIGHT,
-    borderRadius: 29,
-    borderWidth: 0.5,
+    borderRadius: ISLAND_HEIGHT / 2,
+    zIndex: 1,
+  },
+  island: {
+    height: ISLAND_HEIGHT,
+    borderRadius: ISLAND_HEIGHT / 2,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
+    overflow: 'hidden',
   },
   tab: {
     flex: 1,
@@ -280,51 +396,78 @@ const styles = StyleSheet.create({
     height: '100%',
     gap: 2,
   },
-  activeDot: {
+  indicator: {
     position: 'absolute',
-    top: 6,
-    width: 4,
-    height: 4,
-    borderRadius: 2,
+    top: 0,
+    height: 3,
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
   },
-  tabLabel: {
-    fontFamily: FontFamily.medium,
-    fontSize: 8,
-    textAlign: 'center',
+  fabSpacer: {
+    width: FAB_SIZE + 12,
+  },
+  fabWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 2,
   },
   fab: {
     width: FAB_SIZE,
     height: FAB_SIZE,
-    borderRadius: 12,
+    borderRadius: FAB_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    marginHorizontal: 2,
   },
-  // FAB options
-  optionRow: {
+  // FAB options — a regular bottom sheet, same surface/border language as
+  // ConfirmDialog elsewhere in the app.
+  sheetBackdrop: {
+    backgroundColor: 'rgba(26,26,21,0.5)',
+    zIndex: 4,
+  },
+  sheet: {
     position: 'absolute',
     left: 0,
     right: 0,
+    bottom: 0,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    paddingTop: 10,
+    paddingHorizontal: 20,
+    zIndex: 5,
+  },
+  sheetGrabber: {
+    alignSelf: 'center',
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    marginBottom: 16,
+  },
+  sheetTitle: {
+    fontSize: 11,
+    fontFamily: FontFamily.semiBold,
+    letterSpacing: 1,
+    marginBottom: 4,
+  },
+  sheetRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
+    gap: 14,
+    paddingVertical: 16,
   },
-  optionLabel: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
-    borderWidth: 0.5,
-  },
-  optionLabelText: {
-    fontFamily: FontFamily.semiBold,
-    fontSize: 13,
-  },
-  optionCircle: {
-    width: OPTION_SIZE,
-    height: OPTION_SIZE,
-    borderRadius: OPTION_SIZE / 2,
+  sheetIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  sheetRowLabel: {
+    flex: 1,
+    fontSize: 16,
+    fontFamily: FontFamily.medium,
   },
 });

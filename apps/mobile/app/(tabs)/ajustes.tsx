@@ -5,13 +5,13 @@ import {
   ScrollView,
   StyleSheet,
   Pressable,
-  Alert,
   Share,
   Switch,
 } from 'react-native';
 
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
 import { AuthService } from '@/src/services/auth.service';
 import { useAuthStore } from '@/src/stores/auth.store';
@@ -29,23 +29,16 @@ export default function AjustesScreen() {
   const { setColorScheme } = useThemeStore();
   const { hapticsEnabled, setHapticsEnabled } = useSettingsStore();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
-  async function handleLogout() {
-    Alert.alert('Cerrar sesión', '¿Estás seguro?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Cerrar sesión',
-        style: 'destructive',
-        onPress: async () => {
-          setIsLoggingOut(true);
-          try {
-            await AuthService.signOut();
-          } finally {
-            setIsLoggingOut(false);
-          }
-        },
-      },
-    ]);
+  async function confirmLogout() {
+    setIsLoggingOut(true);
+    try {
+      await AuthService.signOut();
+    } finally {
+      setIsLoggingOut(false);
+      setShowLogoutConfirm(false);
+    }
   }
 
   async function handleShareInviteCode() {
@@ -141,14 +134,14 @@ export default function AjustesScreen() {
           DATOS
         </Text>
         <View style={[s.group, { backgroundColor: colors.surface }]}>
-          {settingRow('trash-outline', 'Papelera', () => {})}
-          {settingRow('share-outline', 'Exportar datos', () => {}, undefined, true)}
+          {settingRow('trash-outline', 'Papelera', () => router.push('/(tabs)/papelera' as Parameters<typeof router.push>[0]))}
+          {settingRow('share-outline', 'Exportar datos', () => router.push('/export' as Parameters<typeof router.push>[0]), undefined, true)}
         </View>
       </View>
 
       <Pressable
         style={[s.logoutButton, { backgroundColor: colors.errorLight }]}
-        onPress={handleLogout}
+        onPress={() => setShowLogoutConfirm(true)}
         disabled={isLoggingOut}
       >
         <Text style={[Typography.headingSmall, { color: colors.error }]}>
@@ -161,6 +154,17 @@ export default function AjustesScreen() {
           Eliminar cuenta
         </Text>
       </Pressable>
+
+      <ConfirmDialog
+        visible={showLogoutConfirm}
+        title="Cerrar sesión"
+        message="¿Estás seguro?"
+        confirmLabel="Cerrar sesión"
+        destructive
+        loading={isLoggingOut}
+        onConfirm={confirmLogout}
+        onCancel={() => setShowLogoutConfirm(false)}
+      />
     </ScrollView>
   );
 }
@@ -168,7 +172,7 @@ export default function AjustesScreen() {
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    content: { padding: Spacing[4], gap: Spacing[4], paddingBottom: 40 },
+    content: { padding: Spacing[4], paddingTop: Spacing[12], gap: Spacing[4], paddingBottom: 40 },
     profileCard: {
       flexDirection: 'row',
       alignItems: 'center',

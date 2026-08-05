@@ -37,18 +37,24 @@ export function useAuth() {
         setSession(session);
 
         if (session?.user) {
+          let profileFetchFailed = false;
           try {
             const profile = await UserService.getProfile(session.user.id);
             setUser(profile as Parameters<typeof setUser>[0]);
           } catch {
             setUser(null);
+            profileFetchFailed = true;
           }
 
-          // Fuente de verdad local: si el usuario ya completó el onboarding alguna vez
-          // en este dispositivo, no lo mandamos de vuelta aunque el perfil falle.
-          const localDone = await AsyncStorage.getItem(onboardingKey(session.user.id));
-          if (localDone === 'true') {
-            useAuthStore.getState().setOnboardingDone(true);
+          // El local solo es un respaldo cuando el perfil no se pudo cargar (sin
+          // conexión, etc). Si el perfil se cargó bien, el servidor manda siempre —
+          // de lo contrario un flag local viejo puede tapar para siempre un
+          // onboarding_completado=false real del servidor.
+          if (profileFetchFailed) {
+            const localDone = await AsyncStorage.getItem(onboardingKey(session.user.id));
+            if (localDone === 'true') {
+              useAuthStore.getState().setOnboardingDone(true);
+            }
           }
 
           loadHousehold(session.user.id);

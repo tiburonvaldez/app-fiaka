@@ -1,27 +1,59 @@
 import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Slot, usePathname } from 'expo-router';
+import { Slot, usePathname, useRouter } from 'expo-router';
 import Animated, {
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CustomTabBar, ISLAND_HEIGHT, ISLAND_MARGIN } from '@/src/components/layout/CustomTabBar';
+import { CustomTabBar, TABS } from '@/src/components/layout/CustomTabBar';
 import { Sidebar } from '@/src/components/layout/Sidebar';
 import { useTheme } from '@/src/hooks/useTheme';
 import { useSidebarStore } from '@/src/stores/sidebar.store';
 import { useFabStore } from '@/src/stores/fab.store';
+import { swipeExclusionZones, isPointInAnyZone } from '@/src/utils/swipeExclusionZones';
 
 export default function TabsLayout() {
   const { colors } = useTheme();
   const pathname = usePathname();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { isOpen, close } = useSidebarStore();
   const { fabOpen, closeFab } = useFabStore();
+
+  // ── Swipe between tabs (Inicio ↔ Movimientos ↔ Hogar ↔ Presupuestos) ────────
+  const currentTabIndex = TABS.findIndex((tab) => {
+    if (tab.path === '/') return pathname === '/' || pathname === '/index';
+    return pathname === tab.path || pathname.startsWith(tab.path + '/');
+  });
+
+  function goToTab(index: number) {
+    if (index < 0 || index >= TABS.length) return;
+    router.push(TABS[index].route as Parameters<typeof router.push>[0]);
+  }
+
+  const tabSwipeGesture = Gesture.Pan()
+    .activeOffsetX([-24, 24])
+    .failOffsetY([-16, 16])
+    .onTouchesDown((e, stateManager) => {
+      const touch = e.allTouches[0];
+      if (touch && isPointInAnyZone(touch.absoluteX, touch.absoluteY, swipeExclusionZones.value)) {
+        stateManager.fail();
+      }
+    })
+    .onEnd((e) => {
+      if (e.translationX < -40) {
+        runOnJS(goToTab)(currentTabIndex + 1);
+      } else if (e.translationX > 40) {
+        runOnJS(goToTab)(currentTabIndex - 1);
+      }
+    });
 
   // ── Tab content entrance animation ─────────────────────────────────────────
   const contentOpacity = useSharedValue(0);
@@ -57,24 +89,28 @@ export default function TabsLayout() {
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       {/* Content — padded so nothing hides under the floating island */}
-      <View style={[
-        styles.contentWrapper,
-        { paddingTop: insets.top, paddingBottom: ISLAND_HEIGHT + ISLAND_MARGIN + insets.bottom },
-      ]}>
-        <Animated.View style={[{ flex: 1 }, contentStyle]}>
-          <Slot />
-        </Animated.View>
-      </View>
+      <GestureDetector gesture={tabSwipeGesture}>
+        <View style={[
+          styles.contentWrapper,
+          { paddingTop: insets.top, paddingBottom: insets.bottom },
+        ]}>
+          <Animated.View style={[{ flex: 1 }, contentStyle]}>
+            <Slot />
+          </Animated.View>
+        </View>
+      </GestureDetector>
 
-      {/* Floating island tab bar (includes FAB + options) */}
-      <CustomTabBar />
-
-      {/* Dim overlay when FAB is open */}
+      {/* Dim overlay when FAB is open — must render BEFORE CustomTabBar so the
+          island/FAB/options stack visually on top and stay tappable; otherwise
+          this full-screen Pressable intercepts every tap meant for the FAB. */}
       <Animated.View
         style={[StyleSheet.absoluteFill, styles.overlay, overlayStyle, { pointerEvents: fabOpen ? 'auto' : 'none' }]}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={closeFab} />
       </Animated.View>
+
+      {/* Floating island tab bar (includes FAB + options) */}
+      <CustomTabBar />
 
       {/* Sidebar */}
       <Sidebar isOpen={isOpen} onClose={close} />

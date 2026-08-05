@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -22,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Category, CategoryType } from '@fiaka/shared';
 
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 import { EmojiPicker, EMOJI_LIST } from '@/src/components/ui/EmojiPicker';
 import { ColorPicker, COLOR_LIST } from '@/src/components/ui/ColorPicker';
 import { CategoryService } from '@/src/services/category.service';
@@ -81,47 +81,49 @@ function CategoryRow({
   }, [expanded]);
   const subStyle = useAnimatedStyle(() => ({ opacity: subOpacity.value }));
 
+  const s = useMemo(() => styles(colors), [colors]);
+
   return (
-    <View style={[styles.catCard, { backgroundColor: colors.surface }]}>
+    <View style={[s.catCard, { backgroundColor: colors.surface }]}>
       {/* Main row */}
       <Pressable
-        style={({ pressed }) => [styles.catRow, pressed && { opacity: 0.75 }]}
+        style={({ pressed }) => [s.catRow, pressed && { opacity: 0.75 }]}
         onPress={onToggle}
       >
         {/* Emoji bubble */}
-        <View style={[styles.iconBubble, { backgroundColor: cat.color + '22' }]}>
-          <Text style={styles.iconEmoji}>{cat.icono}</Text>
+        <View style={[s.iconBubble, { backgroundColor: cat.color + '22' }]}>
+          <Text style={s.iconEmoji}>{cat.icono}</Text>
         </View>
 
         {/* Name + badge */}
-        <View style={styles.catInfo}>
-          <Text style={[styles.catName, { color: colors.textPrimary }]} numberOfLines={1}>
+        <View style={s.catInfo}>
+          <Text style={[s.catName, { color: colors.textPrimary }]} numberOfLines={1}>
             {cat.nombre}
           </Text>
           {subcategories.length > 0 && (
-            <Text style={[styles.catSubCount, { color: colors.textTertiary }]}>
+            <Text style={[s.catSubCount, { color: colors.textTertiary }]}>
               {subcategories.length} subcategoría{subcategories.length > 1 ? 's' : ''}
             </Text>
           )}
         </View>
 
         {/* Actions */}
-        <View style={styles.catActions}>
+        <View style={s.catActions}>
           {cat.es_sistema ? (
-            <View style={[styles.badge, { backgroundColor: colors.surfaceElevated }]}>
-              <Text style={[styles.badgeText, { color: colors.textTertiary }]}>Sistema</Text>
+            <View style={[s.badge, { backgroundColor: colors.surfaceElevated }]}>
+              <Text style={[s.badgeText, { color: colors.textTertiary }]}>Sistema</Text>
             </View>
           ) : (
             <>
               <Pressable
-                style={({ pressed }) => [styles.actionBtn, pressed && { opacity: 0.6 }]}
+                style={({ pressed }) => [s.actionBtn, pressed && { opacity: 0.6 }]}
                 onPress={() => onEdit(cat)}
                 hitSlop={8}
               >
                 <Text style={{ fontSize: 15 }}>✏️</Text>
               </Pressable>
               <Pressable
-                style={({ pressed }) => [styles.actionBtn, pressed && { opacity: 0.6 }]}
+                style={({ pressed }) => [s.actionBtn, pressed && { opacity: 0.6 }]}
                 onPress={() => onDelete(cat)}
                 hitSlop={8}
               >
@@ -129,7 +131,7 @@ function CategoryRow({
               </Pressable>
             </>
           )}
-          <Animated.Text style={[styles.chevron, { color: colors.textTertiary }, chevronStyle]}>
+          <Animated.Text style={[s.chevron, { color: colors.textTertiary }, chevronStyle]}>
             ›
           </Animated.Text>
         </View>
@@ -137,28 +139,27 @@ function CategoryRow({
 
       {/* Subcategories (shown when expanded) */}
       {expanded && (
-        <Animated.View style={[styles.subSection, subStyle]}>
-          <View style={[styles.subDivider, { backgroundColor: colors.border }]} />
+        <Animated.View style={[s.subSection, subStyle]}>
+          <View style={[s.subDivider, { backgroundColor: colors.border }]} />
 
           {subcategories.map((sub) => (
-            <View key={sub.id} style={styles.subRow}>
-              <View style={[styles.subIndent, { backgroundColor: cat.color + '40' }]} />
-              <View style={[styles.iconBubbleSm, { backgroundColor: sub.color + '22' }]}>
-                <Text style={styles.iconEmojiSm}>{sub.icono}</Text>
+            <View key={sub.id} style={s.subRow}>
+              <View style={[s.iconBubbleSm, { backgroundColor: sub.color + '22' }]}>
+                <Text style={s.iconEmojiSm}>{sub.icono}</Text>
               </View>
-              <Text style={[styles.subName, { color: colors.textPrimary }]} numberOfLines={1}>
+              <Text style={[s.subName, { color: colors.textPrimary }]} numberOfLines={1}>
                 {sub.nombre}
               </Text>
-              <View style={styles.catActions}>
+              <View style={s.catActions}>
                 <Pressable
-                  style={({ pressed }) => [styles.actionBtn, pressed && { opacity: 0.6 }]}
+                  style={({ pressed }) => [s.actionBtn, pressed && { opacity: 0.6 }]}
                   onPress={() => onEditSub(sub)}
                   hitSlop={8}
                 >
                   <Text style={{ fontSize: 13 }}>✏️</Text>
                 </Pressable>
                 <Pressable
-                  style={({ pressed }) => [styles.actionBtn, pressed && { opacity: 0.6 }]}
+                  style={({ pressed }) => [s.actionBtn, pressed && { opacity: 0.6 }]}
                   onPress={() => onDeleteSub(sub)}
                   hitSlop={8}
                 >
@@ -171,14 +172,14 @@ function CategoryRow({
           {/* Add subcategory button */}
           <Pressable
             style={({ pressed }) => [
-              styles.addSubBtn,
+              s.addSubBtn,
               { borderColor: cat.color + '55' },
               pressed && { opacity: 0.6 },
             ]}
             onPress={() => onAddSub(cat.id)}
           >
-            <Text style={[styles.addSubIcon, { color: cat.color }]}>+</Text>
-            <Text style={[styles.addSubText, { color: cat.color }]}>Agregar subcategoría</Text>
+            <Text style={[s.addSubIcon, { color: cat.color }]}>+</Text>
+            <Text style={[s.addSubText, { color: cat.color }]}>Agregar subcategoría</Text>
           </Pressable>
         </Animated.View>
       )}
@@ -364,6 +365,8 @@ export default function CategoriesScreen() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<FilterTab>('egreso');
   const [loading, setLoading] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<{ cat: Category; isSub: boolean } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
@@ -522,35 +525,32 @@ export default function CategoriesScreen() {
 
   function confirmDelete(cat: Category, isSub: boolean) {
     haptics.error();
-    Alert.alert(
-      `Eliminar ${isSub ? 'subcategoría' : 'categoría'}`,
-      `¿Eliminar "${cat.nombre}"?${!isSub ? '\n\nTambién se eliminarán sus subcategorías.' : ''}`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await CategoryService.delete(cat.id);
-              if (isSub) {
-                setEntries(prev =>
-                  prev.map(e => ({
-                    ...e,
-                    subcategories: e.subcategories.filter(s => s.id !== cat.id),
-                  })),
-                );
-              } else {
-                setEntries(prev => prev.filter(e => e.cat.id !== cat.id));
-              }
-              showToast('Eliminado', 'success');
-            } catch {
-              showToast('No se pudo eliminar', 'error');
-            }
-          },
-        },
-      ],
-    );
+    setDeleteTarget({ cat, isSub });
+  }
+
+  async function performDelete() {
+    if (!deleteTarget) return;
+    const { cat, isSub } = deleteTarget;
+    setIsDeleting(true);
+    try {
+      await CategoryService.delete(cat.id);
+      if (isSub) {
+        setEntries(prev =>
+          prev.map(e => ({
+            ...e,
+            subcategories: e.subcategories.filter(s => s.id !== cat.id),
+          })),
+        );
+      } else {
+        setEntries(prev => prev.filter(e => e.cat.id !== cat.id));
+      }
+      showToast('Eliminado', 'success');
+      setDeleteTarget(null);
+    } catch {
+      showToast('No se pudo eliminar', 'error');
+    } finally {
+      setIsDeleting(false);
+    }
   }
 
   // ── Filtered data ─────────────────────────────────────────────────────────
@@ -568,7 +568,7 @@ export default function CategoriesScreen() {
   return (
     <View style={[s.root, { backgroundColor: colors.background }]}>
       {/* Header */}
-      <View style={[s.header, { paddingTop: insets.top + 12, borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
+      <View style={[s.header, { paddingTop: insets.top + 48, borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
         <Pressable onPress={() => router.back()} hitSlop={8}>
           <Text style={[s.back, { color: colors.primary }]}>← Volver</Text>
         </Pressable>
@@ -686,6 +686,17 @@ export default function CategoriesScreen() {
         onSave={handleSave}
         onClose={() => setModalVisible(false)}
       />
+
+      <ConfirmDialog
+        visible={!!deleteTarget}
+        title={`Eliminar ${deleteTarget?.isSub ? 'subcategoría' : 'categoría'}`}
+        message={`¿Eliminar "${deleteTarget?.cat.nombre}"?${deleteTarget && !deleteTarget.isSub ? '\n\nTambién se eliminarán sus subcategorías.' : ''}`}
+        confirmLabel="Eliminar"
+        destructive
+        loading={isDeleting}
+        onConfirm={performDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </View>
   );
 }
@@ -784,7 +795,6 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       paddingVertical: 8,
       gap: 8,
     },
-    subIndent: { width: 3, height: '100%', borderRadius: 2, position: 'absolute', left: 12 },
     iconBubbleSm: {
       width: 34,
       height: 34,

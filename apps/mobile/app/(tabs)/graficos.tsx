@@ -9,15 +9,19 @@ import {
 import { useFocusEffect } from 'expo-router';
 import { Spinner } from '@/src/components/ui/Spinner';
 
+import Animated, { Easing, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+
 import { formatCurrency, getLast6MonthRanges } from '@fiaka/shared';
 
 import { TransactionsService } from '@/src/services/transactions.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import { DonutChart, DONUT_COLORS } from '@/src/components/ui/DonutChart';
 
 type MonthData = { label: string; ingresos: number; egresos: number; monthNum: number; year: number };
 type CategoryItem = { nombre: string; icono: string; color: string; total: number };
+type ViewMode = 'ambos' | 'ingreso' | 'egreso';
 
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
@@ -32,6 +36,9 @@ export default function GraficosScreen() {
   const [selBarIndex, setSelBarIndex] = useState<number | null>(null);
   const [isLoadingChart, setIsLoadingChart] = useState(true);
   const [isLoadingBreakdown, setIsLoadingBreakdown] = useState(true);
+  const [viewMode, setViewMode] = useState<ViewMode>('ambos');
+
+  const donutProgress = useSharedValue(0);
 
   const currency = user?.moneda_preferida ?? 'ARS';
 
@@ -64,6 +71,8 @@ export default function GraficosScreen() {
         user.id, now.getFullYear(), now.getMonth() + 1, breakdownTipo
       );
       setBreakdown(data);
+      donutProgress.value = 0;
+      donutProgress.value = withDelay(150, withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) }));
     } catch { /* silent */ }
     finally { setIsLoadingBreakdown(false); }
   }, [user, breakdownTipo]);
@@ -85,6 +94,20 @@ export default function GraficosScreen() {
     : null;
 
   const totalBreakdown = breakdown.reduce((s, c) => s + c.total, 0);
+
+  // Pico: mes con más egresos de los últimos 6
+  const peakMonth = monthlyData.reduce<MonthData | null>((max, m) => {
+    if (!max || m.egresos > max.egresos) return m;
+    return max;
+  }, null);
+
+  // Proyección del mes actual, según el ritmo de gasto diario
+  const currentMonthData = monthlyData[monthlyData.length - 1];
+  const daysInCurrentMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const daysElapsed = now.getDate();
+  const projection = currentMonthData && currentMonthData.egresos > 0 && daysElapsed >= 3 && daysElapsed < daysInCurrentMonth
+    ? Math.round((currentMonthData.egresos / daysElapsed) * daysInCurrentMonth)
+    : null;
 
   const s = styles(colors);
 
@@ -135,12 +158,46 @@ export default function GraficosScreen() {
 
       {/* Gráfico de barras */}
       <View style={[s.card, { backgroundColor: colors.surface }]}>
+        {/* Título y toggle en filas separadas: el selector de 3 opciones es
+            demasiado ancho para compartir fila y partía el título en dos. */}
         <Text style={[Typography.headingSmall, { color: colors.textPrimary, marginBottom: Spacing[1] }]}>
           Últimos 6 meses
         </Text>
-        <Text style={[Typography.caption, { color: colors.textTertiary, marginBottom: Spacing[4] }]}>
+        <Text style={[Typography.caption, { color: colors.textTertiary, marginBottom: Spacing[3] }]}>
           Tocá una barra para ver el detalle
         </Text>
+        <View style={[s.tipoPicker, s.tipoPickerFull]}>
+          {([
+            { value: 'ambos' as const, label: 'Ambos' },
+            { value: 'ingreso' as const, label: 'Ingresos' },
+            { value: 'egreso' as const, label: 'Egresos' },
+          ]).map((opt) => (
+            <Pressable
+              key={opt.value}
+              style={[s.tipoBtn, s.tipoBtnFlex, viewMode === opt.value && { backgroundColor: colors.primary }]}
+              onPress={() => setViewMode(opt.value)}
+            >
+              <Text style={[Typography.caption, { color: viewMode === opt.value ? '#fff' : colors.textSecondary }]}>
+                {opt.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {(peakMonth || projection !== null) && (
+          <View style={s.insightsRow}>
+            {peakMonth && (
+              <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                📈 Pico de gasto: <Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{peakMonth.label}</Text>
+              </Text>
+            )}
+            {projection !== null && (
+              <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                🔮 Proyección del mes: <Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{formatCurrency(projection, currency)}</Text>
+              </Text>
+            )}
+          </View>
+        )}
 
         {isLoadingChart ? (
           <View style={{ height: BAR_MAX + 40, justifyContent: 'center', alignItems: 'center' }}>
@@ -158,14 +215,18 @@ export default function GraficosScreen() {
                   activeOpacity={0.8}
                 >
                   <View style={s.bars}>
-                    <View style={[s.bar, {
-                      height: Math.max((month.ingresos / maxValue) * BAR_MAX, 4),
-                      backgroundColor: isSelected ? colors.income : colors.income + 'BB',
-                    }]} />
-                    <View style={[s.bar, {
-                      height: Math.max((month.egresos / maxValue) * BAR_MAX, 4),
-                      backgroundColor: isSelected ? colors.expense : colors.expense + 'BB',
-                    }]} />
+                    {viewMode !== 'egreso' && (
+                      <View style={[s.bar, {
+                        height: Math.max((month.ingresos / maxValue) * BAR_MAX, 4),
+                        backgroundColor: isSelected ? colors.income : colors.income + 'BB',
+                      }]} />
+                    )}
+                    {viewMode !== 'ingreso' && (
+                      <View style={[s.bar, {
+                        height: Math.max((month.egresos / maxValue) * BAR_MAX, 4),
+                        backgroundColor: isSelected ? colors.expense : colors.expense + 'BB',
+                      }]} />
+                    )}
                   </View>
                   <Text style={[Typography.caption, { color: isSelected ? colors.primary : colors.textTertiary }]}>
                     {month.label}
@@ -177,14 +238,18 @@ export default function GraficosScreen() {
         )}
 
         <View style={s.legend}>
-          <View style={s.legendItem}>
-            <View style={[s.legendDot, { backgroundColor: colors.income }]} />
-            <Text style={[Typography.caption, { color: colors.textSecondary }]}>Ingresos</Text>
-          </View>
-          <View style={s.legendItem}>
-            <View style={[s.legendDot, { backgroundColor: colors.expense }]} />
-            <Text style={[Typography.caption, { color: colors.textSecondary }]}>Egresos</Text>
-          </View>
+          {viewMode !== 'egreso' && (
+            <View style={s.legendItem}>
+              <View style={[s.legendDot, { backgroundColor: colors.income }]} />
+              <Text style={[Typography.caption, { color: colors.textSecondary }]}>Ingresos</Text>
+            </View>
+          )}
+          {viewMode !== 'ingreso' && (
+            <View style={s.legendItem}>
+              <View style={[s.legendDot, { backgroundColor: colors.expense }]} />
+              <Text style={[Typography.caption, { color: colors.textSecondary }]}>Egresos</Text>
+            </View>
+          )}
         </View>
       </View>
 
@@ -221,6 +286,9 @@ export default function GraficosScreen() {
           </View>
         ) : (
           <View style={{ gap: Spacing[3], marginTop: Spacing[3] }}>
+            <View style={s.donutWrap}>
+              <DonutChart data={breakdown} progress={donutProgress} trackColor={colors.border} size={110} strokeWidth={16} />
+            </View>
             {breakdown.map((cat, i) => {
               const pct = totalBreakdown > 0 ? cat.total / totalBreakdown : 0;
               return (
@@ -266,7 +334,7 @@ export default function GraficosScreen() {
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    content: { padding: Spacing[4], gap: Spacing[4], paddingBottom: 24 },
+    content: { padding: Spacing[4], paddingTop: Spacing[12], gap: Spacing[4], paddingBottom: 24 },
 
     summaryCard: {
       borderRadius: BorderRadius.xl,
@@ -278,6 +346,11 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     summaryDivider: { width: 1, backgroundColor: 'rgba(255,255,255,0.2)' },
 
     card: { borderRadius: BorderRadius.xl, padding: Spacing[4], ...Shadow.sm },
+
+    insightsRow: { gap: Spacing[2], marginTop: Spacing[3], marginBottom: Spacing[2] },
+    tipoPickerFull: { alignSelf: 'stretch' },
+    tipoBtnFlex: { flex: 1, alignItems: 'center' },
+    donutWrap: { alignItems: 'center', marginBottom: Spacing[2] },
 
     barChart: {
       flexDirection: 'row',

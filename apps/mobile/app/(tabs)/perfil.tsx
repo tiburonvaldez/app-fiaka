@@ -5,13 +5,13 @@ import {
   ScrollView,
   StyleSheet,
   Pressable,
-  Alert,
   Switch,
   Modal,
   TextInput,
   Share,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
 import { useRouter } from 'expo-router';
 
@@ -25,6 +25,7 @@ import { useThemeStore } from '@/src/stores/theme.store';
 import { useSyncStore } from '@/src/stores/sync.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import { notifyError, notifySuccess } from '@/src/utils/notify';
 import type { Currency, User, NotificationsConfig } from '@fiaka/shared';
 
 const CURRENCIES: Array<{ value: Currency; label: string; flag: string; symbol: string }> = [
@@ -88,6 +89,12 @@ export default function PerfilScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSavingPassword, setIsSavingPassword] = useState(false);
 
+  const [showRegenerateConfirm, setShowRegenerateConfirm] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [showDeleteStep1, setShowDeleteStep1] = useState(false);
+  const [showDeleteStep2, setShowDeleteStep2] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+
   const isAdmin = currentHousehold?.admin_user_id === user?.id;
 
   async function handleSaveName() {
@@ -98,7 +105,7 @@ export default function PerfilScreen() {
       setUser(updated as User);
       setShowEditName(false);
     } catch {
-      Alert.alert('Error', 'No se pudo actualizar el nombre');
+      notifyError('No se pudo actualizar el nombre');
     } finally {
       setIsSavingName(false);
     }
@@ -112,7 +119,7 @@ export default function PerfilScreen() {
       setUser(updated as User);
       setShowCurrency(false);
     } catch {
-      Alert.alert('Error', 'No se pudo actualizar la moneda');
+      notifyError('No se pudo actualizar la moneda');
     } finally {
       setIsSavingCurrency(false);
     }
@@ -125,10 +132,7 @@ export default function PerfilScreen() {
     if (newValue) {
       const ok = await AuthService.authenticateWithBiometrics();
       if (!ok) {
-        Alert.alert(
-          'No disponible',
-          'Tu dispositivo no soporta autenticación biométrica o no tenés huellas registradas.'
-        );
+        notifyError('Tu dispositivo no soporta autenticación biométrica o no tenés huellas registradas');
         return;
       }
     }
@@ -137,18 +141,18 @@ export default function PerfilScreen() {
       const updated = await UserService.updateProfile(user.id, { biometrico_activo: newValue });
       setUser(updated as User);
     } catch {
-      Alert.alert('Error', 'No se pudo actualizar la configuración');
+      notifyError('No se pudo actualizar la configuración');
     }
   }
 
   async function handleSavePassword() {
     if (!newPassword || !confirmPassword) return;
     if (newPassword.length < 8) {
-      Alert.alert('Contraseña muy corta', 'Debe tener al menos 8 caracteres');
+      notifyError('La contraseña debe tener al menos 8 caracteres');
       return;
     }
     if (newPassword !== confirmPassword) {
-      Alert.alert('Las contraseñas no coinciden', 'Verificá que ambas contraseñas sean iguales');
+      notifyError('Las contraseñas no coinciden');
       return;
     }
     setIsSavingPassword(true);
@@ -157,9 +161,9 @@ export default function PerfilScreen() {
       setShowPassword(false);
       setNewPassword('');
       setConfirmPassword('');
-      Alert.alert('Contraseña actualizada', 'Tu contraseña fue cambiada correctamente');
+      notifySuccess('Tu contraseña fue cambiada correctamente');
     } catch {
-      Alert.alert('Error', 'No se pudo cambiar la contraseña');
+      notifyError('No se pudo cambiar la contraseña');
     } finally {
       setIsSavingPassword(false);
     }
@@ -172,81 +176,53 @@ export default function PerfilScreen() {
     });
   }
 
-  async function handleRegenerateCode() {
+  function handleRegenerateCode() {
     if (!currentHousehold) return;
-    Alert.alert(
-      'Regenerar código',
-      'El código actual dejará de funcionar. Los miembros ya aprobados no se verán afectados.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Regenerar',
-          onPress: async () => {
-            setIsRegenerating(true);
-            try {
-              const updated = await HouseholdService.regenerateInviteCode(currentHousehold.id);
-              setCurrentHousehold(updated);
-            } catch {
-              Alert.alert('Error', 'No se pudo regenerar el código');
-            } finally {
-              setIsRegenerating(false);
-            }
-          },
-        },
-      ]
-    );
+    setShowRegenerateConfirm(true);
   }
 
-  async function handleLogout() {
-    Alert.alert('Cerrar sesión', '¿Estás seguro?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Cerrar sesión',
-        style: 'destructive',
-        onPress: async () => {
-          setIsLoggingOut(true);
-          try {
-            await AuthService.signOut();
-          } finally {
-            setIsLoggingOut(false);
-          }
-        },
-      },
-    ]);
+  async function confirmRegenerateCode() {
+    if (!currentHousehold) return;
+    setIsRegenerating(true);
+    try {
+      const updated = await HouseholdService.regenerateInviteCode(currentHousehold.id);
+      setCurrentHousehold(updated);
+      setShowRegenerateConfirm(false);
+    } catch {
+      notifyError('No se pudo regenerar el código');
+    } finally {
+      setIsRegenerating(false);
+    }
+  }
+
+  function handleLogout() {
+    setShowLogoutConfirm(true);
+  }
+
+  async function confirmLogout() {
+    setIsLoggingOut(true);
+    try {
+      await AuthService.signOut();
+    } finally {
+      setIsLoggingOut(false);
+      setShowLogoutConfirm(false);
+    }
   }
 
   function handleDeleteAccount() {
-    Alert.alert(
-      'Eliminar cuenta',
-      'Esta acción es irreversible. Tus datos serán eliminados permanentemente.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar cuenta',
-          style: 'destructive',
-          onPress: () => {
-            Alert.alert(
-              'Confirmar eliminación',
-              '¿Estás completamente seguro? No podrás recuperar tu cuenta.',
-              [
-                { text: 'Cancelar', style: 'cancel' },
-                {
-                  text: 'Sí, eliminar',
-                  style: 'destructive',
-                  onPress: async () => {
-                    try {
-                      await UserService.softDeleteAccount(user!.id);
-                    } catch {
-                      Alert.alert('Error', 'No se pudo eliminar la cuenta');
-                    }
-                  },
-                },
-              ]
-            );
-          },
-        },
-      ]
-    );
+    setShowDeleteStep1(true);
+  }
+
+  async function confirmDeleteAccount() {
+    setIsDeletingAccount(true);
+    try {
+      await UserService.softDeleteAccount(user!.id);
+      setShowDeleteStep2(false);
+    } catch {
+      notifyError('No se pudo eliminar la cuenta');
+    } finally {
+      setIsDeletingAccount(false);
+    }
   }
 
   const s = styles(colors);
@@ -647,6 +623,48 @@ export default function PerfilScreen() {
           </View>
         </View>
       </Modal>
+
+      <ConfirmDialog
+        visible={showRegenerateConfirm}
+        title="Regenerar código"
+        message="El código actual dejará de funcionar. Los miembros ya aprobados no se verán afectados."
+        confirmLabel="Regenerar"
+        loading={isRegenerating}
+        onConfirm={confirmRegenerateCode}
+        onCancel={() => setShowRegenerateConfirm(false)}
+      />
+
+      <ConfirmDialog
+        visible={showLogoutConfirm}
+        title="Cerrar sesión"
+        message="¿Estás seguro?"
+        confirmLabel="Cerrar sesión"
+        destructive
+        loading={isLoggingOut}
+        onConfirm={confirmLogout}
+        onCancel={() => setShowLogoutConfirm(false)}
+      />
+
+      <ConfirmDialog
+        visible={showDeleteStep1}
+        title="Eliminar cuenta"
+        message="Esta acción es irreversible. Tus datos serán eliminados permanentemente."
+        confirmLabel="Eliminar cuenta"
+        destructive
+        onConfirm={() => { setShowDeleteStep1(false); setShowDeleteStep2(true); }}
+        onCancel={() => setShowDeleteStep1(false)}
+      />
+
+      <ConfirmDialog
+        visible={showDeleteStep2}
+        title="Confirmar eliminación"
+        message="¿Estás completamente seguro? No podrás recuperar tu cuenta."
+        confirmLabel="Sí, eliminar"
+        destructive
+        loading={isDeletingAccount}
+        onConfirm={confirmDeleteAccount}
+        onCancel={() => setShowDeleteStep2(false)}
+      />
     </>
   );
 }
@@ -707,7 +725,7 @@ const s_row = (colors: ReturnType<typeof useTheme>['colors'], isLast?: boolean) 
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    content: { padding: Spacing[4], paddingBottom: 48 },
+    content: { padding: Spacing[4], paddingTop: Spacing[12], paddingBottom: 48 },
 
     profileCard: {
       borderRadius: 20,

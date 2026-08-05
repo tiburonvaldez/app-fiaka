@@ -18,7 +18,8 @@ export const TransactionsService = {
   async getPersonal(userId: string, params?: { from?: string; to?: string; limit?: number }) {
     let query = supabase
       .from('transactions')
-      .select('*, categories(nombre, icono, color)')
+      // installment_plans se trae para poder mostrar el progreso "3/12" en la lista.
+      .select('*, categories(nombre, icono, color), installment_plans(cantidad_cuotas)')
       .eq('user_id', userId)
       .is('deleted_at', null)
       .order('fecha', { ascending: false });
@@ -59,6 +60,17 @@ export const TransactionsService = {
     const { data, error } = await query;
     if (error) throw error;
     return data ?? [];
+  },
+
+  async getById(id: string) {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) throw error;
+    return data;
   },
 
   async create(input: CreateTransactionInput, userId: string) {
@@ -203,24 +215,26 @@ export const TransactionsService = {
 
     if (error) throw error;
 
-    const map = new Map<string, { nombre: string; icono: string; color: string; total: number }>();
-    for (const t of data ?? []) {
-      const cat = t.categories as { id: string; nombre: string; icono: string; color: string } | null;
-      const key = cat?.id ?? 'sin-categoria';
-      const existing = map.get(key);
-      if (existing) {
-        existing.total += t.monto;
-      } else {
-        map.set(key, {
-          nombre: cat?.nombre ?? 'Sin categoría',
-          icono: cat?.icono ?? '❓',
-          color: cat?.color ?? '#94A3B8',
-          total: t.monto,
-        });
-      }
-    }
+    return groupByCategory(data ?? []);
+  },
 
-    return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  async getHouseholdCategoryBreakdown(householdId: string, year: number, month: number, tipo: 'ingreso' | 'egreso') {
+    const from = `${year}-${String(month).padStart(2, '0')}-01`;
+    const lastDay = new Date(year, month, 0).getDate();
+    const to = `${year}-${String(month).padStart(2, '0')}-${lastDay}`;
+
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('monto, categories(id, nombre, icono, color)')
+      .eq('household_id', householdId)
+      .eq('tipo', tipo)
+      .is('deleted_at', null)
+      .gte('fecha', from)
+      .lte('fecha', to);
+
+    if (error) throw error;
+
+    return groupByCategory(data ?? []);
   },
 
   async getMonthSummary(userId: string, year: number, month: number) {
@@ -238,18 +252,78 @@ export const TransactionsService = {
 
     if (error) throw error;
 
-    const summary = (data ?? []).reduce(
-      (acc, t) => {
-        if (t.tipo === 'ingreso') acc.totalIngresos += t.monto;
-        else acc.totalEgresos += t.monto;
-        return acc;
-      },
-      { totalIngresos: 0, totalEgresos: 0 }
-    );
+    return summarize(data ?? []);
+  },
 
-    return {
-      ...summary,
-      balance: summary.totalIngresos - summary.totalEgresos,
-    };
+  async getHouseholdMonthSummary(householdId: string, year: number, month: number) {
+    const from = `${year}-${String(month).padStart(2, '0')}-01`;
+    const lastDay = new Date(year, month, 0).getDate();
+    const to = `${year}-${String(month).padStart(2, '0')}-${lastDay}`;
+
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('tipo, monto')
+      .eq('household_id', householdId)
+      .is('deleted_at', null)
+      .gte('fecha', from)
+      .lte('fecha', to);
+
+    if (error) throw error;
+
+    return summarize(data ?? []);
+  },
+
+  async getHouseholdRecent(householdId: string, limit = 5) {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('id, tipo, monto, moneda, descripcion, fecha, categories(nombre, icono, color)')
+      .eq('household_id', householdId)
+      .is('deleted_at', null)
+      .order('fecha', { ascending: false })
+      .limit(limit);
+
+    if (error) throw error;
+    return data ?? [];
   },
 };
+
+type CategoryBreakdownRow = {
+  monto: number;
+  categories: { id: string; nombre: string; icono: string; color: string } | null;
+};
+
+function groupByCategory(rows: CategoryBreakdownRow[]) {
+  const map = new Map<string, { nombre: string; icono: string; color: string; total: number }>();
+  for (const t of rows) {
+    const cat = t.categories;
+    const key = cat?.id ?? 'sin-categoria';
+    const existing = map.get(key);
+    if (existing) {
+      existing.total += t.monto;
+    } else {
+      map.set(key, {
+        nombre: cat?.nombre ?? 'Sin categoría',
+        icono: cat?.icono ?? '❓',
+        color: cat?.color ?? '#94A3B8',
+        total: t.monto,
+      });
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => b.total - a.total);
+}
+
+function summarize(rows: Array<{ tipo: string; monto: number }>) {
+  const summary = rows.reduce(
+    (acc, t) => {
+      if (t.tipo === 'ingreso') acc.totalIngresos += t.monto;
+      else acc.totalEgresos += t.monto;
+      return acc;
+    },
+    { totalIngresos: 0, totalEgresos: 0 }
+  );
+
+  return {
+    ...summary,
+    balance: summary.totalIngresos - summary.totalEgresos,
+  };
+}

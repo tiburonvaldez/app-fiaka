@@ -12,8 +12,93 @@ Available gstack skills:
 ## Estado actual del proyecto
 **Etapa:** MVP completo y funcional — bugs críticos resueltos, app lista para testing real
 **Última QA session (2026-06-06/07):** Todos los bugs críticos corregidos. App funciona correctamente en web.
+**Build nativo Android (2026-07-28):** Primera vez que la app corre en un dispositivo físico (Samsung Galaxy A14 5G) sin crashear — ver "Sesión de build nativo Android" abajo.
+**QA en vivo + rediseño (2026-07-28/30):** Pase completo sobre el dispositivo físico guiado por `Fiaka_APP_V1.2.docx` — bugs críticos resueltos, Home/tab bar/sidebar/onboarding rediseñados, edición de transacciones agregada. Ver "Sesión de QA + rediseño en dispositivo" abajo. Queda pendiente: rediseño de Gráficos, blur en tab bar, y varios ítems menores listados ahí.
 
 ## Fixes aplicados (NO revertir)
+
+### Sesión de build nativo Android (2026-07-28)
+- **`patches/@react-navigation+native-stack+7.14.12.patch`** (vía `patch-package`, `postinstall` en `package.json` raíz) — Neutraliza `onHeaderHeightChange` (forzado a `undefined`) en `NativeStackView.native.js`. Bajo RN 0.81.5 + React 19 + Fabric, el `Animated.event(...)` que esa librería construye para trackear la altura del header crashea con `Expected onHeaderHeightChange listener to be a function`. Fiaka nunca usa `useHeaderHeight` (siempre `headerShown: false`), así que es seguro.
+- **`apps/mobile/src/polyfills.js`** — Eliminado el bloque "Fix 1" (`__FUSEBOX_REACT_DEVTOOLS_DISPATCHER__` / `__REACT_DEVTOOLS_GLOBAL_HOOK__`). Era un workaround de una versión vieja de RN/Expo; bajo RN 0.81.5 choca con `setUpFuseboxReactDevToolsDispatcher.js` (que define ese global como `configurable:false, writable:false`) y provoca `TypeError: property is not writable`, tumbando la carga de `_layout.tsx`.
+- **`apps/mobile/metro.config.js`** — `FORCE_FROM_MOBILE` ahora incluye `'react-native'` (antes solo `react-native-screens`/`react-native-safe-area-context`). Causa: quedó una copia duplicada y vieja de `react-native@0.79.6` en la raíz del monorepo (previa a la migración a SDK 54). `react-native-gesture-handler` solo existe en la raíz (nunca se hoisteó a `apps/mobile`), así que sus imports internos de `react-native` resolvían contra esa copia vieja — dos runtimes de RN corriendo a la vez, cada uno pisando el mismo global no configurable. Si en el futuro aparecen crashes similares de "property is not writable" o dobles inicializaciones, sospechar primero de otro paquete hoisteado solo en la raíz.
+
+### Metro se cae después de cada build nativo (Windows) — 2026-07-30
+Síntoma: el dev server muere solo y la app queda clavada en el splash. En el log de Metro:
+`Error: UNKNOWN: unknown error, lstat '...\node_modules\expo-constants\android\build\generated\assets\expo-constants\?\...'`
+Causa: Gradle deja artefactos dentro de los `android/build` de los propios `node_modules`, y en Windows algunos de esos paths salen con un `?` (nombre inválido). El watcher de Metro hace `lstat` sobre ellos y explota, tumbando el server.
+Fix aplicado: `config.resolver.blockList` en `apps/mobile/metro.config.js` excluyendo `android/build`, `android/.cxx`, `android/.gradle` e `ios/build`. Nada de eso hace falta para el bundle de JS.
+Si vuelve a pasar, revisar que el `blockList` siga ahí antes de buscar otra causa.
+
+### Sesión de QA + rediseño en dispositivo (2026-07-28/30)
+Pase completo de QA en vivo sobre el Samsung Galaxy A14 5G, guiado por `Fiaka_APP_V1.2.docx`. Bugs críticos, rediseño de Home/tab bar/sidebar/onboarding, y feature de edición de transacciones.
+
+**Bugs críticos:**
+- `(tabs)/_layout.tsx` — el overlay oscuro del FAB se renderizaba DESPUÉS de `<CustomTabBar />`, interceptando todos los taps del FAB. Reordenado para que el overlay vaya antes.
+- `(tabs)/index.tsx` — el toggle Personal/Hogar no releía datos al cambiar de contexto; `loadData()` ahora rama sobre `isHouseholdContext`.
+- `transaction/[id].tsx` — el detalle de transacción no abría por un `select('payment_methods(nombre, icono)')` con una columna (`icono`) que no existe en esa tabla (solo tiene `nombre`/`tipo`). No era un problema de RLS.
+- `useAuth.ts` — bug de arquitectura: el flag local de onboarding en AsyncStorage pisaba la verdad del servidor (`users.onboarding_completado`) de forma incondicional. Un dispositivo que ya completó onboarding una vez lo saltaba para siempre aunque el servidor dijera lo contrario. Ahora el AsyncStorage solo se usa como fallback si el fetch del perfil falla.
+- `categories/index.tsx` — la lista de categorías se veía rota (bandas apiladas en vez de filas) porque `CategoryRow` referenciaba `styles.catRow` directamente, pero `styles` es una función (`(colors) => StyleSheet.create(...)`), no el objeto ya resuelto. Se resuelve con `useMemo(() => styles(colors), [colors])` dentro del componente.
+- Notificaciones: la campanita no llevaba a ningún lado — se creó `app/notifications.tsx` (stub) y se conectó.
+
+**Rediseño de Home (`(tabs)/index.tsx`):**
+- Reemplazado el gráfico de barras "Últimos 6 meses" por un slider de 2 páginas con donas SVG animadas: "Egresos por categoría" e "Ingresos por categoría" (usa `react-native-svg`, agregado a `FORCE_FROM_MOBILE` en `metro.config.js` por el mismo problema de hoisting documentado arriba).
+- Carrusel de insights con dots de paginación; incluye una tarjeta de proyección ("A este ritmo vas a gastar $X") a partir del día 3 del mes.
+- Promedio diario de gasto debajo de la dona de egresos.
+- Formato de montos con "." de miles en los inputs.
+
+**Tab bar y navegación (`CustomTabBar.tsx`, `(tabs)/_layout.tsx`):**
+- Rediseño completo: solo íconos (sin texto), barra e íconos más grandes, indicador deslizante (en vez de un punto por tab) que se anima entre posiciones, FAB central elevado con halo. Iterado varias veces sobre tamaño/posición del FAB hasta quedar centrado — fórmula final: `marginTop: -(ISLAND_HEIGHT/2)` con `FAB_SIZE=62 < ISLAND_HEIGHT=68` (sin offsets manuales "a ojo").
+- Swipe entre tabs (Inicio↔Movimientos↔Hogar↔Presupuestos, salteando el FAB) vía `Gesture.Pan()` en `_layout.tsx`.
+- **`src/utils/swipeExclusionZones.ts`** (nuevo) — el gesto de swipe-entre-tabs competía con los ScrollViews horizontales internos (carrusel de insights, slider de donas) y te mandaba a otra pestaña en vez de pasar de tarjeta. Se resuelve con un shared value de Reanimated (`makeMutable`, no un objeto JS plano — necesita sincronizarse entre el JS thread que mide el layout y el UI thread donde corre el gesture worklet) que guarda las zonas de exclusión registradas por cada carrusel; el gesto de swipe llama `stateManager.fail()` en `onTouchesDown` si el toque arranca dentro de una zona registrada. Cualquier ScrollView horizontal nuevo dentro de un tab debe registrar su rect con `registerSwipeExclusionZone` al montar y desregistrarlo al desmontar, o el swipe de tabs se lo va a robar.
+
+**Sidebar (`Sidebar.tsx`):**
+- Reescrito de `Animated` legacy a `react-native-reanimated`. Primera versión con spring + entrada escalonada por item fue rechazada ("muy malo, nefasto"); versión final es un simple `withTiming` slide, sin animación por item.
+- "Ajustes" separado del resto de la nav, agrupado justo arriba del toggle de modo oscuro.
+
+**Onboarding:**
+- Nuevo paso `onboarding/step-categorias.tsx` reemplaza el viejo `step-finance.tsx` (preguntaba sueldo, eliminado por pedido explícito): multi-select de categorías existentes + creación de categorías propias, y setup de presupuestos (solo si el usuario tiene hogar, porque `budgets` es household-scoped).
+- Tutorial (`step-tutorial.tsx`) reescrito para usar capturas reales de la app (`assets/onboarding/*.png`) en vez de mockups fake hardcodeados.
+  - **Pendiente:** esas capturas tienen datos reales de la cuenta de test (ej. "Sueldo $1.200.000", "Netflix") — hay que reemplazarlas por contenido genérico/anonimizado antes de mostrarlo a usuarios reales.
+
+**Transacciones:**
+- Se puede editar una transacción existente (antes solo se podía borrar y crear de nuevo) — `transaction/new.tsx` acepta `?id=` y precarga los datos; `TransactionsService.update()` ya existía pero no se usaba desde el form.
+
+**Segunda pasada — barrido completo del Word doc (2026-07-30), sin dispositivo conectado desde la mitad en adelante:**
+- **`src/utils/notify.ts`** (nuevo) — `notifyError/notifySuccess/notifyInfo`, wrappers de `useToastStore`. Se reemplazaron TODOS los `Alert.alert` del sistema restantes (~15 archivos) por esto o por `ConfirmDialog` según si era un aviso simple o una confirmación con botones. Los que tenían doble confirmación (eliminar cuenta en `perfil.tsx`) quedaron como dos `ConfirmDialog` encadenados para preservar la fricción original.
+- **`personal.tsx` (Movimientos)** — header propio con botón hamburguesa (antes no tenía forma de abrir el sidebar) y margen corregido. **`historial.tsx` (búsqueda IA)** — se le agregó botón "Volver" (no tenía ninguna forma de salir).
+- **Bug propio que casi se cuela**: `personal.tsx` y `ajustes.tsx` están dentro de `app/(tabs)/`, así que `(tabs)/_layout.tsx` YA les aplica `paddingTop: insets.top` a través del wrapper del `<Slot/>`. Un primer intento de arreglar el margen usando `insets.top + 24` DENTRO de esas pantallas contaba el safe-area dos veces. El patrón correcto para pantallas dentro de `(tabs)/` es un `Spacing[N]` plano (así lo hacen `hogar.tsx`/`presupuestos.tsx`/`papelera.tsx`); pantallas FUERA de `(tabs)/` (`categories`, `payment-methods`, `recurring`, `transaction/*`) sí necesitan `insets.top + N` porque no tienen ese padre.
+- **`src/components/ui/DonutChart.tsx`** (nuevo) — se extrajo la dona SVG animada que estaba duplicada en Home a un componente compartido (`DonutChart` + `DONUT_COLORS`), ahora la usan tanto Home como Gráficos. Acepta `color` por slice (usa el color propio de cada categoría en vez de la paleta genérica, así los segmentos coinciden con los puntos de la leyenda).
+- **`graficos.tsx` — rediseño**: toggle Ambos/Ingresos/Egresos para el gráfico de barras, insight de "pico de gasto" (mes con más egresos de los últimos 6) y de proyección de fin de mes, dona SVG arriba de la lista de categorías (antes solo tenía barras horizontales), margen superior corregido.
+- **`CustomTabBar.tsx` — blur real** (`expo-blur`, recién instalado — **requiere rebuild nativo, no se pudo probar en dispositivo**): el pill ahora usa `BlurView` en vez de un `View` semi-opaco. Al agregarle `overflow:'hidden'` para que el blur respete el borde redondeado, el FAB (que sobresale del pill a propósito vía `marginTop` negativo) se hubiera cortado — se sacó del contenedor con blur y se renderiza como hermano absoluto por encima (`fabWrap`), con un spacer invisible (`fabSpacer`) ocupando su lugar en la fila para no romper el layout de los tabs.
+- **Transición Personal↔Hogar en Home** — crossfade sutil (`contextSwitchOpacity`, dip a 0.35 y vuelta) en todo el contenido que depende de `isHouseholdContext` al cambiar de contexto.
+- **`app.json`** — `splash.backgroundColor` y `android.adaptiveIcon.backgroundColor` estaban en `#2563EB` (azul de una paleta vieja, ni siquiera coincide con `primaryColor`); se actualizaron a la paleta actual (`#FAF7F2` / `#1F5B3A`). El splash real "más elaborado" que pide el doc sigue bloqueado por la falta de assets de marca (ver tabla de assets faltantes más abajo).
+- **`supabase/migrations/20260730000001_seed_default_payment_methods.sql`** — trigger que siembra "Efectivo" y "Débito" al crear un usuario nuevo (aplicada directamente vía MCP). `payment_methods.user_id` es `NOT NULL`, así que a diferencia de categorías no se puede sembrar como filas globales `es_sistema`.
+- **Verificado con `npx tsc --noEmit`** después de cada tanda de cambios — cero errores nuevos introducidos (se comparó contra el baseline de errores preexistentes del repo, que no se tocó).
+
+**Dos bugs propios detectados al verificar en pantalla (2026-07-30, tarde) — ambos introducidos por los cambios de arriba:**
+- **Espaciado colapsado en Home ("está todo amontonado")**: `content` del ScrollView usa `gap: 20`, que en flexbox solo separa **hijos directos**. Al envolver balance/tarjetas/carrusel/presupuestos/movimientos/gráficos en un único `<Animated.View>` para animar la transición Personal↔Hogar, esas 6 secciones pasaron a ser un solo hijo y perdieron ~120px de aire de golpe. **Regla: si envolvés varias secciones de un contenedor con `gap`, el wrapper tiene que repetir ese `gap`.**
+- **`makeMutable` de Reanimated NO es leer-modificar-escribir seguro desde el hilo JS**: `registerSwipeExclusionZone` hacía `zones.value = [...zones.value.filter(...), nuevo]`. Al escribir `.value` y releerlo en la misma tanda sincrónica, **todavía devuelve el valor anterior**, así que registrar dos zonas seguidas (insights y el slider de gráficos, que se miden juntos) hacía que la segunda pisara a la primera — el carrusel de insights quedó permanentemente sin zona y el swipe entre pestañas se lo robaba. Arreglado con un `Record` de JS plano como fuente de verdad y el shared value como espejo que se publica entero (`publish()`). **Nunca hagas read-modify-write sobre un shared value; mantené el estado en JS y empujá el resultado completo.**
+- Además, las zonas guardan coordenadas absolutas de pantalla, así que hay que **re-medirlas en el `onScroll` del ScrollView** (throttle 80ms): `onLayout` no se dispara al desplazarse y la zona queda desfasada apenas scrolleás. Esto hizo que el bug fuera invisible en la primera verificación, hecha con la pantalla recién abierta arriba de todo.
+- `graficos.tsx`: el selector de 3 opciones compartía fila con el título y lo partía en dos líneas ("Últimos 6 / meses"); ahora el título va solo y el toggle ocupa el ancho completo debajo, en tercios iguales.
+
+**Auditoría visual de espaciado, pantalla por pantalla (2026-07-30, noche):**
+Convención de margen superior que quedó unificada en **48px** en toda la app:
+- Pantallas **dentro** de `app/(tabs)/`: `paddingTop: Spacing[12]` a secas — `(tabs)/_layout.tsx` ya aplica `insets.top` en el wrapper del `<Slot/>`. Sumar `insets.top` acá lo cuenta dos veces.
+- Pantallas **fuera** de `(tabs)/` (stack): `paddingTop: insets.top + 48`, porque no tienen ese padre.
+
+Corregidas en esta pasada: `export.tsx` (no tenía margen superior **ni** `useSafeAreaInsets` — el encabezado arrancaba pegado al borde, el peor caso), `(tabs)/perfil.tsx` (la tarjeta verde tocaba la barra de estado), `recurring.tsx` (`+16`), `payment-methods/index.tsx` (`+24`) y `notifications.tsx` (`+12`, y además el "← Volver" se partía en dos líneas por un `backBtn: { width: 60 }` insuficiente → 90, y el spacer del otro extremo ahora usa el mismo estilo para que el título quede realmente centrado).
+- **Ojo con `payment-methods/index.tsx`**: el título va centrado con un `View` absoluto cuyo `top` debe coincidir con el `paddingTop` del header. Si cambiás uno sin el otro, el título se descentra verticalmente.
+- Revisadas y OK sin tocar: Hogar, Presupuestos, Búsqueda IA, Categorías, Papelera, Ajustes, Movimientos.
+
+**Dos hallazgos NO de espaciado — ya resueltos:**
+- `payment_methods`: el trigger de seed solo dispara en `INSERT` de usuarios nuevos, así que las cuentas ya existentes se quedaban sin métodos. **Backfill aplicado** (insert de "Efectivo"/"Débito" para todo usuario sin ninguno). Si en el futuro se agrega otro método por defecto, hay que hacer trigger **y** backfill.
+- `recurring.tsx` — "Mensual · día" sin número. **Mi primer diagnóstico fue incorrecto**: anoté que era un string vacío colándose por el `??`, pero al consultar la base los cinco registros tenían `dia_del_mes` válido (7, 7, 8, 9, 29), y un render de debug confirmó `typeof dia === 'number'`, valor `7`. La causa real era de layout: el texto compartía la fila `metaRow` (`flexWrap`) con las etiquetas de categoría y estado, se aplastaba y el número quedaba recortado — por eso fallaba justo en las filas con día 7 y no en las de 8/9/29, que resolvían distinto el reparto de ancho. `flexShrink: 0` no alcanzó; la solución fue **sacar la línea de recurrencia a su propio renglón**, con el ancho completo. Lección: antes de culpar al dato, verificar el dato.
+
+**Pendiente real (necesita el dispositivo para verificar o iterar):**
+- **Verificar visualmente todo lo de esta segunda pasada** — el celular se bloqueó/desconectó a mitad de sesión y no se pudo volver a probar en pantalla. Nada de esto se vio corriendo.
+- **Rebuild nativo pendiente** para que el blur de la tab bar funcione (`expo-blur` tiene código nativo, como `react-native-svg` en su momento).
+- Ítem #16 del pase de QA (animación de navegación entre pantallas, "ruido" al tocar "ingresos") — no se tocó: es un glitch puntual que hay que reproducir en vivo, no algo para adivinar sin poder ver la pantalla.
+- Mensaje de "con quién se divide el gasto" al elegir Hogar — implementado en `transaction/new.tsx`, pero no verificado en pantalla.
 
 ### Sesión de QA (2026-06-06/07)
 - `graficos.tsx` — Parseo de fechas YYYY-MM-DD sin `new Date()` para evitar UTC offset shift (gráficos mostraban $0)
@@ -60,6 +145,35 @@ Available gstack skills:
 | `KeyboardAvoidingView` crashea | Removido de todas las pantallas de auth |
 | Sidebar bloqueaba toda la UI | Reemplazado `TouchableOpacity` por `Pressable` + `BackHandler` para Android back |
 | `npx expo start --android` falla | El emulador tiene la app nativa instalada, NO Expo Go. Usar `npx expo start` y abrir la app desde el emulador manualmente |
+
+## Spec: tarjetas de crédito, cuotas y recurrencia (definido con el usuario, 2026-07-30)
+
+Decisiones cerradas vía cuestionario. **No re-preguntar esto**, ya está resuelto.
+
+### Tarjetas de crédito
+- Se cargan **dentro de Métodos de pago** (al elegir tipo `credito` se despliegan los campos extra), no en una sección aparte.
+- Campos: **banco**, **marca** (Visa/Master/Amex), **día de cierre**, **día de vencimiento**, **límite**. Explícitamente **NO** se guardan los últimos 4 dígitos ni ningún dato de tarjeta real.
+- **Color automático según el banco** (Santander rojo, Galicia naranja, etc.). Como el usuario tiene varias tarjetas del mismo banco, el **alias es obligatorio** ("Visa sueldo" vs "Visa gastos") — es lo que las distingue, no el color.
+- Alerta de límite con **porcentaje configurable por el usuario** (no fijo en 80% como los presupuestos).
+- Pantalla propia de tarjeta con **resumen del mes + cuotas pendientes**.
+
+### Cuotas
+- **El mes muestra la CUOTA, no el total.** Comprar $1.200.000 en 12 impacta $100.000 en cada mes; la deuda total se ve aparte. Esta es la decisión central: mostrar el total deformaría promedios, proyecciones y presupuestos.
+- Carga: **monto total + cantidad de cuotas**, la app divide. Selector con **botones rápidos 3/6/12 + "otra"**.
+- Interés: **switch "sin interés"**; si tiene interés se carga la **tasa anual (TNA/CFT)**, no el total financiado — cambiado a pedido del usuario: "poner el precio final me parece muy tedioso y algo que no siempre está al alcance". Fiaka calcula cuota y total con sistema francés (`installmentFromAnnualRate` en `packages/shared/src/utils/installments.ts`). El campo `monto_final` en la base sigue existiendo como total ya calculado (se persiste, no se recalcula en cada pantalla), pero el usuario nunca lo tipea directamente.
+- **Se respeta la fecha de cierre real** para decidir a qué CICLO pertenece cada compra (comprar el 28 con cierre el 25 → ciclo siguiente). Pero el mes que Fiaka le asigna a cada cuota es el del **VENCIMIENTO**, no el del cierre — cambiado a pedido del usuario tras explicarle la mecánica: contar el gasto en el mes del cierre desalinea el balance y los presupuestos, porque ahí todavía no salió la plata de verdad. Lógica en `dueMonthOffset()` (`packages/shared/src/utils/installments.ts`): si el día de vencimiento es MENOR que el de cierre (caso típico, ej. cierre 25/vence 10), el pago cae al mes siguiente del cierre; si es mayor o igual, cae en el mismo mes.
+- En las listas, cada cuota se marca con una **etiqueta de progreso "3/12"**.
+- **Pagar el resumen NO suma gasto**: las cuotas ya son el gasto, el pago solo se marca. Evita contar dos veces la misma plata.
+
+### Recurrencia (rehacer de raíz)
+- Hoy es *una fila con un flag* y "Registrar pago" crea una copia suelta → la original queda "Vencida" para siempre y no hay historial. Se reemplaza por **plantilla + ocurrencias con estado** (pendiente / pagada / omitida).
+- Al llegar la fecha, la ocurrencia se crea **pendiente y el usuario confirma**. Una pendiente **no debe contar** en los totales hasta confirmarse.
+- **Mensual es el caso principal**; anual queda como opción secundaria (hay una recurrente anual ya cargada, no romperla).
+
+### Nota de implementación (decidido al analizar el código existente)
+Las cuotas conviene materializarlas como **una transacción por cuota** (con `installment_plan_id` + `cuota_numero`), no como una tabla aparte que haya que sumar por separado: todas las agregaciones existentes (`getMonthSummary`, `getCategoryBreakdown`, presupuestos, gráficos) leen de `transactions`, así que de esta forma funcionan sin tocarlas. Las **ocurrencias de recurrencia sí van en tabla propia**, porque una pendiente no debe impactar los totales hasta que se confirme (recién ahí se crea la transacción).
+
+**Orden acordado:** primero tarjetas + cuotas, después recurrencia.
 
 ## Decisiones de arquitectura
 
@@ -179,6 +293,8 @@ turbo build
 6. `20260605000002_add_missing_user_columns.sql` — columnas `apellido`, `apodo`, `onboarding_completado` en `users`
 7. `20260605000003_fix_category_icons_to_emoji.sql` — íconos de categorías actualizados a emoji reales
 8. `20260605000004_fix_households_select_rls_admin.sql` — SELECT RLS de `households` permite `admin_user_id = auth.uid()`
+9. `20260730000001_seed_default_payment_methods.sql` — trigger `on_user_created_seed_payment_methods`: siembra "Efectivo" y "Débito" al crear un usuario nuevo (`payment_methods.user_id` es NOT NULL, así que —a diferencia de categorías— no se puede sembrar como filas globales `es_sistema`)
+10. `20260730000002_credit_cards_and_installments.sql` — campos de tarjeta de crédito en `payment_methods` (banco, marca, cierre, vencimiento, límite, alerta%, color), tabla `installment_plans` + RLS, y `installment_plan_id`/`cuota_numero` en `transactions`
 
 ## Estado de implementación por paso
 

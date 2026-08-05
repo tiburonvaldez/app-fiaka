@@ -5,11 +5,12 @@ import {
   SectionList,
   StyleSheet,
   Pressable,
-  Alert,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 
 import { formatCurrency } from '@fiaka/shared';
@@ -19,6 +20,7 @@ import type { RecurringTransaction } from '@/src/services/recurring.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import { notifyError, notifySuccess } from '@/src/utils/notify';
 
 type Section = { title: string; badge?: string; data: RecurringTransaction[] };
 
@@ -37,11 +39,13 @@ const STATUS_LABEL = {
 export default function RecurringScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { user } = useAuthStore();
 
   const [transactions, setTransactions] = useState<RecurringTransaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [processing, setProcessing] = useState<Set<string>>(new Set());
+  const [processTarget, setProcessTarget] = useState<RecurringTransaction | null>(null);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -49,7 +53,7 @@ export default function RecurringScreen() {
       const data = await RecurringService.getAll(user.id);
       setTransactions(data);
     } catch {
-      Alert.alert('Error', 'No se pudieron cargar las transacciones recurrentes');
+      notifyError('No se pudieron cargar las transacciones recurrentes');
     } finally {
       setIsLoading(false);
     }
@@ -60,34 +64,28 @@ export default function RecurringScreen() {
     load();
   }, [load]);
 
-  async function handleProcess(tx: RecurringTransaction) {
-    if (!user) return;
-    Alert.alert(
-      'Registrar pago',
-      `¿Registrar "${tx.descripcion ?? tx.categories?.nombre ?? 'esta transacción'}" por ${formatCurrency(tx.monto, tx.moneda as Parameters<typeof formatCurrency>[1])} para hoy?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Registrar',
-          onPress: async () => {
-            setProcessing((prev) => new Set(prev).add(tx.id));
-            try {
-              await RecurringService.process(tx, user.id);
-              await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              Alert.alert('Registrado', 'La transacción fue registrada para hoy');
-            } catch {
-              Alert.alert('Error', 'No se pudo registrar la transacción');
-            } finally {
-              setProcessing((prev) => {
-                const next = new Set(prev);
-                next.delete(tx.id);
-                return next;
-              });
-            }
-          },
-        },
-      ]
-    );
+  function handleProcess(tx: RecurringTransaction) {
+    setProcessTarget(tx);
+  }
+
+  async function confirmProcess() {
+    if (!user || !processTarget) return;
+    const tx = processTarget;
+    setProcessTarget(null);
+    setProcessing((prev) => new Set(prev).add(tx.id));
+    try {
+      await RecurringService.process(tx, user.id);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      notifySuccess('La transacción fue registrada para hoy');
+    } catch {
+      notifyError('No se pudo registrar la transacción');
+    } finally {
+      setProcessing((prev) => {
+        const next = new Set(prev);
+        next.delete(tx.id);
+        return next;
+      });
+    }
   }
 
   const today = new Date().getDate();
@@ -122,7 +120,7 @@ export default function RecurringScreen() {
   return (
     <View style={s.container}>
       {/* Header */}
-      <View style={[s.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+      <View style={[s.header, { backgroundColor: colors.surface, borderBottomColor: colors.border, paddingTop: insets.top + 48 }]}>
         <Pressable onPress={() => router.back()} style={s.backBtn} accessibilityRole="button" accessibilityLabel="Volver">
           <Text style={{ color: colors.primary, fontSize: 16 }}>← Volver</Text>
         </Pressable>
@@ -204,15 +202,19 @@ export default function RecurringScreen() {
                         </Text>
                       </View>
                     )}
-                    <Text style={[Typography.caption, { color: colors.textTertiary }]}>
-                      🔁 {FREQ_LABEL[freq]} · día {dia}
-                    </Text>
                     <View style={[s.statusBadge, { backgroundColor: statusColor + '20' }]}>
                       <Text style={[Typography.caption, { color: statusColor }]}>
                         {statusInfo.label}
                       </Text>
                     </View>
                   </View>
+
+                  {/* En su propia línea a propósito: cuando compartía fila con las
+                      dos etiquetas, el texto se aplastaba y el número del día quedaba
+                      recortado ("Mensual · día" sin número). Acá tiene el ancho entero. */}
+                  <Text style={[Typography.caption, { color: colors.textTertiary }]}>
+                    {`🔁 ${FREQ_LABEL[freq]} · día ${dia}`}
+                  </Text>
 
                   {isPastDue && (
                     <Pressable
@@ -235,6 +237,15 @@ export default function RecurringScreen() {
           }}
         />
       )}
+
+      <ConfirmDialog
+        visible={!!processTarget}
+        title="Registrar pago"
+        message={processTarget ? `¿Registrar "${processTarget.descripcion ?? processTarget.categories?.nombre ?? 'esta transacción'}" por ${formatCurrency(processTarget.monto, processTarget.moneda as Parameters<typeof formatCurrency>[1])} para hoy?` : ''}
+        confirmLabel="Registrar"
+        onConfirm={confirmProcess}
+        onCancel={() => setProcessTarget(null)}
+      />
     </View>
   );
 }

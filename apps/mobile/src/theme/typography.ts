@@ -89,20 +89,20 @@ export const Typography = {
     textTransform: 'uppercase' as const,
   },
   amount: {
-    fontFamily: FontFamily.monoBold,
+    fontFamily: FontFamily.bold,
     fontSize: FontSize['3xl'],
     lineHeight: FontSize['3xl'] * LineHeight.tight,
     letterSpacing: -0.5,
     ...Platform.select({ android: { includeFontPadding: false } }),
   },
   amountSmall: {
-    fontFamily: FontFamily.monoBold,
+    fontFamily: FontFamily.bold,
     fontSize: FontSize.xl,
     lineHeight: FontSize.xl * LineHeight.tight,
     letterSpacing: -0.3,
   },
   amountLarge: {
-    fontFamily: FontFamily.monoBold,
+    fontFamily: FontFamily.bold,
     fontSize: FontSize['4xl'],
     lineHeight: FontSize['4xl'] * LineHeight.tight,
     letterSpacing: -1,

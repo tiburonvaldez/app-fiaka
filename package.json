@@ -9,18 +9,19 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
-    "clean": "turbo run clean && rm -rf node_modules"
+    "clean": "turbo run clean && rm -rf node_modules",
+    "postinstall": "patch-package"
   },
   "devDependencies": {
-    "expo": "~54.0.0",
-    "turbo": "^2.5.4",
-    "typescript": "^5.8.3",
-    "prettier": "^3.5.3",
-    "eslint": "^9.26.0",
-    "@typescript-eslint/parser": "^8.32.0",
     "@typescript-eslint/eslint-plugin": "^8.32.0",
+    "@typescript-eslint/parser": "^8.32.0",
+    "eslint": "^9.26.0",
     "eslint-config-prettier": "^10.1.5",
-    "eslint-plugin-import": "^2.31.0"
+    "eslint-plugin-import": "^2.31.0",
+    "patch-package": "^8.0.1",
+    "prettier": "^3.5.3",
+    "turbo": "^2.5.4",
+    "typescript": "^5.8.3"
   },
   "engines": {
     "node": ">=20.0.0"

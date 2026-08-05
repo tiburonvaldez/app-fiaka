@@ -5,9 +5,9 @@ import {
   FlatList,
   StyleSheet,
   Pressable,
-  Alert,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -19,6 +19,7 @@ import { TransactionsService } from '@/src/services/transactions.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import { notifyError } from '@/src/utils/notify';
 
 type TrashItem = {
   id: string;
@@ -50,7 +51,7 @@ export default function PapeleraScreen() {
       const data = await TransactionsService.getTrash(user.id);
       setItems(data as TrashItem[]);
     } catch {
-      Alert.alert('Error', 'No se pudo cargar la papelera');
+      notifyError('No se pudo cargar la papelera');
     } finally {
       setIsLoading(false);
     }
@@ -67,55 +68,50 @@ export default function PapeleraScreen() {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setItems((prev) => prev.filter((t) => t.id !== id));
     } catch {
-      Alert.alert('Error', 'No se pudo restaurar la transacción');
+      notifyError('No se pudo restaurar la transacción');
     }
   }
 
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; descripcion: string | null } | null>(null);
+  const [showEmptyConfirm, setShowEmptyConfirm] = useState(false);
+  const [isConfirmBusy, setIsConfirmBusy] = useState(false);
+
   function handlePermanentDelete(id: string, descripcion: string | null) {
-    Alert.alert(
-      'Eliminar definitivamente',
-      `¿Eliminar "${descripcion ?? 'esta transacción'}" de forma permanente? Esta acción no se puede deshacer.`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await TransactionsService.permanentDelete(id);
-              await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-              setItems((prev) => prev.filter((t) => t.id !== id));
-            } catch {
-              Alert.alert('Error', 'No se pudo eliminar la transacción');
-            }
-          },
-        },
-      ]
-    );
+    setDeleteTarget({ id, descripcion });
+  }
+
+  async function confirmPermanentDelete() {
+    if (!deleteTarget) return;
+    setIsConfirmBusy(true);
+    try {
+      await TransactionsService.permanentDelete(deleteTarget.id);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      setItems((prev) => prev.filter((t) => t.id !== deleteTarget.id));
+      setDeleteTarget(null);
+    } catch {
+      notifyError('No se pudo eliminar la transacción');
+    } finally {
+      setIsConfirmBusy(false);
+    }
   }
 
   function handleEmptyTrash() {
     if (items.length === 0) return;
-    Alert.alert(
-      'Vaciar papelera',
-      `Se eliminarán permanentemente ${items.length} transacción${items.length !== 1 ? 'es' : ''}. Esta acción no se puede deshacer.`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Vaciar',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await TransactionsService.emptyTrash(user!.id);
-              await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-              setItems([]);
-            } catch {
-              Alert.alert('Error', 'No se pudo vaciar la papelera');
-            }
-          },
-        },
-      ]
-    );
+    setShowEmptyConfirm(true);
+  }
+
+  async function confirmEmptyTrash() {
+    setIsConfirmBusy(true);
+    try {
+      await TransactionsService.emptyTrash(user!.id);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      setItems([]);
+      setShowEmptyConfirm(false);
+    } catch {
+      notifyError('No se pudo vaciar la papelera');
+    } finally {
+      setIsConfirmBusy(false);
+    }
   }
 
   const s = styles(colors);
@@ -124,23 +120,25 @@ export default function PapeleraScreen() {
     <View style={s.container}>
       {/* Header */}
       <View style={s.header}>
-        <Pressable onPress={() => router.back()} style={s.backBtn} accessibilityRole="button" accessibilityLabel="Volver">
+        <Pressable onPress={() => router.back()} style={s.backBtn} accessibilityRole="button" accessibilityLabel="Volver" hitSlop={8}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Ionicons name="arrow-back" size={16} color={colors.primary} />
             <Text style={{ color: colors.primary, fontSize: 16 }}>Volver</Text>
           </View>
         </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text style={[Typography.headingLarge, { color: colors.textPrimary }]}>Papelera</Text>
-          <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
-            Se eliminan definitivamente a los 30 días
-          </Text>
+        <View style={s.headerTitleRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[Typography.headingLarge, { color: colors.textPrimary }]}>Papelera</Text>
+            <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
+              Se eliminan definitivamente a los 30 días
+            </Text>
+          </View>
+          {items.length > 0 && (
+            <Pressable onPress={handleEmptyTrash} hitSlop={8}>
+              <Text style={[Typography.label, { color: colors.error }]}>Vaciar</Text>
+            </Pressable>
+          )}
         </View>
-        {items.length > 0 && (
-          <Pressable onPress={handleEmptyTrash}>
-            <Text style={[Typography.label, { color: colors.error }]}>Vaciar</Text>
-          </Pressable>
-        )}
       </View>
 
       {isLoading ? (
@@ -229,6 +227,28 @@ export default function PapeleraScreen() {
           }}
         />
       )}
+
+      <ConfirmDialog
+        visible={!!deleteTarget}
+        title="Eliminar definitivamente"
+        message={`¿Eliminar "${deleteTarget?.descripcion ?? 'esta transacción'}" de forma permanente? Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar"
+        destructive
+        loading={isConfirmBusy}
+        onConfirm={confirmPermanentDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
+        visible={showEmptyConfirm}
+        title="Vaciar papelera"
+        message={`Se eliminarán permanentemente ${items.length} transacción${items.length !== 1 ? 'es' : ''}. Esta acción no se puede deshacer.`}
+        confirmLabel="Vaciar"
+        destructive
+        loading={isConfirmBusy}
+        onConfirm={confirmEmptyTrash}
+        onCancel={() => setShowEmptyConfirm(false)}
+      />
     </View>
   );
 }
@@ -238,14 +258,19 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     container: { flex: 1, backgroundColor: colors.background },
 
     header: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
       padding: Spacing[4],
-      gap: Spacing[3],
+      paddingTop: Spacing[12],
+      gap: Spacing[5],
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
     },
-    backBtn: { paddingTop: 4 },
+    headerTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      gap: Spacing[3],
+    },
+    backBtn: { alignSelf: 'flex-start' },
 
     list: { padding: Spacing[4], paddingBottom: 40, flexGrow: 1 },
 

@@ -6,14 +6,14 @@ import {
   Pressable,
   StyleSheet,
   FlatList,
-  Alert,
   Keyboard,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
 
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
-import { formatCurrency } from '@fiaka/shared';
+import { formatCurrency, parseYMD } from '@fiaka/shared';
 
 import { AiService } from '@/src/services/ai.service';
 import { TransactionsService } from '@/src/services/transactions.service';
@@ -22,6 +22,7 @@ import { useAuthStore } from '@/src/stores/auth.store';
 import { useSyncStore } from '@/src/stores/sync.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import { notifyError } from '@/src/utils/notify';
 
 type TxWithCategory = LocalTransaction;
 
@@ -57,7 +58,7 @@ const ResultRow = memo(function ResultRow({
             </View>
           )}
           <Text style={[Typography.caption, { color: colors.textTertiary }]}>
-            {new Date(item.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}
+            {parseYMD(item.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}
           </Text>
           {item.es_compartida && <Text style={[Typography.caption, { color: colors.textTertiary }]}>🏠</Text>}
         </View>
@@ -123,7 +124,7 @@ export default function HistorialScreen() {
         setResults(filtered);
       }
     } catch {
-      Alert.alert('Error', 'No se pudo realizar la búsqueda');
+      notifyError('No se pudo realizar la búsqueda');
     } finally {
       setIsSearching(false);
     }
@@ -155,7 +156,7 @@ export default function HistorialScreen() {
       const filtered = txWithCat.filter((t) => result.transacciones_filtradas.includes(t.id));
       setResults(filtered);
     } catch {
-      Alert.alert('Error', 'Error en la búsqueda con IA. Verificá tu conexión e intentá de nuevo.');
+      notifyError('Error en la búsqueda con IA. Verificá tu conexión e intentá de nuevo.');
     } finally {
       setIsSearching(false);
     }
@@ -172,7 +173,15 @@ export default function HistorialScreen() {
 
   return (
     <View style={s.container}>
-      <View style={{ paddingHorizontal: Spacing[4], paddingTop: Spacing[4], paddingBottom: Spacing[3] }}>
+      <View style={{ paddingHorizontal: Spacing[4], paddingTop: Spacing[12], paddingBottom: Spacing[3] }}>
+        <Pressable
+          onPress={() => router.back()}
+          style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing[2] }}
+          hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
+        >
+          <Ionicons name="chevron-back" size={18} color={colors.primary} />
+          <Text style={[Typography.label, { color: colors.primary }]}>Volver</Text>
+        </Pressable>
         <Text style={[Typography.headingLarge, { color: colors.textPrimary }]}>Búsqueda</Text>
         {lastSyncedAt && (
           <Text style={[Typography.caption, { color: colors.textTertiary, marginTop: 2 }]}>

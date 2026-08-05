@@ -5,7 +5,6 @@ import {
   TextInput,
   Pressable,
   StyleSheet,
-  Alert,
 } from 'react-native';
 
 import { Spinner } from '@/src/components/ui/Spinner';
@@ -15,6 +14,7 @@ import { HouseholdService } from '@/src/services/household.service';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { notifyError, notifyInfo } from '@/src/utils/notify';
 
 type Props = { onNext: () => void; onBack: () => void };
 
@@ -35,7 +35,7 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
       setCurrentHousehold(household);
       onNext();
     } catch {
-      Alert.alert('Error', 'No se pudo crear el hogar');
+      notifyError('No se pudo crear el hogar');
     } finally {
       setIsLoading(false);
     }
@@ -47,17 +47,14 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
     try {
       const result = await HouseholdService.joinByCode(inviteCode.trim(), user.id);
       if (result.pendingApproval) {
-        Alert.alert(
-          'Solicitud enviada',
-          'El admin del hogar debe aprobar tu ingreso. Te notificaremos cuando acepten.',
-          [{ text: 'Entendido', onPress: onNext }]
-        );
+        notifyInfo('Solicitud enviada — el admin del hogar debe aprobar tu ingreso');
+        onNext();
       } else {
         setCurrentHousehold(result.household);
         onNext();
       }
     } catch (error) {
-      Alert.alert('Error', error instanceof Error ? error.message : 'Código inválido');
+      notifyError(error instanceof Error ? error.message : 'Código inválido');
     } finally {
       setIsLoading(false);
     }

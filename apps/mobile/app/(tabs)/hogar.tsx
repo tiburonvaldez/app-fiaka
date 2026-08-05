@@ -5,18 +5,18 @@ import {
   ScrollView,
   StyleSheet,
   Pressable,
-  Alert,
   Modal,
   TextInput,
   Share,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 
-import { formatCurrency } from '@fiaka/shared';
+import { formatCurrency, parseYMD } from '@fiaka/shared';
 import type { Debt, Household } from '@fiaka/shared';
 
 import { HouseholdService } from '@/src/services/household.service';
@@ -25,6 +25,7 @@ import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import { notifyError, notifyInfo } from '@/src/utils/notify';
 
 type Member = {
   id: string;
@@ -77,6 +78,10 @@ export default function HogarScreen() {
   const [joinCode, setJoinCode] = useState('');
   const [isJoining, setIsJoining] = useState(false);
 
+  // Confirm dialog (reject / remove member)
+  const [confirmAction, setConfirmAction] = useState<{ type: 'reject' | 'remove'; id: string; label: string } | null>(null);
+  const [isConfirmLoading, setIsConfirmLoading] = useState(false);
+
   const isAdmin = currentHousehold?.admin_user_id === user?.id;
 
   const loadData = useCallback(async () => {
@@ -98,7 +103,7 @@ export default function HogarScreen() {
       setHouseholdTxs(txsData as HouseholdTx[]);
       if (pendingData) setPendingMembers(pendingData as PendingMember[]);
     } catch {
-      Alert.alert('Error', 'No se pudieron cargar los datos del hogar');
+      notifyError('No se pudieron cargar los datos del hogar');
     } finally {
       setIsLoading(false);
     }
@@ -119,7 +124,7 @@ export default function HogarScreen() {
       setCreateName('');
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'No se pudo crear el hogar');
+      notifyError(e instanceof Error ? e.message : 'No se pudo crear el hogar');
     } finally {
       setIsCreating(false);
     }
@@ -132,13 +137,9 @@ export default function HogarScreen() {
       await HouseholdService.joinByCode(joinCode.trim().toUpperCase(), user.id);
       setShowJoin(false);
       setJoinCode('');
-      Alert.alert(
-        'Solicitud enviada',
-        'Tu solicitud fue enviada. El admin del hogar debe aprobarte antes de que puedas acceder.',
-        [{ text: 'Entendido' }]
-      );
+      notifyInfo('Solicitud enviada — el admin del hogar debe aprobarte antes de que puedas acceder');
     } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'Código inválido');
+      notifyError(e instanceof Error ? e.message : 'Código inválido');
     } finally {
       setIsJoining(false);
     }
@@ -158,46 +159,34 @@ export default function HogarScreen() {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await loadData();
     } catch {
-      Alert.alert('Error', 'No se pudo aprobar el miembro');
+      notifyError('No se pudo aprobar el miembro');
     }
   }
 
-  async function handleReject(userId: string) {
-    if (!currentHousehold) return;
-    Alert.alert('Rechazar solicitud', '¿Estás seguro?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Rechazar',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await HouseholdService.rejectMember(currentHousehold.id, userId);
-            await loadData();
-          } catch {
-            Alert.alert('Error', 'No se pudo rechazar al miembro');
-          }
-        },
-      },
-    ]);
+  function handleReject(userId: string) {
+    setConfirmAction({ type: 'reject', id: userId, label: '' });
   }
 
-  async function handleRemoveMember(memberId: string, memberName: string) {
-    if (!currentHousehold) return;
-    Alert.alert('Expulsar miembro', `¿Expulsar a ${memberName} del hogar?`, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Expulsar',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await HouseholdService.removeMember(currentHousehold.id, memberId);
-            await loadData();
-          } catch {
-            Alert.alert('Error', 'No se pudo expulsar al miembro');
-          }
-        },
-      },
-    ]);
+  function handleRemoveMember(memberId: string, memberName: string) {
+    setConfirmAction({ type: 'remove', id: memberId, label: memberName });
+  }
+
+  async function runConfirmAction() {
+    if (!currentHousehold || !confirmAction) return;
+    setIsConfirmLoading(true);
+    try {
+      if (confirmAction.type === 'reject') {
+        await HouseholdService.rejectMember(currentHousehold.id, confirmAction.id);
+      } else {
+        await HouseholdService.removeMember(currentHousehold.id, confirmAction.id);
+      }
+      await loadData();
+      setConfirmAction(null);
+    } catch {
+      notifyError(confirmAction.type === 'reject' ? 'No se pudo rechazar al miembro' : 'No se pudo expulsar al miembro');
+    } finally {
+      setIsConfirmLoading(false);
+    }
   }
 
   async function handleMarkDebtPaid(debtId: string) {
@@ -206,7 +195,7 @@ export default function HogarScreen() {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await loadData();
     } catch {
-      Alert.alert('Error', 'No se pudo marcar la deuda como saldada');
+      notifyError('No se pudo marcar la deuda como saldada');
     }
   }
 
@@ -509,7 +498,7 @@ export default function HogarScreen() {
                   {t.descripcion ?? 'Sin descripción'}
                 </Text>
                 <Text style={[Typography.caption, { color: colors.textSecondary }]}>
-                  {t.users?.nombre ?? 'Desconocido'} · {new Date(t.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}
+                  {t.users?.nombre ?? 'Desconocido'} · {parseYMD(t.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}
                 </Text>
               </View>
               <Text style={[Typography.amountSmall, { color: t.tipo === 'ingreso' ? colors.income : colors.expense }]}>
@@ -519,6 +508,21 @@ export default function HogarScreen() {
           ))
         )}
       </View>
+
+      <ConfirmDialog
+        visible={!!confirmAction}
+        title={confirmAction?.type === 'reject' ? 'Rechazar solicitud' : 'Expulsar miembro'}
+        message={
+          confirmAction?.type === 'reject'
+            ? '¿Estás seguro?'
+            : `¿Expulsar a ${confirmAction?.label} del hogar?`
+        }
+        confirmLabel={confirmAction?.type === 'reject' ? 'Rechazar' : 'Expulsar'}
+        destructive
+        loading={isConfirmLoading}
+        onConfirm={runConfirmAction}
+        onCancel={() => setConfirmAction(null)}
+      />
     </ScrollView>
   );
 }
@@ -526,7 +530,7 @@ export default function HogarScreen() {
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    content: { padding: Spacing[4], gap: Spacing[5], paddingBottom: 32 },
+    content: { padding: Spacing[4], paddingTop: Spacing[12], gap: Spacing[5], paddingBottom: 32 },
 
     emptyState: {
       flex: 1,

@@ -1,17 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
   Pressable,
-  Alert,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatCurrency } from '@fiaka/shared';
 
@@ -20,6 +21,7 @@ import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { FontFamily, Spacing } from '@/src/theme';
 import { supabase } from '@/src/services/supabase';
+import { notifyError } from '@/src/utils/notify';
 
 const MONTHS_LONG = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -41,6 +43,8 @@ type TransactionDetail = {
   created_at: string;
   categories?: { nombre: string; color: string; icono: string } | null;
   payment_methods?: { nombre: string; tipo: string } | null;
+  cuota_numero?: number | null;
+  installment_plans?: { cantidad_cuotas: number; monto_total: number; sin_interes: boolean } | null;
 };
 
 function parseLocalDate(dateStr: string): { dayName: string; day: number; month: string; year: number } {
@@ -58,25 +62,28 @@ export default function TransactionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { user } = useAuthStore();
   const [transaction, setTransaction] = useState<TransactionDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
-  useEffect(() => {
-    if (!id) return;
-    loadTransaction();
-  }, [id]);
+  useFocusEffect(
+    useCallback(() => {
+      if (id) loadTransaction();
+    }, [id])
+  );
 
   async function loadTransaction() {
     const { data, error } = await supabase
       .from('transactions')
-      .select('*, categories(nombre, color, icono), payment_methods(nombre, icono)')
+      .select('*, categories(nombre, color, icono), payment_methods(nombre, tipo), installment_plans(cantidad_cuotas, monto_total, sin_interes)')
       .eq('id', id)
-      .single();
+      .maybeSingle();
 
-    if (error) {
-      Alert.alert('Error', 'No se pudo cargar la transacción');
+    if (error || !data) {
+      notifyError('No se pudo cargar la transacción');
       router.back();
       return;
     }
@@ -85,29 +92,21 @@ export default function TransactionDetailScreen() {
     setIsLoading(false);
   }
 
-  async function handleDelete() {
-    Alert.alert(
-      'Eliminar transacción',
-      'Se moverá a la papelera. Podés restaurarla dentro de 30 días.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: async () => {
-            setIsDeleting(true);
-            try {
-              await TransactionsService.softDelete(id!);
-              await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              router.back();
-            } catch {
-              Alert.alert('Error', 'No se pudo eliminar la transacción');
-              setIsDeleting(false);
-            }
-          },
-        },
-      ]
-    );
+  function handleDelete() {
+    setShowDeleteConfirm(true);
+  }
+
+  async function confirmDelete() {
+    setIsDeleting(true);
+    try {
+      await TransactionsService.softDelete(id!);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.back();
+    } catch {
+      notifyError('No se pudo eliminar la transacción');
+      setIsDeleting(false);
+      setShowDeleteConfirm(false);
+    }
   }
 
   const s = styles(colors);
@@ -133,13 +132,8 @@ export default function TransactionDetailScreen() {
 
   return (
     <View style={[s.root, { backgroundColor: colors.background }]}>
-      {/* ── Handle ─────────────────────────────────────────────────────── */}
-      <View style={s.handleWrap}>
-        <View style={[s.handle, { backgroundColor: colors.border }]} />
-      </View>
-
       {/* ── Header ─────────────────────────────────────────────────────── */}
-      <View style={[s.header, { borderBottomColor: colors.border }]}>
+      <View style={[s.header, { borderBottomColor: colors.border, paddingTop: insets.top + 24 }]}>
         <Pressable
           onPress={() => router.back()}
           style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.5 }]}
@@ -153,17 +147,28 @@ export default function TransactionDetailScreen() {
         <Text style={[s.headerTitle, { color: colors.textPrimary }]}>Detalle</Text>
 
         {isOwner ? (
-          <Pressable
-            onPress={handleDelete}
-            disabled={isDeleting}
-            style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.5 }]}
-            hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
-          >
-            {isDeleting
-              ? <Spinner color={colors.expense} />
-              : <Ionicons name="trash-outline" size={18} color={colors.expense} />
-            }
-          </Pressable>
+          <View style={{ flexDirection: 'row', gap: 4 }}>
+            <Pressable
+              onPress={() => router.push(`/transaction/new?id=${transaction.id}` as Parameters<typeof router.push>[0])}
+              style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.5 }]}
+              hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
+              accessibilityRole="button"
+              accessibilityLabel="Editar"
+            >
+              <Ionicons name="pencil-outline" size={23} color={colors.textSecondary} />
+            </Pressable>
+            <Pressable
+              onPress={handleDelete}
+              disabled={isDeleting}
+              style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.5 }]}
+              hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
+            >
+              {isDeleting
+                ? <Spinner color={colors.expense} />
+                : <Ionicons name="trash-outline" size={18} color={colors.expense} />
+              }
+            </Pressable>
+          </View>
         ) : (
           <View style={{ width: 36 }} />
         )}
@@ -208,6 +213,21 @@ export default function TransactionDetailScreen() {
             />
           )}
 
+          {transaction.cuota_numero != null && transaction.installment_plans && (
+            <>
+              <DetailRow
+                label="Cuota"
+                value={`${transaction.cuota_numero} de ${transaction.installment_plans.cantidad_cuotas}`}
+                colors={colors}
+              />
+              <DetailRow
+                label="Total de la compra"
+                value={`${formatCurrency(Number(transaction.installment_plans.monto_total), transaction.moneda as 'ARS')}${transaction.installment_plans.sin_interes ? ' · sin interés' : ' · con interés'}`}
+                colors={colors}
+              />
+            </>
+          )}
+
           <DetailRow label="Moneda" value={transaction.moneda} colors={colors} />
 
           {transaction.es_recurrente && (
@@ -231,6 +251,17 @@ export default function TransactionDetailScreen() {
           Registrado el {createdLabel}
         </Text>
       </ScrollView>
+
+      <ConfirmDialog
+        visible={showDeleteConfirm}
+        title="Eliminar transacción"
+        message="Se moverá a la papelera. Podés restaurarla dentro de 30 días."
+        confirmLabel="Eliminar"
+        destructive
+        loading={isDeleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setShowDeleteConfirm(false)}
+      />
     </View>
   );
 }
@@ -273,9 +304,6 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
     // Handle
-    handleWrap: { alignItems: 'center', paddingTop: 10, paddingBottom: 6 },
-    handle: { width: 40, height: 4, borderRadius: 2 },
-
     // Header
     header: {
       flexDirection: 'row',
@@ -305,7 +333,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     heroAmount: {
       fontSize: 44,
-      fontFamily: FontFamily.monoBold,
+      fontFamily: FontFamily.bold,
       letterSpacing: -1,
     },
     heroDesc: {

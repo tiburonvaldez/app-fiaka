@@ -1,17 +1,21 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
   Pressable,
   StyleSheet,
-  Alert,
   TextInput,
   Modal,
+  Switch,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
+import { CreditCardSwatch } from '@/src/components/ui/CreditCardFace';
 
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 
 import type { PaymentMethod, PaymentMethodType } from '@fiaka/shared';
 
@@ -19,6 +23,8 @@ import { PaymentMethodService } from '@/src/services/payment-method.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { notifyError } from '@/src/utils/notify';
+import { BANKS, CARD_BRANDS, bankById } from '@/src/constants/banks';
 
 const TIPOS: { value: PaymentMethodType; label: string; emoji: string }[] = [
   { value: 'efectivo', label: 'Efectivo', emoji: '💵' },
@@ -29,8 +35,25 @@ const TIPOS: { value: PaymentMethodType; label: string; emoji: string }[] = [
   { value: 'otro', label: 'Otro', emoji: '💰' },
 ];
 
+// Auto-formato de miles mientras se tipea (mismo criterio que el resto de la app).
+function formatAmountInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+function parseAmount(formatted: string): number | null {
+  const digits = formatted.replace(/\./g, '');
+  if (!digits) return null;
+  const n = Number(digits);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+function parseDay(raw: string): number | null {
+  const n = Number(raw.replace(/\D/g, ''));
+  return Number.isInteger(n) && n >= 1 && n <= 31 ? n : null;
+}
+
 export default function PaymentMethodsScreen() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuthStore();
 
@@ -40,6 +63,19 @@ export default function PaymentMethodsScreen() {
   const [nombre, setNombre] = useState('');
   const [selectedTipo, setSelectedTipo] = useState<PaymentMethodType>('efectivo');
   const [isSaving, setIsSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<PaymentMethod | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  // Campos exclusivos de tarjeta de crédito
+  const [banco, setBanco] = useState<string | null>(null);
+  const [marca, setMarca] = useState<string | null>(null);
+  const [diaCierre, setDiaCierre] = useState('');
+  const [diaVencimiento, setDiaVencimiento] = useState('');
+  const [limite, setLimite] = useState('');
+  const [usaAlerta, setUsaAlerta] = useState(true);
+  const [alertaPct, setAlertaPct] = useState('80');
+
+  const esCredito = selectedTipo === 'credito';
 
   useEffect(() => {
     loadMethods();
@@ -52,47 +88,76 @@ export default function PaymentMethodsScreen() {
       const data = await PaymentMethodService.getForUser(user.id);
       setMethods(data);
     } catch {
-      Alert.alert('Error', 'No se pudieron cargar los métodos de pago');
+      notifyError('No se pudieron cargar los métodos de pago');
     } finally {
       setIsLoading(false);
     }
   }
 
+  function openModal() {
+    setNombre('');
+    setSelectedTipo('efectivo');
+    setBanco(null);
+    setMarca(null);
+    setDiaCierre('');
+    setDiaVencimiento('');
+    setLimite('');
+    setUsaAlerta(true);
+    setAlertaPct('80');
+    setShowModal(true);
+  }
+
   async function handleCreate() {
     if (!nombre.trim() || !user) return;
+
+    if (esCredito) {
+      if (!banco) { notifyError('Elegí el banco de la tarjeta'); return; }
+      if (!parseDay(diaCierre)) { notifyError('El día de cierre debe estar entre 1 y 31'); return; }
+      if (!parseDay(diaVencimiento)) { notifyError('El día de vencimiento debe estar entre 1 y 31'); return; }
+    }
+
     setIsSaving(true);
     try {
-      const created = await PaymentMethodService.create(
-        { nombre: nombre.trim(), tipo: selectedTipo },
-        user.id
-      );
+      const base = { nombre: nombre.trim(), tipo: selectedTipo };
+      const extra = esCredito
+        ? {
+            banco,
+            marca: marca ?? 'otra',
+            dia_cierre: parseDay(diaCierre),
+            dia_vencimiento: parseDay(diaVencimiento),
+            limite: parseAmount(limite),
+            alerta_porcentaje: usaAlerta ? (Number(alertaPct) || 80) : null,
+            // El color sale del banco: no se le pide al usuario.
+            color: bankById(banco)?.color ?? null,
+          }
+        : {};
+
+      const created = await PaymentMethodService.create({ ...base, ...extra }, user.id);
       setMethods((prev) => [...prev, created]);
       setShowModal(false);
-      setNombre('');
-      setSelectedTipo('efectivo');
     } catch {
-      Alert.alert('Error', 'No se pudo crear el método de pago');
+      notifyError('No se pudo crear el método de pago');
     } finally {
       setIsSaving(false);
     }
   }
 
-  async function handleDelete(method: PaymentMethod) {
-    Alert.alert('Eliminar', `¿Eliminar "${method.nombre}"?`, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await PaymentMethodService.delete(method.id);
-            setMethods((prev) => prev.filter((m) => m.id !== method.id));
-          } catch {
-            Alert.alert('Error', 'No se pudo eliminar el método de pago');
-          }
-        },
-      },
-    ]);
+  function handleDelete(method: PaymentMethod) {
+    setDeleteTarget(method);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    try {
+      await PaymentMethodService.delete(deleteTarget.id);
+      setMethods((prev) => prev.filter((m) => m.id !== deleteTarget.id));
+      setDeleteTarget(null);
+    } catch {
+      notifyError('No se pudo eliminar el método de pago');
+    } finally {
+      setIsDeleting(false);
+    }
   }
 
   const getTipoInfo = (tipo: PaymentMethodType) => TIPOS.find((t) => t.value === tipo) ?? TIPOS[0];
@@ -101,7 +166,7 @@ export default function PaymentMethodsScreen() {
 
   return (
     <View style={s.container}>
-      <View style={s.header}>
+      <View style={[s.header, { paddingTop: insets.top + 48 }]}>
         <Pressable
           onPress={() => router.back()}
           style={s.backBtn}
@@ -110,8 +175,13 @@ export default function PaymentMethodsScreen() {
         >
           <Text style={{ fontSize: 16, color: colors.primary }}>← Volver</Text>
         </Pressable>
-        <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Métodos de pago</Text>
-        <Pressable style={s.addBtn} onPress={() => setShowModal(true)}>
+        <View
+          style={{ position: 'absolute', left: 0, right: 0, top: insets.top + 48, bottom: 0, alignItems: 'center', justifyContent: 'center' }}
+          pointerEvents="none"
+        >
+          <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Métodos de pago</Text>
+        </View>
+        <Pressable style={s.addBtn} onPress={openModal}>
           <Text style={{ fontSize: 20, color: colors.primary }}>+</Text>
         </Pressable>
       </View>
@@ -129,26 +199,51 @@ export default function PaymentMethodsScreen() {
               <Text style={[Typography.bodyMedium, { color: colors.textSecondary, textAlign: 'center' }]}>
                 Agregá tus tarjetas, efectivo y billeteras para registrarlas en cada transacción
               </Text>
-              <Pressable style={[s.emptyBtn, { backgroundColor: colors.primary }]} onPress={() => setShowModal(true)}>
+              <Pressable style={[s.emptyBtn, { backgroundColor: colors.primary }]} onPress={openModal}>
                 <Text style={[Typography.headingSmall, { color: '#fff' }]}>Agregar método</Text>
               </Pressable>
             </View>
           ) : (
             methods.map((method) => {
               const info = getTipoInfo(method.tipo);
+              const bank = bankById(method.banco);
+              const isCard = method.tipo === 'credito';
+              const accent = method.color ?? bank?.color ?? colors.primaryLight;
+
               return (
-                <View key={method.id} style={[s.row, { backgroundColor: colors.surface }]}>
-                  <View style={[s.iconBox, { backgroundColor: colors.primaryLight }]}>
-                    <Text style={{ fontSize: 22 }}>{info?.emoji}</Text>
-                  </View>
+                <Pressable
+                  key={method.id}
+                  style={[s.row, { backgroundColor: colors.surface }]}
+                  onPress={() => {
+                    if (isCard) router.push(`/cards/${method.id}` as Parameters<typeof router.push>[0]);
+                  }}
+                  disabled={!isCard}
+                >
+                  {isCard ? (
+                    <CreditCardSwatch accent={accent} />
+                  ) : (
+                    <View style={[s.iconBox, { backgroundColor: colors.primaryLight }]}>
+                      <Text style={{ fontSize: 22 }}>{info?.emoji}</Text>
+                    </View>
+                  )}
+
                   <View style={s.rowInfo}>
                     <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>{method.nombre}</Text>
-                    <Text style={[Typography.caption, { color: colors.textSecondary }]}>{info?.label}</Text>
+                    <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                      {isCard
+                        ? [bank?.nombre, method.marca ? method.marca.toUpperCase() : null, method.dia_cierre ? `cierra ${method.dia_cierre}` : null]
+                            .filter(Boolean)
+                            .join(' · ')
+                        : info?.label}
+                    </Text>
                   </View>
-                  <Pressable onPress={() => handleDelete(method)} style={s.deleteBtn}>
+
+                  {isCard && <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />}
+
+                  <Pressable onPress={() => handleDelete(method)} style={s.deleteBtn} hitSlop={8}>
                     <Text style={{ fontSize: 16, color: colors.textTertiary }}>🗑️</Text>
                   </Pressable>
-                </View>
+                </Pressable>
               );
             })
           )}
@@ -157,11 +252,13 @@ export default function PaymentMethodsScreen() {
 
       <Modal visible={showModal} animationType="slide" presentationStyle="pageSheet">
         <View style={[s.modal, { backgroundColor: colors.background }]}>
-          <View style={s.modalHeader}>
+          <View style={[s.modalHeader, { paddingTop: insets.top + 24 }]}>
             <Pressable onPress={() => setShowModal(false)}>
               <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>Cancelar</Text>
             </Pressable>
-            <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>Nuevo método</Text>
+            <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
+              {esCredito ? 'Nueva tarjeta' : 'Nuevo método'}
+            </Text>
             <Pressable onPress={handleCreate} disabled={!nombre.trim() || isSaving}>
               {isSaving ? (
                 <Spinner color={colors.primary} />
@@ -173,35 +270,172 @@ export default function PaymentMethodsScreen() {
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={s.modalContent}>
-            <TextInput
-              style={s.input}
-              placeholder="Nombre (ej: Visa débito, Mercado Pago)"
-              placeholderTextColor={colors.textTertiary}
-              value={nombre}
-              onChangeText={setNombre}
-              autoFocus
-            onBlur={() => {}}
-            />
-
-            <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>TIPO</Text>
-            <View style={s.tipoGrid}>
-              {TIPOS.map((t) => (
-                <Pressable
-                  key={t.value}
-                  style={[s.tipoCard, { borderColor: colors.border }, selectedTipo === t.value && { borderColor: colors.primary, backgroundColor: colors.primaryLight }]}
-                  onPress={() => setSelectedTipo(t.value)}
-                >
-                  <Text style={{ fontSize: 24 }}>{t.emoji}</Text>
-                  <Text style={[Typography.caption, { color: selectedTipo === t.value ? colors.primary : colors.textSecondary, textAlign: 'center' }]}>
-                    {t.label}
-                  </Text>
-                </Pressable>
-              ))}
+          <ScrollView contentContainerStyle={s.modalContent} keyboardShouldPersistTaps="handled">
+            <View>
+              <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>TIPO</Text>
+              <View style={s.tipoGrid}>
+                {TIPOS.map((t) => (
+                  <Pressable
+                    key={t.value}
+                    style={[s.tipoCard, { borderColor: colors.border }, selectedTipo === t.value && { borderColor: colors.primary, backgroundColor: colors.primaryLight }]}
+                    onPress={() => setSelectedTipo(t.value)}
+                  >
+                    <Text style={{ fontSize: 24 }}>{t.emoji}</Text>
+                    <Text style={[Typography.caption, { color: selectedTipo === t.value ? colors.primary : colors.textSecondary, textAlign: 'center' }]}>
+                      {t.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
             </View>
+
+            <View>
+              <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>
+                {esCredito ? 'NOMBRE DE LA TARJETA' : 'NOMBRE'}
+              </Text>
+              <TextInput
+                style={s.input}
+                placeholder={esCredito ? 'Ej: Visa sueldo, Visa gastos' : 'Ej: Efectivo, Mercado Pago'}
+                placeholderTextColor={colors.textTertiary}
+                value={nombre}
+                onChangeText={setNombre}
+                onBlur={() => {}}
+              />
+              {esCredito && (
+                <Text style={[Typography.caption, { color: colors.textTertiary, marginTop: Spacing[1] }]}>
+                  Poné un alias que la distinga: si tenés dos del mismo banco van a compartir color.
+                </Text>
+              )}
+            </View>
+
+            {/* ── Campos exclusivos de tarjeta de crédito ─────────────────── */}
+            {esCredito && (
+              <>
+                <View>
+                  <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>BANCO</Text>
+                  <View style={s.chipWrap}>
+                    {BANKS.map((b) => {
+                      const sel = banco === b.id;
+                      return (
+                        <Pressable
+                          key={b.id}
+                          style={[s.bankChip, { borderColor: sel ? b.color : colors.border, backgroundColor: sel ? b.color + '1A' : colors.surface }]}
+                          onPress={() => setBanco(b.id)}
+                        >
+                          <View style={[s.bankDot, { backgroundColor: b.color }]} />
+                          <Text style={[Typography.caption, { color: sel ? b.color : colors.textSecondary }]}>{b.nombre}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View>
+                  <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>MARCA</Text>
+                  <View style={s.chipWrap}>
+                    {CARD_BRANDS.map((m) => {
+                      const sel = marca === m.id;
+                      return (
+                        <Pressable
+                          key={m.id}
+                          style={[s.brandChip, { borderColor: sel ? colors.primary : colors.border, backgroundColor: sel ? colors.primaryLight : colors.surface }]}
+                          onPress={() => setMarca(m.id)}
+                        >
+                          <Text style={[Typography.caption, { color: sel ? colors.primary : colors.textSecondary }]}>{m.nombre}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={s.dayRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>DÍA DE CIERRE</Text>
+                    <TextInput
+                      style={s.input}
+                      placeholder="25"
+                      placeholderTextColor={colors.textTertiary}
+                      value={diaCierre}
+                      onChangeText={(t) => setDiaCierre(t.replace(/\D/g, '').slice(0, 2))}
+                      keyboardType="number-pad"
+                      onBlur={() => {}}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>VENCIMIENTO</Text>
+                    <TextInput
+                      style={s.input}
+                      placeholder="10"
+                      placeholderTextColor={colors.textTertiary}
+                      value={diaVencimiento}
+                      onChangeText={(t) => setDiaVencimiento(t.replace(/\D/g, '').slice(0, 2))}
+                      keyboardType="number-pad"
+                      onBlur={() => {}}
+                    />
+                  </View>
+                </View>
+                <Text style={[Typography.caption, { color: colors.textTertiary, marginTop: -Spacing[2] }]}>
+                  El cierre define en qué resumen cae cada compra. Comprás después del cierre y va al mes siguiente.
+                </Text>
+
+                <View>
+                  <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>LÍMITE (OPCIONAL)</Text>
+                  <TextInput
+                    style={s.input}
+                    placeholder="Ej: 2.000.000"
+                    placeholderTextColor={colors.textTertiary}
+                    value={limite}
+                    onChangeText={(t) => setLimite(formatAmountInput(t))}
+                    keyboardType="number-pad"
+                    onBlur={() => {}}
+                  />
+                </View>
+
+                {!!parseAmount(limite) && (
+                  <View>
+                    <View style={s.switchRow}>
+                      <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>Avisarme al acercarme al límite</Text>
+                      <Switch
+                        value={usaAlerta}
+                        onValueChange={setUsaAlerta}
+                        trackColor={{ true: colors.primary, false: colors.border }}
+                        thumbColor="#fff"
+                      />
+                    </View>
+                    {usaAlerta && (
+                      <View style={{ marginTop: Spacing[2] }}>
+                        <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>AVISARME AL (%)</Text>
+                        <View style={s.chipWrap}>
+                          {['50', '70', '80', '90'].map((p) => (
+                            <Pressable
+                              key={p}
+                              style={[s.brandChip, { borderColor: alertaPct === p ? colors.primary : colors.border, backgroundColor: alertaPct === p ? colors.primaryLight : colors.surface }]}
+                              onPress={() => setAlertaPct(p)}
+                            >
+                              <Text style={[Typography.caption, { color: alertaPct === p ? colors.primary : colors.textSecondary }]}>{p}%</Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                )}
+              </>
+            )}
           </ScrollView>
         </View>
       </Modal>
+
+      <ConfirmDialog
+        visible={!!deleteTarget}
+        title="Eliminar método de pago"
+        message={`¿Eliminar "${deleteTarget?.nombre}"?`}
+        confirmLabel="Eliminar"
+        destructive
+        loading={isDeleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </View>
   );
 }
@@ -232,7 +466,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       gap: Spacing[3],
     },
     iconBox: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-    rowInfo: { flex: 1 },
+    rowInfo: { flex: 1, gap: 2 },
     deleteBtn: { padding: Spacing[2] },
     modal: { flex: 1 },
     modalHeader: {
@@ -244,7 +478,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
     },
-    modalContent: { padding: Spacing[4], gap: Spacing[4] },
+    modalContent: { padding: Spacing[4], gap: Spacing[4], paddingBottom: Spacing[16] },
     input: {
       backgroundColor: colors.surface,
       borderWidth: 1,
@@ -263,5 +497,23 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderWidth: 1.5,
       gap: Spacing[1],
     },
+    chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing[2] },
+    bankChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: Spacing[3],
+      paddingVertical: Spacing[2],
+      borderRadius: BorderRadius.full,
+      borderWidth: 1,
+    },
+    bankDot: { width: 10, height: 10, borderRadius: 5 },
+    brandChip: {
+      paddingHorizontal: Spacing[4],
+      paddingVertical: Spacing[2],
+      borderRadius: BorderRadius.full,
+      borderWidth: 1,
+    },
+    dayRow: { flexDirection: 'row', gap: Spacing[3] },
+    switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   });
-

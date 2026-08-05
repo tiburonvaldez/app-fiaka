@@ -16,7 +16,9 @@ import { formatCurrency } from '@fiaka/shared';
 
 import { TransactionsService } from '@/src/services/transactions.service';
 import { useAuthStore } from '@/src/stores/auth.store';
+import { useSidebarStore } from '@/src/stores/sidebar.store';
 import { useTheme } from '@/src/hooks/useTheme';
+import { useHaptics } from '@/src/hooks/useHaptics';
 import { FontFamily, Typography, Spacing } from '@/src/theme';
 
 type TxWithCategory = {
@@ -27,6 +29,8 @@ type TxWithCategory = {
   descripcion: string | null;
   fecha: string;
   es_compartida: boolean;
+  cuota_numero: number | null;
+  installment_plans: { cantidad_cuotas: number } | null;
   categories: { nombre: string; icono: string; color: string } | null;
 };
 
@@ -72,6 +76,8 @@ export default function PersonalScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { user } = useAuthStore();
+  const openSidebar = useSidebarStore(s => s.open);
+  const haptics = useHaptics();
 
   const now = useMemo(() => new Date(), []);
   const [selMonth, setSelMonth] = useState(now.getMonth());
@@ -137,6 +143,21 @@ export default function PersonalScreen() {
 
   return (
     <View style={s.container}>
+      {/* ── Header ─────────────────────────────────────────────────────── */}
+      <View style={s.header}>
+        <Pressable
+          style={({ pressed }) => [s.menuBtn, pressed && { opacity: 0.5 }]}
+          onPress={() => { haptics.light(); openSidebar(); }}
+          hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
+        >
+          <View style={[s.hamburgerLine, { backgroundColor: colors.textPrimary }]} />
+          <View style={[s.hamburgerLine, { width: 14, backgroundColor: colors.textPrimary }]} />
+          <View style={[s.hamburgerLine, { width: 10, backgroundColor: colors.textPrimary }]} />
+        </Pressable>
+        <Text style={[s.headerTitle, { color: colors.textPrimary }]}>Movimientos</Text>
+        <View style={{ width: 20 }} />
+      </View>
+
       {/* ── Search bar ─────────────────────────────────────────────────── */}
       <View style={s.searchBar}>
         <TextInput
@@ -269,6 +290,14 @@ export default function PersonalScreen() {
                   {item.es_compartida && (
                     <Ionicons name="home-outline" size={11} color={colors.textTertiary} />
                   )}
+                  {/* Progreso de la cuota: deja claro que este gasto se repite */}
+                  {item.cuota_numero != null && item.installment_plans && (
+                    <View style={[s.cuotaTag, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
+                      <Text style={[s.cuotaTagText, { color: colors.textSecondary }]}>
+                        {`${item.cuota_numero}/${item.installment_plans.cantidad_cuotas}`}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               </View>
 
@@ -293,11 +322,23 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
 
+    // Header
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingTop: 48,
+      paddingBottom: 12,
+    },
+    menuBtn: { gap: 5, paddingVertical: 4, justifyContent: 'center' },
+    hamburgerLine: { width: 20, height: 1.5, borderRadius: 1 },
+    headerTitle: { fontSize: 15, fontFamily: FontFamily.semiBold },
+
     // Search
     searchBar: {
       flexDirection: 'row',
       marginHorizontal: 20,
-      marginTop: 12,
       marginBottom: 8,
       gap: 8,
     },
@@ -362,7 +403,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     summaryAmount: {
       fontSize: 13,
-      fontFamily: FontFamily.mono,
+      fontFamily: FontFamily.semiBold,
     },
 
     // Filters
@@ -422,10 +463,17 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     rowTitle: { fontSize: 14, fontFamily: FontFamily.medium },
     infoRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     rowSub: { fontSize: 12, fontFamily: FontFamily.regular },
+    cuotaTag: {
+      paddingHorizontal: 5,
+      paddingVertical: 1,
+      borderRadius: 3,
+      borderWidth: 0.5,
+    },
+    cuotaTagText: { fontSize: 10, fontFamily: FontFamily.medium },
 
     rowRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     amount: {
       fontSize: 13,
-      fontFamily: FontFamily.mono,
+      fontFamily: FontFamily.semiBold,
     },
   });

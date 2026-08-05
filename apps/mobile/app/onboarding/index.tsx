@@ -25,8 +25,9 @@ import OnboardingStep2 from './step2';
 import OnboardingStep3 from './step3';
 import OnboardingStep4 from './step4';
 import OnboardingStepTutorial from './step-tutorial';
+import OnboardingStepCategorias from './step-categorias';
 
-const TOTAL_STEPS = 5;
+const TOTAL_STEPS = 6;
 
 export default function OnboardingScreen() {
   const [step, setStep] = useState(1);
@@ -150,7 +151,8 @@ export default function OnboardingScreen() {
         {pendingStep === 2 && <OnboardingStepTutorial onNext={nextStep} onBack={prevStep} />}
         {pendingStep === 3 && <OnboardingStep2 onNext={nextStep} onBack={prevStep} />}
         {pendingStep === 4 && <OnboardingStep3 onNext={nextStep} onBack={prevStep} />}
-        {pendingStep === 5 && <OnboardingStep4 onNext={nextStep} onBack={prevStep} />}
+        {pendingStep === 5 && <OnboardingStepCategorias onNext={nextStep} onBack={prevStep} />}
+        {pendingStep === 6 && <OnboardingStep4 onNext={nextStep} onBack={prevStep} />}
       </Animated.View>
 
       <View style={{ height: insets.bottom }} />

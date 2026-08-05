@@ -5,7 +5,6 @@ import {
   TextInput,
   Pressable,
   StyleSheet,
-  Alert,
   Keyboard,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
@@ -17,6 +16,7 @@ import { supabase } from '@/src/services/supabase';
 import { AuthService } from '@/src/services/auth.service';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { notifyError } from '@/src/utils/notify';
 
 type ScreenState = 'loading' | 'form' | 'success' | 'error';
 
@@ -58,11 +58,11 @@ export default function ResetPasswordScreen() {
   async function handleSubmit() {
     Keyboard.dismiss();
     if (password.length < 8) {
-      Alert.alert('Error', 'La contraseña debe tener al menos 8 caracteres');
+      notifyError('La contraseña debe tener al menos 8 caracteres');
       return;
     }
     if (password !== confirm) {
-      Alert.alert('Error', 'Las contraseñas no coinciden');
+      notifyError('Las contraseñas no coinciden');
       return;
     }
     setIsLoading(true);
@@ -70,7 +70,7 @@ export default function ResetPasswordScreen() {
       await AuthService.updatePassword(password);
       setState('success');
     } catch {
-      Alert.alert('Error', 'No se pudo actualizar la contraseña');
+      notifyError('No se pudo actualizar la contraseña');
     } finally {
       setIsLoading(false);
     }

@@ -98,7 +98,7 @@ export type Database = {
           activo: boolean
           category_id: string
           created_at: string
-          household_id: string
+          household_id: string | null
           id: string
           monto_limite: number
           periodo: string
@@ -108,7 +108,7 @@ export type Database = {
           activo?: boolean
           category_id: string
           created_at?: string
-          household_id: string
+          household_id?: string | null
           id?: string
           monto_limite: number
           periodo?: string
@@ -118,7 +118,7 @@ export type Database = {
           activo?: boolean
           category_id?: string
           created_at?: string
-          household_id?: string
+          household_id?: string | null
           id?: string
           monto_limite?: number
           periodo?: string
@@ -165,6 +165,7 @@ export type Database = {
           icono: string
           id: string
           nombre: string
+          parent_id: string | null
           scope: string
           tipo: string
           user_id: string | null
@@ -178,6 +179,7 @@ export type Database = {
           icono: string
           id?: string
           nombre: string
+          parent_id?: string | null
           scope: string
           tipo: string
           user_id?: string | null
@@ -191,6 +193,7 @@ export type Database = {
           icono?: string
           id?: string
           nombre?: string
+          parent_id?: string | null
           scope?: string
           tipo?: string
           user_id?: string | null
@@ -201,6 +204,20 @@ export type Database = {
             columns: ["household_id"]
             isOneToOne: false
             referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "categories_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "categories_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "categories_for_user"
             referencedColumns: ["id"]
           },
           {
@@ -360,24 +377,125 @@ export type Database = {
           },
         ]
       }
+      installment_plans: {
+        Row: {
+          cantidad_cuotas: number
+          categoria_id: string
+          created_at: string
+          descripcion: string | null
+          fecha_compra: string
+          id: string
+          moneda: string
+          monto_final: number | null
+          monto_total: number
+          payment_method_id: string
+          primera_cuota_fecha: string
+          sin_interes: boolean
+          tasa_cft: number | null
+          user_id: string
+        }
+        Insert: {
+          cantidad_cuotas: number
+          categoria_id: string
+          created_at?: string
+          descripcion?: string | null
+          fecha_compra: string
+          id?: string
+          moneda?: string
+          monto_final?: number | null
+          monto_total: number
+          payment_method_id: string
+          primera_cuota_fecha: string
+          sin_interes?: boolean
+          tasa_cft?: number | null
+          user_id: string
+        }
+        Update: {
+          cantidad_cuotas?: number
+          categoria_id?: string
+          created_at?: string
+          descripcion?: string | null
+          fecha_compra?: string
+          id?: string
+          moneda?: string
+          monto_final?: number | null
+          monto_total?: number
+          payment_method_id?: string
+          primera_cuota_fecha?: string
+          sin_interes?: boolean
+          tasa_cft?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "installment_plans_categoria_id_fkey"
+            columns: ["categoria_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "installment_plans_categoria_id_fkey"
+            columns: ["categoria_id"]
+            isOneToOne: false
+            referencedRelation: "categories_for_user"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "installment_plans_payment_method_id_fkey"
+            columns: ["payment_method_id"]
+            isOneToOne: false
+            referencedRelation: "payment_methods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "installment_plans_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payment_methods: {
         Row: {
+          alerta_porcentaje: number | null
+          banco: string | null
+          color: string | null
           created_at: string
+          dia_cierre: number | null
+          dia_vencimiento: number | null
           id: string
+          limite: number | null
+          marca: string | null
           nombre: string
           tipo: string
           user_id: string
         }
         Insert: {
+          alerta_porcentaje?: number | null
+          banco?: string | null
+          color?: string | null
           created_at?: string
+          dia_cierre?: number | null
+          dia_vencimiento?: number | null
           id?: string
+          limite?: number | null
+          marca?: string | null
           nombre: string
           tipo: string
           user_id: string
         }
         Update: {
+          alerta_porcentaje?: number | null
+          banco?: string | null
+          color?: string | null
           created_at?: string
+          dia_cierre?: number | null
+          dia_vencimiento?: number | null
           id?: string
+          limite?: number | null
+          marca?: string | null
           nombre?: string
           tipo?: string
           user_id?: string
@@ -473,6 +591,7 @@ export type Database = {
         Row: {
           categoria_id: string
           created_at: string
+          cuota_numero: number | null
           deleted_at: string | null
           descripcion: string | null
           es_compartida: boolean
@@ -481,6 +600,7 @@ export type Database = {
           fecha: string
           household_id: string | null
           id: string
+          installment_plan_id: string | null
           moneda: string
           monto: number
           nota: string | null
@@ -494,6 +614,7 @@ export type Database = {
         Insert: {
           categoria_id: string
           created_at?: string
+          cuota_numero?: number | null
           deleted_at?: string | null
           descripcion?: string | null
           es_compartida?: boolean
@@ -502,6 +623,7 @@ export type Database = {
           fecha: string
           household_id?: string | null
           id?: string
+          installment_plan_id?: string | null
           moneda?: string
           monto: number
           nota?: string | null
@@ -515,6 +637,7 @@ export type Database = {
         Update: {
           categoria_id?: string
           created_at?: string
+          cuota_numero?: number | null
           deleted_at?: string | null
           descripcion?: string | null
           es_compartida?: boolean
@@ -523,6 +646,7 @@ export type Database = {
           fecha?: string
           household_id?: string | null
           id?: string
+          installment_plan_id?: string | null
           moneda?: string
           monto?: number
           nota?: string | null
@@ -553,6 +677,13 @@ export type Database = {
             columns: ["household_id"]
             isOneToOne: false
             referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_installment_plan_id_fkey"
+            columns: ["installment_plan_id"]
+            isOneToOne: false
+            referencedRelation: "installment_plans"
             referencedColumns: ["id"]
           },
           {
@@ -628,6 +759,8 @@ export type Database = {
       }
       users: {
         Row: {
+          apellido: string | null
+          apodo: string | null
           avatar_url: string | null
           biometrico_activo: boolean
           created_at: string
@@ -637,9 +770,12 @@ export type Database = {
           moneda_preferida: string
           nombre: string
           notificaciones_config: Json
+          onboarding_completado: boolean
           telefono: string | null
         }
         Insert: {
+          apellido?: string | null
+          apodo?: string | null
           avatar_url?: string | null
           biometrico_activo?: boolean
           created_at?: string
@@ -649,9 +785,12 @@ export type Database = {
           moneda_preferida?: string
           nombre: string
           notificaciones_config?: Json
+          onboarding_completado?: boolean
           telefono?: string | null
         }
         Update: {
+          apellido?: string | null
+          apodo?: string | null
           avatar_url?: string | null
           biometrico_activo?: boolean
           created_at?: string
@@ -661,6 +800,7 @@ export type Database = {
           moneda_preferida?: string
           nombre?: string
           notificaciones_config?: Json
+          onboarding_completado?: boolean
           telefono?: string | null
         }
         Relationships: []
@@ -712,6 +852,7 @@ export type Database = {
         Returns: {
           categoria_id: string
           created_at: string
+          cuota_numero: number | null
           deleted_at: string | null
           descripcion: string | null
           es_compartida: boolean
@@ -720,6 +861,7 @@ export type Database = {
           fecha: string
           household_id: string | null
           id: string
+          installment_plan_id: string | null
           moneda: string
           monto: number
           nota: string | null
@@ -874,9 +1016,3 @@ export type CompositeTypes<
   : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
     ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
     : never
-
-export const Constants = {
-  public: {
-    Enums: {},
-  },
-} as const

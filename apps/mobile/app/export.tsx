@@ -5,17 +5,18 @@ import {
   ScrollView,
   StyleSheet,
   Pressable,
-  Alert,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
 
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TransactionsService } from '@/src/services/transactions.service';
 import { ExportService } from '@/src/services/export.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import { notifyError } from '@/src/utils/notify';
 
 type DateRangeOption = {
   label: string;
@@ -91,6 +92,7 @@ const TYPE_OPTIONS: { value: TypeFilter; label: string; emoji: string }[] = [
 export default function ExportScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { user } = useAuthStore();
 
   const [selectedRange, setSelectedRange] = useState(0);
@@ -113,7 +115,7 @@ export default function ExportScreen() {
         : data.filter((t) => t.tipo === typeFilter);
 
       if (filtered.length === 0) {
-        Alert.alert('Sin datos', 'No hay transacciones en el rango seleccionado');
+        notifyError('No hay transacciones en el rango seleccionado');
         return;
       }
 
@@ -122,7 +124,7 @@ export default function ExportScreen() {
 
       await ExportService.shareCSV(filtered as Parameters<typeof ExportService.shareCSV>[0], filename);
     } catch {
-      Alert.alert('Error', 'No se pudo exportar las transacciones');
+      notifyError('No se pudo exportar las transacciones');
     } finally {
       setIsExporting(false);
     }
@@ -133,7 +135,7 @@ export default function ExportScreen() {
   return (
     <View style={s.root}>
       {/* Header */}
-      <View style={[s.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+      <View style={[s.header, { backgroundColor: colors.surface, borderBottomColor: colors.border, paddingTop: insets.top + 48 }]}>
         <Pressable onPress={() => router.back()} style={s.backBtn} accessibilityRole="button" accessibilityLabel="Volver">
           <Text style={{ color: colors.primary, fontSize: 16 }}>← Volver</Text>
         </Pressable>

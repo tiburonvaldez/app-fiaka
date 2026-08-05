@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, TextInput, Pressable, StyleSheet, type TextInputProps } from 'react-native';
+import { View, Text, TextInput, Pressable, StyleSheet, type TextInputProps } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -45,9 +45,9 @@ export function PasswordInput({ borderRadius, borderWidth = 1, style, ...props }
         {...props}
       />
       <Pressable onPress={toggle} hitSlop={10} style={s.btn}>
-        <Animated.Text style={[s.icon, iconStyle]}>
-          {visible ? '👁️' : '🔒'}
-        </Animated.Text>
+        <Animated.View style={iconStyle}>
+          <Text style={s.icon}>{visible ? '👁️' : '🔒'}</Text>
+        </Animated.View>
       </Pressable>
     </View>
   );

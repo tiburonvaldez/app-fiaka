@@ -20,6 +20,16 @@ export function today(): string {
   return formatDate(new Date());
 }
 
+/**
+ * Parsea una fecha YYYY-MM-DD por componentes en vez de `new Date(string)`,
+ * que la interpreta como UTC medianoche y puede mostrar el día anterior en
+ * zonas horarias detrás de UTC (ya nos pasó en gráficos: ver CLAUDE.md).
+ */
+export function parseYMD(dateStr: string): Date {
+  const [year, month, day] = dateStr.slice(0, 10).split('-').map(Number);
+  return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1);
+}
+
 export function addDays(date: string, days: number): string {
   const [year, month, day] = date.split('-').map(Number);
   const d = new Date(year, month - 1, day + days);

@@ -31,8 +31,8 @@ export function useNotifications() {
       sub = NotificationService.addNotificationResponseListener((response) => {
         try {
           const data = response.notification.request.content.data as { screen?: string; id?: string };
-          if (data.screen === 'graficos') {
-            router.push('/(tabs)/graficos' as Parameters<typeof router.push>[0]);
+          if (data.screen === 'home') {
+            router.push('/(tabs)' as Parameters<typeof router.push>[0]);
           } else if (data.screen === 'presupuestos') {
             router.push('/(tabs)/presupuestos' as Parameters<typeof router.push>[0]);
           } else if (data.screen === 'transaction' && data.id) {

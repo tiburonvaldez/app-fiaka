@@ -27,6 +27,27 @@ import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
 import { notifyError, notifyInfo } from '@/src/utils/notify';
 
+// Tipografía de esta pantalla, un escalón más grande que el resto de la
+// app a pedido — HT en vez de tocar el token compartido, que se usa en
+// ~20 pantallas más. BaseT es el alias para evitar la auto-referencia de
+// HT.x = bump(HT.x) que rompería si leyéramos el token compartido por su
+// nombre original acá abajo.
+const BaseT = Typography;
+function bump(t: { fontSize: number; lineHeight: number }, delta: number) {
+  const fontSize = t.fontSize + delta;
+  return { ...t, fontSize, lineHeight: (t.lineHeight / t.fontSize) * fontSize };
+}
+const HT = {
+  headingLarge: bump(BaseT.headingLarge, 3),
+  headingMedium: bump(BaseT.headingMedium, 3),
+  headingSmall: bump(BaseT.headingSmall, 2),
+  bodyMedium: bump(BaseT.bodyMedium, 2),
+  bodySmall: bump(BaseT.bodySmall, 2),
+  label: bump(BaseT.label, 2),
+  caption: bump(BaseT.caption, 2),
+  amountSmall: bump(BaseT.amountSmall, 3),
+};
+
 type Member = {
   id: string;
   user_id: string;
@@ -207,10 +228,10 @@ export default function HogarScreen() {
       <View style={s.container}>
         <View style={s.emptyState}>
           <Ionicons name="home-outline" size={56} color={colors.textTertiary} />
-          <Text style={[Typography.headingLarge, { color: colors.textPrimary, textAlign: 'center' }]}>
+          <Text style={[HT.headingLarge, { color: colors.textPrimary, textAlign: 'center' }]}>
             Sin hogar todavía
           </Text>
-          <Text style={[Typography.bodyMedium, { color: colors.textSecondary, textAlign: 'center' }]}>
+          <Text style={[HT.bodyMedium, { color: colors.textSecondary, textAlign: 'center' }]}>
             Creá un hogar o unite con el código de invitación de alguien
           </Text>
           <View style={s.emptyActions}>
@@ -218,13 +239,13 @@ export default function HogarScreen() {
               style={[s.emptyBtn, { backgroundColor: colors.primary }]}
               onPress={() => setShowCreate(true)}
             >
-              <Text style={[Typography.headingSmall, { color: '#fff' }]}>+ Crear hogar</Text>
+              <Text style={[HT.headingSmall, { color: '#fff' }]}>+ Crear hogar</Text>
             </Pressable>
             <Pressable
               style={[s.emptyBtn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]}
               onPress={() => setShowJoin(true)}
             >
-              <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>Unirme con código</Text>
+              <Text style={[HT.headingSmall, { color: colors.textPrimary }]}>Unirme con código</Text>
             </Pressable>
           </View>
         </View>
@@ -233,7 +254,7 @@ export default function HogarScreen() {
         <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
           <View style={s.modalOverlay}>
             <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
-              <Text style={[Typography.headingMedium, { color: colors.textPrimary, marginBottom: Spacing[4] }]}>
+              <Text style={[HT.headingMedium, { color: colors.textPrimary, marginBottom: Spacing[4] }]}>
                 Crear hogar
               </Text>
               <TextInput
@@ -247,7 +268,7 @@ export default function HogarScreen() {
               />
               <View style={s.modalActions}>
                 <Pressable style={[s.modalBtn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]} onPress={() => setShowCreate(false)}>
-                  <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
+                  <Text style={[HT.label, { color: colors.textSecondary }]}>Cancelar</Text>
                 </Pressable>
                 <Pressable
                   style={[s.modalBtn, { backgroundColor: colors.primary }, (!createName.trim() || isCreating) && { opacity: 0.6 }]}
@@ -256,7 +277,7 @@ export default function HogarScreen() {
                 >
                   {isCreating
                     ? <Spinner color="#fff" />
-                    : <Text style={[Typography.label, { color: '#fff' }]}>Crear</Text>}
+                    : <Text style={[HT.label, { color: '#fff' }]}>Crear</Text>}
                 </Pressable>
               </View>
             </View>
@@ -267,10 +288,10 @@ export default function HogarScreen() {
         <Modal visible={showJoin} transparent animationType="slide" onRequestClose={() => setShowJoin(false)}>
           <View style={s.modalOverlay}>
             <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
-              <Text style={[Typography.headingMedium, { color: colors.textPrimary, marginBottom: Spacing[2] }]}>
+              <Text style={[HT.headingMedium, { color: colors.textPrimary, marginBottom: Spacing[2] }]}>
                 Unirme con código
               </Text>
-              <Text style={[Typography.bodySmall, { color: colors.textSecondary, marginBottom: Spacing[4] }]}>
+              <Text style={[HT.bodySmall, { color: colors.textSecondary, marginBottom: Spacing[4] }]}>
                 Pedile el código de invitación al admin del hogar
               </Text>
               <TextInput
@@ -285,7 +306,7 @@ export default function HogarScreen() {
               />
               <View style={s.modalActions}>
                 <Pressable style={[s.modalBtn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]} onPress={() => setShowJoin(false)}>
-                  <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
+                  <Text style={[HT.label, { color: colors.textSecondary }]}>Cancelar</Text>
                 </Pressable>
                 <Pressable
                   style={[s.modalBtn, { backgroundColor: colors.primary }, (!joinCode.trim() || isJoining) && { opacity: 0.6 }]}
@@ -294,7 +315,7 @@ export default function HogarScreen() {
                 >
                   {isJoining
                     ? <Spinner color="#fff" />
-                    : <Text style={[Typography.label, { color: '#fff' }]}>Enviar solicitud</Text>}
+                    : <Text style={[HT.label, { color: '#fff' }]}>Enviar solicitud</Text>}
                 </Pressable>
               </View>
             </View>
@@ -320,19 +341,19 @@ export default function HogarScreen() {
     >
       {/* Tarjeta del hogar */}
       <View style={[s.householdCard, { backgroundColor: colors.primary }]}>
-        <Text style={[Typography.caption, { color: 'rgba(255,255,255,0.75)' }]}>Mi hogar</Text>
-        <Text style={[Typography.headingLarge, { color: '#fff', marginTop: 2 }]}>
+        <Text style={[HT.caption, { color: 'rgba(255,255,255,0.75)' }]}>Mi hogar</Text>
+        <Text style={[HT.headingLarge, { color: '#fff', marginTop: 2 }]}>
           {currentHousehold.nombre}
         </Text>
         <View style={s.codeRow}>
           <View>
-            <Text style={[Typography.caption, { color: 'rgba(255,255,255,0.6)' }]}>Código de invitación</Text>
-            <Text style={[Typography.headingSmall, { color: '#fff', letterSpacing: 2 }]}>
+            <Text style={[HT.caption, { color: 'rgba(255,255,255,0.6)' }]}>Código de invitación</Text>
+            <Text style={[HT.headingSmall, { color: '#fff', letterSpacing: 2 }]}>
               {currentHousehold.codigo_invitacion}
             </Text>
           </View>
           <Pressable style={s.shareBtn} onPress={handleShareCode}>
-            <Text style={[Typography.label, { color: '#fff' }]}>Compartir</Text>
+            <Text style={[HT.label, { color: '#fff' }]}>Compartir</Text>
           </Pressable>
         </View>
       </View>
@@ -340,21 +361,21 @@ export default function HogarScreen() {
       {/* Solicitudes pendientes (solo admin) */}
       {isAdmin && pendingMembers.length > 0 && (
         <View style={s.section}>
-          <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
+          <Text style={[HT.headingSmall, { color: colors.textPrimary }]}>
             Solicitudes pendientes ({pendingMembers.length})
           </Text>
           {pendingMembers.map((pm) => (
             <View key={pm.id} style={[s.memberRow, { backgroundColor: colors.warningLight }]}>
               <View style={[s.avatar, { backgroundColor: colors.warning + '40' }]}>
-                <Text style={[Typography.headingSmall, { color: colors.warning }]}>
+                <Text style={[HT.headingSmall, { color: colors.warning }]}>
                   {(pm.users?.nombre ?? '?').charAt(0).toUpperCase()}
                 </Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>
+                <Text style={[HT.bodyMedium, { color: colors.textPrimary }]}>
                   {pm.users?.nombre ?? 'Desconocido'}
                 </Text>
-                <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                <Text style={[HT.caption, { color: colors.textSecondary }]}>
                   {pm.users?.email}
                 </Text>
               </View>
@@ -379,7 +400,7 @@ export default function HogarScreen() {
 
       {/* Miembros */}
       <View style={s.section}>
-        <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
+        <Text style={[HT.headingSmall, { color: colors.textPrimary }]}>
           Miembros ({members.length})
         </Text>
         <View style={[s.card, { backgroundColor: colors.surface }]}>
@@ -397,28 +418,28 @@ export default function HogarScreen() {
                 ]}
               >
                 <View style={[s.avatar, { backgroundColor: isAdminMember ? colors.primaryLight : colors.surfaceElevated }]}>
-                  <Text style={[Typography.headingSmall, { color: isAdminMember ? colors.primary : colors.textSecondary }]}>
+                  <Text style={[HT.headingSmall, { color: isAdminMember ? colors.primary : colors.textSecondary }]}>
                     {nombre.charAt(0).toUpperCase()}
                   </Text>
                 </View>
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing[2] }}>
-                    <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>
+                    <Text style={[HT.bodyMedium, { color: colors.textPrimary }]}>
                       {nombre}{isMe ? ' (vos)' : ''}
                     </Text>
                     {isAdminMember && (
                       <View style={[s.rolBadge, { backgroundColor: colors.primaryLight }]}>
-                        <Text style={[Typography.caption, { color: colors.primary }]}>Admin</Text>
+                        <Text style={[HT.caption, { color: colors.primary }]}>Admin</Text>
                       </View>
                     )}
                   </View>
-                  <Text style={[Typography.caption, { color: colors.textTertiary }]}>
+                  <Text style={[HT.caption, { color: colors.textTertiary }]}>
                     {member.users?.email}
                   </Text>
                 </View>
                 {isAdmin && !isMe && (
                   <Pressable onPress={() => handleRemoveMember(member.user_id, nombre)}>
-                    <Text style={[Typography.caption, { color: colors.error }]}>Expulsar</Text>
+                    <Text style={[HT.caption, { color: colors.error }]}>Expulsar</Text>
                   </Pressable>
                 )}
               </View>
@@ -430,7 +451,7 @@ export default function HogarScreen() {
       {/* Deudas */}
       {debts.length > 0 && (
         <View style={s.section}>
-          <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
+          <Text style={[HT.headingSmall, { color: colors.textPrimary }]}>
             Deudas entre miembros
           </Text>
           {debts.map((debt) => {
@@ -438,12 +459,12 @@ export default function HogarScreen() {
             return (
               <View key={debt.id} style={[s.debtCard, { backgroundColor: colors.surface }]}>
                 <View style={s.debtInfo}>
-                  <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>
+                  <Text style={[HT.bodyMedium, { color: colors.textPrimary }]}>
                     <Text style={{ fontWeight: '700' }}>{debt.deudor.nombre}</Text>
                     {' le debe a '}
                     <Text style={{ fontWeight: '700' }}>{debt.acreedor.nombre}</Text>
                   </Text>
-                  <Text style={[Typography.amountSmall, { color: colors.expense }]}>
+                  <Text style={[HT.amountSmall, { color: colors.expense }]}>
                     {formatCurrency(debt.monto, debt.moneda)}
                   </Text>
                 </View>
@@ -453,7 +474,7 @@ export default function HogarScreen() {
                     onPress={() => handleMarkDebtPaid(debt.id)}
                   >
                     <Ionicons name="checkmark" size={14} color={colors.success} />
-                    <Text style={[Typography.label, { color: colors.success }]}>Saldar</Text>
+                    <Text style={[HT.label, { color: colors.success }]}>Saldar</Text>
                   </Pressable>
                 )}
               </View>
@@ -465,20 +486,20 @@ export default function HogarScreen() {
       {/* Gastos del hogar */}
       <View style={s.section}>
         <View style={s.sectionHeader}>
-          <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
+          <Text style={[HT.headingSmall, { color: colors.textPrimary }]}>
             Gastos del hogar
           </Text>
           <Pressable
             onPress={() => router.push('/transaction/new?compartida=true' as Parameters<typeof router.push>[0])}
           >
-            <Text style={[Typography.label, { color: colors.primary }]}>+ Agregar</Text>
+            <Text style={[HT.label, { color: colors.primary }]}>+ Agregar</Text>
           </Pressable>
         </View>
 
         {householdTxs.length === 0 ? (
           <View style={[s.emptyInline, { backgroundColor: colors.surface }]}>
             <Ionicons name="list-outline" size={32} color={colors.textSecondary} />
-            <Text style={[Typography.bodySmall, { color: colors.textSecondary, textAlign: 'center' }]}>
+            <Text style={[HT.bodySmall, { color: colors.textSecondary, textAlign: 'center' }]}>
               Sin gastos del hogar todavía
             </Text>
           </View>
@@ -494,14 +515,14 @@ export default function HogarScreen() {
                 <Ionicons name="home-outline" size={18} color={t.tipo === 'ingreso' ? colors.income : colors.expense} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]} numberOfLines={1}>
+                <Text style={[HT.bodyMedium, { color: colors.textPrimary }]} numberOfLines={1}>
                   {t.descripcion ?? 'Sin descripción'}
                 </Text>
-                <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                <Text style={[HT.caption, { color: colors.textSecondary }]}>
                   {t.users?.nombre ?? 'Desconocido'} · {parseYMD(t.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}
                 </Text>
               </View>
-              <Text style={[Typography.amountSmall, { color: t.tipo === 'ingreso' ? colors.income : colors.expense }]}>
+              <Text style={[HT.amountSmall, { color: t.tipo === 'ingreso' ? colors.income : colors.expense }]}>
                 {t.tipo === 'egreso' ? '-' : '+'}{formatCurrency(t.monto, t.moneda as Parameters<typeof formatCurrency>[1])}
               </Text>
             </Pressable>
@@ -562,7 +583,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderWidth: 1,
       borderRadius: BorderRadius.md,
       padding: Spacing[3],
-      ...Typography.bodyMedium,
+      ...HT.bodyMedium,
     },
     modalActions: { flexDirection: 'row', gap: Spacing[3] },
     modalBtn: {

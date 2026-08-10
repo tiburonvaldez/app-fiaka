@@ -168,13 +168,6 @@ export default function PersonalScreen() {
           onChangeText={setSearchQuery}
           onBlur={() => {}}
         />
-        <Pressable
-          style={({ pressed }) => [s.aiBtn, { borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.6 }]}
-          onPress={() => router.push('/(tabs)/historial' as Parameters<typeof router.push>[0])}
-        >
-          <Ionicons name="color-wand-outline" size={14} color={colors.textSecondary} />
-          <Text style={[s.aiBtnLabel, { color: colors.textSecondary }]}>IA</Text>
-        </Pressable>
       </View>
 
       {/* ── Month nav ──────────────────────────────────────────────────── */}
@@ -345,25 +338,15 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     searchInput: {
       flex: 1,
       backgroundColor: colors.surface,
-      borderRadius: 4,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
+      borderRadius: 6,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
       borderWidth: 0.5,
       borderColor: colors.border,
-      fontSize: 14,
+      fontSize: 16,
       fontFamily: FontFamily.regular,
       color: colors.textPrimary,
     },
-    aiBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: 12,
-      borderRadius: 4,
-      borderWidth: 0.5,
-      justifyContent: 'center',
-    },
-    aiBtnLabel: { fontSize: 12, fontFamily: FontFamily.semiBold },
 
     // Month nav
     monthNav: {
@@ -460,9 +443,9 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       justifyContent: 'center',
     },
     info: { flex: 1, gap: 2 },
-    rowTitle: { fontSize: 14, fontFamily: FontFamily.medium },
+    rowTitle: { fontSize: 15, fontFamily: FontFamily.medium },
     infoRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    rowSub: { fontSize: 12, fontFamily: FontFamily.regular },
+    rowSub: { fontSize: 13, fontFamily: FontFamily.regular },
     cuotaTag: {
       paddingHorizontal: 5,
       paddingVertical: 1,
@@ -473,7 +456,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
 
     rowRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     amount: {
-      fontSize: 13,
+      fontSize: 14,
       fontFamily: FontFamily.semiBold,
     },
   });

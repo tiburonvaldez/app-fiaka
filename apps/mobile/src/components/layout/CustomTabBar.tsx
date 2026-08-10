@@ -275,7 +275,18 @@ export function CustomTabBar() {
   const islandTint: 'dark' | 'light' = isDark ? 'dark' : 'light';
   const islandContainerProps = Platform.OS === 'web'
     ? { style: [styles.island, { backgroundColor: islandBgWeb, borderColor: glassBorder, backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' } as object] }
-    : { style: [styles.island, { borderColor: glassBorder }], intensity: Platform.OS === 'ios' ? 55 : 90, tint: islandTint };
+    : {
+        style: [styles.island, { borderColor: glassBorder }],
+        // En Android, `intensity` también fija la opacidad del tinte blanco/negro
+        // que se superpone (fórmula: alpha = intensity/100 * 0.78) — con 90 quedaba
+        // ~70% opaco y tapaba el blur real de abajo, se veía "pintado" en vez de vidrio.
+        intensity: Platform.OS === 'ios' ? 55 : 40,
+        tint: islandTint,
+        // En Android, expo-blur no aplica blur real por defecto (solo un
+        // color de fondo plano) a menos que se pida este método explícito,
+        // basado en la librería BlurView de Dimezis.
+        ...(Platform.OS === 'android' ? { experimentalBlurMethod: 'dimezisBlurView' as const } : {}),
+      };
 
   return (
     <View style={[StyleSheet.absoluteFill, { pointerEvents: 'box-none' }]}>

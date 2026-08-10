@@ -916,7 +916,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       paddingTop: 48,
       paddingBottom: 20,
     },
-    currencySymbol: { fontSize: 22, fontFamily: FontFamily.medium, paddingBottom: 8 },
+    currencySymbol: { fontSize: 22, fontFamily: FontFamily.medium, paddingBottom: 22 },
     amountInput: {
       flex: 1,
       fontSize: 44,
@@ -952,9 +952,9 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     input: {
       borderWidth: 0.5,
       borderRadius: 4,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-      fontSize: 15,
+      paddingHorizontal: 16,
+      paddingVertical: 15,
+      fontSize: 16,
       fontFamily: FontFamily.regular,
     },
 

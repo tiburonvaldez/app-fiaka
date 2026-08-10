@@ -71,7 +71,16 @@ export default function RootLayout() {
 
 
   useEffect(() => {
-    if (appReady) SplashScreen.hideAsync();
+    if (!appReady) return;
+    // Doble rAF: espera a que el overlay de SplashAnimation ya haya pintado
+    // al menos un frame antes de sacar el splash nativo — si no, hay una
+    // ventana en la que se llega a ver el contenido real (Login/Home) de
+    // fondo antes de que aparezca la animación.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        SplashScreen.hideAsync();
+      });
+    });
   }, [appReady]);
 
   if (!fontsLoaded && !fontError) return null;

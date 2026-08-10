@@ -14,6 +14,38 @@ export type LocalTransaction = {
   categories: { nombre: string; icono: string; color: string } | null;
 };
 
+type InstallmentAware = { installment_plan_id: string | null; cuota_numero: number | null };
+
+/**
+ * Una compra en cuotas inserta hasta 12 transacciones de una — sin esto,
+ * "Últimos movimientos" quedaba tapado con varias cuotas de la MISMA compra
+ * en vez de mostrar actividad realmente distinta. Se queda con la cuota 1
+ * como representante de toda la compra (posición fija, no depende de en qué
+ * orden hayan vuelto las filas de Supabase).
+ */
+function dedupeInstallments<T extends InstallmentAware>(rows: T[]): T[] {
+  const bestForPlan = new Map<string, T>();
+  for (const row of rows) {
+    if (!row.installment_plan_id) continue;
+    const current = bestForPlan.get(row.installment_plan_id);
+    if (!current || (row.cuota_numero ?? Infinity) < (current.cuota_numero ?? Infinity)) {
+      bestForPlan.set(row.installment_plan_id, row);
+    }
+  }
+  const seenPlans = new Set<string>();
+  const result: T[] = [];
+  for (const row of rows) {
+    if (row.installment_plan_id) {
+      if (seenPlans.has(row.installment_plan_id)) continue;
+      seenPlans.add(row.installment_plan_id);
+      result.push(bestForPlan.get(row.installment_plan_id)!);
+    } else {
+      result.push(row);
+    }
+  }
+  return result;
+}
+
 export const TransactionsService = {
   async getPersonal(userId: string, params?: { from?: string; to?: string; limit?: number }) {
     let query = supabase
@@ -34,16 +66,28 @@ export const TransactionsService = {
   },
 
   async getRecent(userId: string, limit = 5) {
+    // Ordenado por created_at, no por fecha: una compra en cuotas inserta de
+    // una las N transacciones futuras del plan, y esas fechas le ganaban
+    // siempre a lo recién cargado hoy — "Últimos movimientos" quedaba
+    // trabado mostrando cuotas de meses que todavía no llegaron.
     const { data, error } = await supabase
       .from('transactions')
-      .select('id, tipo, monto, moneda, descripcion, fecha, categories(nombre, icono, color)')
+      .select('id, tipo, monto, moneda, descripcion, fecha, installment_plan_id, cuota_numero, categories(nombre, icono, color)')
       .eq('user_id', userId)
       .is('deleted_at', null)
+      // Desempate por fecha: una compra en cuotas inserta varias transacciones
+      // con el mismo created_at (mismo lote), y sin este segundo criterio
+      // Postgres las devuelve en orden arbitrario entre sí — los meses
+      // aparecían salteados sin ninguna lógica.
+      .order('created_at', { ascending: false })
       .order('fecha', { ascending: false })
-      .limit(limit);
+      // Sobrepedimos: una sola compra en cuotas puede aportar hasta 12 filas,
+      // así que pedimos de más para que, después de deduplicar por plan,
+      // todavía queden `limit` movimientos realmente distintos.
+      .limit(limit * 8);
 
     if (error) throw error;
-    return data ?? [];
+    return dedupeInstallments(data ?? []).slice(0, limit);
   },
 
   async getHousehold(householdId: string, params?: { from?: string; to?: string }) {
@@ -170,7 +214,7 @@ export const TransactionsService = {
   },
 
   async getLocalRecent(userId: string, limit = 5): Promise<LocalTransaction[]> {
-    return TransactionsService.getRecent(userId, limit) as Promise<LocalTransaction[]>;
+    return TransactionsService.getRecent(userId, limit) as unknown as Promise<LocalTransaction[]>;
   },
 
   async getLocalPersonal(userId: string, params?: { from?: string; to?: string; limit?: number }): Promise<LocalTransaction[]> {
@@ -276,14 +320,15 @@ export const TransactionsService = {
   async getHouseholdRecent(householdId: string, limit = 5) {
     const { data, error } = await supabase
       .from('transactions')
-      .select('id, tipo, monto, moneda, descripcion, fecha, categories(nombre, icono, color)')
+      .select('id, tipo, monto, moneda, descripcion, fecha, installment_plan_id, cuota_numero, categories(nombre, icono, color)')
       .eq('household_id', householdId)
       .is('deleted_at', null)
+      .order('created_at', { ascending: false })
       .order('fecha', { ascending: false })
-      .limit(limit);
+      .limit(limit * 8);
 
     if (error) throw error;
-    return data ?? [];
+    return dedupeInstallments(data ?? []).slice(0, limit);
   },
 };
 
@@ -293,19 +338,23 @@ type CategoryBreakdownRow = {
 };
 
 function groupByCategory(rows: CategoryBreakdownRow[]) {
+  // Postgres devuelve `numeric` como string vía PostgREST (para no perder
+  // precisión) — sumar con += sin convertir hacía concatenación de texto en
+  // vez de suma apenas había 2+ transacciones de la misma categoría.
   const map = new Map<string, { nombre: string; icono: string; color: string; total: number }>();
   for (const t of rows) {
     const cat = t.categories;
     const key = cat?.id ?? 'sin-categoria';
+    const monto = Number(t.monto);
     const existing = map.get(key);
     if (existing) {
-      existing.total += t.monto;
+      existing.total += monto;
     } else {
       map.set(key, {
         nombre: cat?.nombre ?? 'Sin categoría',
         icono: cat?.icono ?? '❓',
         color: cat?.color ?? '#94A3B8',
-        total: t.monto,
+        total: monto,
       });
     }
   }
@@ -313,10 +362,13 @@ function groupByCategory(rows: CategoryBreakdownRow[]) {
 }
 
 function summarize(rows: Array<{ tipo: string; monto: number }>) {
+  // Mismo motivo que groupByCategory: t.monto es string en runtime aunque el
+  // tipo diga number, así que se castea antes de acumular con +=.
   const summary = rows.reduce(
     (acc, t) => {
-      if (t.tipo === 'ingreso') acc.totalIngresos += t.monto;
-      else acc.totalEgresos += t.monto;
+      const monto = Number(t.monto);
+      if (t.tipo === 'ingreso') acc.totalIngresos += monto;
+      else acc.totalEgresos += monto;
       return acc;
     },
     { totalIngresos: 0, totalEgresos: 0 }

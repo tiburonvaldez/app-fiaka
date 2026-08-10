@@ -50,7 +50,7 @@ export const NotificationService = {
       content: {
         title: '📊 Resumen semanal de Fiaka',
         body: 'Revisá cómo te fue esta semana con tus finanzas',
-        data: { screen: 'graficos' },
+        data: { screen: 'home' },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.WEEKLY,

@@ -78,31 +78,35 @@ export default function PresupuestosScreen() {
   }, [loadBudgets]);
   useFocusEffect(useCallback(() => { loadBudgets(); }, [loadBudgets]));
 
-  async function openCreateModal() {
-    if (!user) return;
-    // Load egreso categories for the picker
-    if (categories.length === 0) {
-      try {
-        const cats = await CategoryService.getForUser(user.id, 'egreso');
-        const sorted = [...cats].sort((a, b) => {
-          const aOther = a.nombre.trim().toUpperCase() === 'OTRO';
-          const bOther = b.nombre.trim().toUpperCase() === 'OTRO';
-          if (aOther === bOther) return 0;
-          return aOther ? 1 : -1;
-        });
-        setCategories(sorted);
-      } catch {
-        notifyError('No se pudieron cargar las categorías');
-        return;
-      }
+  async function ensureCategoriesLoaded(): Promise<boolean> {
+    if (!user) return false;
+    if (categories.length > 0) return true;
+    try {
+      const cats = await CategoryService.getForUser(user.id, 'egreso');
+      const sorted = [...cats].sort((a, b) => {
+        const aOther = a.nombre.trim().toUpperCase() === 'OTRO';
+        const bOther = b.nombre.trim().toUpperCase() === 'OTRO';
+        if (aOther === bOther) return 0;
+        return aOther ? 1 : -1;
+      });
+      setCategories(sorted);
+      return true;
+    } catch {
+      notifyError('No se pudieron cargar las categorías');
+      return false;
     }
+  }
+
+  async function openCreateModal() {
+    if (!(await ensureCategoriesLoaded())) return;
     setEditingBudget(null);
     setSelectedCategoryId(null);
     setLimitAmount('');
     setShowModal(true);
   }
 
-  function openEditModal(budget: BudgetRow) {
+  async function openEditModal(budget: BudgetRow) {
+    if (!(await ensureCategoriesLoaded())) return;
     setEditingBudget(budget);
     setSelectedCategoryId(budget.category_id);
     setLimitAmount(formatAmountInput(String(budget.monto_limite).replace('.', ',')));
@@ -120,7 +124,7 @@ export default function PresupuestosScreen() {
     setIsSaving(true);
     try {
       if (editingBudget) {
-        await BudgetService.update(editingBudget.id, { monto_limite: amount });
+        await BudgetService.update(editingBudget.id, { monto_limite: amount, category_id: selectedCategoryId });
       } else if (isHouseholdContext && currentHousehold) {
         await BudgetService.create({
           household_id: currentHousehold.id,
@@ -363,41 +367,29 @@ export default function PresupuestosScreen() {
               <Text style={[Typography.label, { color: colors.textSecondary, marginBottom: Spacing[2] }]}>
                 Categoría
               </Text>
-              {editingBudget ? (
-                <View
-                  style={[
-                    s.catChip,
-                    { backgroundColor: colors.primaryLight, borderColor: colors.primary, alignSelf: 'flex-start' },
-                  ]}
-                >
-                  <Text style={{ fontSize: 14 }}>{editingBudget.category.icono}</Text>
-                  <Text style={[Typography.label, { color: colors.primary }]}>{editingBudget.category.nombre}</Text>
-                </View>
-              ) : (
-                <View style={s.catGrid}>
-                  {categories.map((item) => {
-                    const isSelected = selectedCategoryId === item.id;
-                    return (
-                      <Pressable
-                        key={item.id}
-                        style={[
-                          s.catChip,
-                          {
-                            backgroundColor: isSelected ? colors.primaryLight : colors.surface,
-                            borderColor: isSelected ? colors.primary : colors.border,
-                          },
-                        ]}
-                        onPress={() => setSelectedCategoryId(item.id)}
-                      >
-                        <Text style={{ fontSize: 14 }}>{item.icono}</Text>
-                        <Text style={[Typography.label, { color: isSelected ? colors.primary : colors.textSecondary }]}>
-                          {item.nombre}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              )}
+              <View style={s.catGrid}>
+                {categories.map((item) => {
+                  const isSelected = selectedCategoryId === item.id;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      style={[
+                        s.catChip,
+                        {
+                          backgroundColor: isSelected ? colors.primaryLight : colors.surface,
+                          borderColor: isSelected ? colors.primary : colors.border,
+                        },
+                      ]}
+                      onPress={() => setSelectedCategoryId(item.id)}
+                    >
+                      <Text style={{ fontSize: 14 }}>{item.icono}</Text>
+                      <Text style={[Typography.label, { color: isSelected ? colors.primary : colors.textSecondary }]}>
+                        {item.nombre}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
 
             {/* Monto límite */}

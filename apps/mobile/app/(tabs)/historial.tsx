@@ -351,9 +351,10 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: BorderRadius.md,
-      paddingHorizontal: Spacing[3],
-      paddingVertical: Spacing[3],
+      paddingHorizontal: Spacing[4],
+      paddingVertical: Spacing[4],
       ...Typography.bodyMedium,
+      fontSize: 16,
       color: colors.textPrimary,
     },
     searchBtn: {

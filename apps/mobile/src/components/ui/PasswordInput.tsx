@@ -70,7 +70,7 @@ const styles = (
     },
     input: {
       flex: 1,
-      padding: Spacing[4],
+      padding: Spacing[5],
       ...Typography.bodyLarge,
       color: colors.textPrimary,
     },

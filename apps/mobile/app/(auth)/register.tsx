@@ -274,7 +274,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderWidth: 1.5,
       borderColor: colors.border,
       borderRadius: BorderRadius.lg,
-      padding: Spacing[4],
+      padding: Spacing[5],
       ...Typography.bodyLarge,
       color: colors.textPrimary,
       marginBottom: Spacing[3],

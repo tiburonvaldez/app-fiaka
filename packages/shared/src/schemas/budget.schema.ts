@@ -13,6 +13,7 @@ export const CreateBudgetSchema = z.object({
 });
 
 export const UpdateBudgetSchema = z.object({
+  category_id: z.string().uuid('Categoría inválida').optional(),
   monto_limite: z.number().positive('El límite debe ser mayor a cero').optional(),
   activo: z.boolean().optional(),
 });

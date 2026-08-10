@@ -866,8 +866,8 @@ const mStyles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderRadius: 12,
-    padding: 14,
-    fontSize: 16,
+    padding: 16,
+    fontSize: 17,
     fontWeight: '500',
   },
   charCount: { fontSize: 11, textAlign: 'right', marginTop: 4 },

@@ -14,6 +14,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   Easing,
+  interpolate,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
@@ -52,6 +53,10 @@ function todayISO() {
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CONTENT_PAD = 20;
 const CARD_WIDTH = SCREEN_WIDTH - CONTENT_PAD * 2;
+// Alto fijo compartido por las dos páginas del carrusel de gráficos
+// (Egresos/Ingresos) — sin esto, la de menos categorías queda más chata
+// al deslizar entre ellas.
+const CHART_PAGE_HEIGHT = 260;
 
 // El carrusel de tarjetas de crédito usa un ancho de ítem menor al del
 // viewport a propósito: así siempre asoma una porción de la tarjeta
@@ -120,7 +125,7 @@ function InsightDot({ active, activeColor, inactiveColor }: { active: boolean; a
 
 const DONUT_SIZE = 132;
 
-function DonutCard({ title, data, progress, colors, s, emptyMessage, statLabel, statValue }: {
+function DonutCard({ title, data, progress, colors, s, emptyMessage, statLabel, statValue, style }: {
   title: string;
   data: CategorySlice[];
   progress: SharedValue<number>;
@@ -129,35 +134,42 @@ function DonutCard({ title, data, progress, colors, s, emptyMessage, statLabel, 
   emptyMessage: string;
   statLabel?: string;
   statValue?: string;
+  style?: object;
 }) {
   const total = data.reduce((sum, d) => sum + d.total, 0) || 1;
   return (
-    <View style={[s.card, { borderColor: colors.border }]}>
+    <View style={[s.card, { borderColor: colors.border }, style]}>
       <View style={s.cardHeader}>
         <Text style={[s.cardTitle, { color: colors.textPrimary }]}>{title}</Text>
       </View>
 
-      {data.length === 0 ? (
-        <Text style={[s.donutEmpty, { color: colors.textTertiary }]}>{emptyMessage}</Text>
-      ) : (
-        <View style={s.donutRow}>
-          <DonutChart data={data} progress={progress} trackColor={colors.border} />
-          <View style={s.donutLegend}>
-            {data.slice(0, 6).map((c, i) => {
-              const pct = Math.round((c.total / total) * 100);
-              return (
-                <View key={c.nombre + i} style={s.donutLegendRow}>
-                  <View style={[s.legendDot, { backgroundColor: c.color ?? DONUT_COLORS[i % DONUT_COLORS.length] }]} />
-                  <Text style={[s.donutLegendLabel, { color: colors.textPrimary }]} numberOfLines={1}>
-                    {c.icono} {c.nombre}
-                  </Text>
-                  <Text style={[s.donutLegendPct, { color: colors.textTertiary }]}>{pct}%</Text>
-                </View>
-              );
-            })}
+      {/* flex:1 + justifyContent:'center' centra la dona+leyenda en el
+          espacio disponible — sin esto, una categoría sola (leyenda de una
+          sola fila) quedaba pegada arriba con un hueco vacío grande abajo
+          en vez de acompañar el alto parejo de las 3 páginas del carrusel. */}
+      <View style={{ flex: 1, justifyContent: 'center' }}>
+        {data.length === 0 ? (
+          <Text style={[s.donutEmpty, { color: colors.textTertiary }]}>{emptyMessage}</Text>
+        ) : (
+          <View style={s.donutRow}>
+            <DonutChart data={data} progress={progress} trackColor={colors.border} />
+            <View style={s.donutLegend}>
+              {data.slice(0, 6).map((c, i) => {
+                const pct = Math.round((c.total / total) * 100);
+                return (
+                  <View key={c.nombre + i} style={s.donutLegendRow}>
+                    <View style={[s.legendDot, { backgroundColor: c.color ?? DONUT_COLORS[i % DONUT_COLORS.length] }]} />
+                    <Text style={[s.donutLegendLabel, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {c.icono} {c.nombre}
+                    </Text>
+                    <Text style={[s.donutLegendPct, { color: colors.textTertiary }]}>{pct}%</Text>
+                  </View>
+                );
+              })}
+            </View>
           </View>
-        </View>
-      )}
+        )}
+      </View>
 
       {statLabel && statValue && (
         <View style={[s.donutStatsRow, { borderTopColor: colors.border }]}>
@@ -178,6 +190,34 @@ export default function HomeScreen() {
   const { user } = useAuthStore();
   const { currentHousehold, isHouseholdContext, setHouseholdContext } = useHouseholdStore();
   const openSidebar = useSidebarStore(s => s.open);
+  const sidebarOpen = useSidebarStore(s => s.isOpen);
+
+  // Progreso 0→1 de la animación hamburguesa → X, según el sidebar esté
+  // cerrado o abierto (el sidebar puede cerrarse desde su propio overlay,
+  // no solo desde este botón, así que reacciona al store en vez de a un
+  // toggle local).
+  const menuProgress = useSharedValue(0);
+  useEffect(() => {
+    menuProgress.value = withTiming(sidebarOpen ? 1 : 0, { duration: 220 });
+  }, [sidebarOpen]);
+
+  const menuLineTopStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: interpolate(menuProgress.value, [0, 1], [0, 8]) },
+      { rotate: `${interpolate(menuProgress.value, [0, 1], [0, 45])}deg` },
+    ],
+  }));
+  const menuLineMiddleStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(menuProgress.value, [0, 1], [1, 0]),
+    width: interpolate(menuProgress.value, [0, 1], [17, 0]),
+  }));
+  const menuLineBottomStyle = useAnimatedStyle(() => ({
+    width: interpolate(menuProgress.value, [0, 1], [12, 24]),
+    transform: [
+      { translateY: interpolate(menuProgress.value, [0, 1], [0, -8]) },
+      { rotate: `${interpolate(menuProgress.value, [0, 1], [0, -45])}deg` },
+    ],
+  }));
 
   const [summary, setSummary] = useState<MonthSummary>({ totalIngresos: 0, totalEgresos: 0, balance: 0 });
   const [prevSummary, setPrevSummary] = useState<MonthSummary>({ totalIngresos: 0, totalEgresos: 0, balance: 0 });
@@ -387,9 +427,12 @@ export default function HomeScreen() {
     });
   }
   if (monthProjection !== null && daysElapsed >= 3 && daysElapsed < daysInMonth) {
+    // El número final por sí solo resultaba confuso — sin el ancla ("gastaste
+    // $X en N días") el salto a la proyección de todo el mes parecía sacado
+    // de la nada, sobre todo si esos días tuvieron un gasto grande puntual.
     insights.push({
       overline: 'PROYECCIÓN',
-      body: 'Si seguís así, vas a terminar el mes gastando ',
+      body: `Gastaste ${formatCurrency(summary.totalEgresos, currency)} en los primeros ${daysElapsed} días. A ese ritmo, terminarías el mes con `,
       bold: formatCurrency(monthProjection, currency),
     });
   }
@@ -422,18 +465,19 @@ export default function HomeScreen() {
             onPress={() => { haptics.light(); openSidebar(); }}
             hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
           >
-            <View style={s.hamburgerLine} />
-            <View style={[s.hamburgerLine, { width: 14 }]} />
-            <View style={[s.hamburgerLine, { width: 10 }]} />
+            <Animated.View style={[s.hamburgerLine, menuLineTopStyle]} />
+            <Animated.View style={[s.hamburgerLine, menuLineMiddleStyle]} />
+            <Animated.View style={[s.hamburgerLine, menuLineBottomStyle]} />
           </Pressable>
 
           <View style={s.headerRight}>
             <Pressable
+              style={s.notifBtn}
               hitSlop={8}
               onPress={() => { haptics.light(); router.push('/notifications' as Parameters<typeof router.push>[0]); }}
               accessibilityLabel="Notificaciones"
             >
-              <Ionicons name="notifications-outline" size={22} color={colors.textPrimary} />
+              <Ionicons name="notifications-outline" size={26} color={colors.textPrimary} />
             </Pressable>
             <Pressable
               style={({ pressed }) => [s.avatar, { backgroundColor: colors.primary }, pressed && { opacity: 0.7 }]}
@@ -461,20 +505,20 @@ export default function HomeScreen() {
       {currentHousehold && (
         <FadeUp delay={60}>
           <View style={s.switcherWrap}>
-            <View style={[s.switcher, { borderColor: colors.border }]}>
+            <View style={[s.switcher, { borderColor: colors.textTertiary }]}>
               <Pressable
-                style={[s.switcherBtn, !isHouseholdContext && { backgroundColor: colors.surfaceElevated }]}
+                style={[s.switcherBtn, !isHouseholdContext && { backgroundColor: colors.primary }]}
                 onPress={() => { haptics.light(); setHouseholdContext(false); }}
               >
-                <Text style={[s.switcherLabel, { color: !isHouseholdContext ? colors.textPrimary : colors.textSecondary }]}>
+                <Text style={[s.switcherLabel, { color: !isHouseholdContext ? '#fff' : colors.textPrimary }]}>
                   Personal
                 </Text>
               </Pressable>
               <Pressable
-                style={[s.switcherBtn, isHouseholdContext && { backgroundColor: colors.surfaceElevated }]}
+                style={[s.switcherBtn, isHouseholdContext && { backgroundColor: colors.primary }]}
                 onPress={() => { haptics.light(); setHouseholdContext(true); }}
               >
-                <Text style={[s.switcherLabel, { color: isHouseholdContext ? colors.textPrimary : colors.textSecondary }]}>
+                <Text style={[s.switcherLabel, { color: isHouseholdContext ? '#fff' : colors.textPrimary }]}>
                   {householdName}
                 </Text>
               </Pressable>
@@ -497,18 +541,6 @@ export default function HomeScreen() {
           <Text style={[s.balanceAmount, { color: balanceColor }]}>
             {balancePositive ? '' : '−'}{formatCurrency(Math.abs(displayBalance), currency)}
           </Text>
-          {balanceTrend !== null && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-              <Ionicons
-                name={balanceTrend >= 0 ? 'arrow-up' : 'arrow-down'}
-                size={11}
-                color={colors.subText}
-              />
-              <Text style={[s.balanceTrend, { color: colors.subText }]}>
-                {Math.abs(balanceTrend)}% vs. {MONTHS[prevMonthNum - 1]}
-              </Text>
-            </View>
-          )}
         </View>
       </FadeUp>
 
@@ -759,7 +791,10 @@ export default function HomeScreen() {
         </FadeUp>
       )}
 
-      {/* ── Gráficos: Egresos / Ingresos ─────────────────────────────────── */}
+      {/* ── Gráficos: antes vivían en su propia tab, ahora acá ──────────── */}
+      {/* Egresos, Ingresos y evolución del balance en un carrusel de 3
+          páginas con puntos — mismo patrón que el slider de tarjetas de
+          crédito de más abajo, en vez del toggle que ocultaba uno u otro. */}
       <FadeUp delay={420}>
         <View
           ref={chartZoneRef}
@@ -767,18 +802,19 @@ export default function HomeScreen() {
         >
           <ScrollView
             horizontal
-            pagingEnabled
             showsHorizontalScrollIndicator={false}
             style={{ width: CARD_WIDTH }}
             decelerationRate="fast"
+            snapToInterval={CARD_SNAP_INTERVAL}
+            snapToAlignment="start"
             scrollEventThrottle={16}
             onScroll={(e) => {
-              const idx = Math.round(e.nativeEvent.contentOffset.x / CARD_WIDTH);
+              const idx = Math.round(e.nativeEvent.contentOffset.x / CARD_SNAP_INTERVAL);
               const clamped = Math.max(0, Math.min(idx, 1));
               setChartIndex((prev) => (prev === clamped ? prev : clamped));
             }}
           >
-            <View style={{ width: CARD_WIDTH }}>
+            <View style={{ width: CARD_ITEM_WIDTH, marginRight: CARD_GAP }}>
               <DonutCard
                 title={`Egresos por categoría — ${monthLabel}`}
                 data={categoryBreakdown}
@@ -788,9 +824,10 @@ export default function HomeScreen() {
                 emptyMessage="Todavía no registraste gastos este mes"
                 statLabel={avgDailySpend > 0 ? 'Promedio diario' : undefined}
                 statValue={avgDailySpend > 0 ? formatCurrency(Math.round(avgDailySpend), currency) : undefined}
+                style={{ minHeight: CHART_PAGE_HEIGHT }}
               />
             </View>
-            <View style={{ width: CARD_WIDTH }}>
+            <View style={{ width: CARD_ITEM_WIDTH }}>
               <DonutCard
                 title={`Ingresos por categoría — ${monthLabel}`}
                 data={incomeCategoryBreakdown}
@@ -798,6 +835,7 @@ export default function HomeScreen() {
                 colors={colors}
                 s={s}
                 emptyMessage="Todavía no registraste ingresos este mes"
+                style={{ minHeight: CHART_PAGE_HEIGHT }}
               />
             </View>
           </ScrollView>
@@ -810,7 +848,9 @@ export default function HomeScreen() {
       </FadeUp>
       </Animated.View>
 
-      <View style={{ height: 24 }} />
+      {/* Espacio para que el final del scroll (los dots del carrusel de
+          gráficos) no quede tapado por la tab bar flotante (68px + margen). */}
+      <View style={{ height: 100 }} />
     </ScrollView>
   );
 }
@@ -829,14 +869,15 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       justifyContent: 'space-between',
       paddingTop: 16,
     },
-    menuBtn: { gap: 5, paddingVertical: 4, justifyContent: 'center' },
-    hamburgerLine: { width: 20, height: 1.5, backgroundColor: colors.textPrimary, borderRadius: 1 },
+    menuBtn: { width: 38, height: 38, gap: 6, justifyContent: 'center' },
+    hamburgerLine: { width: 24, height: 2, backgroundColor: colors.textPrimary, borderRadius: 1 },
     headerRight: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+    notifBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
     avatar: {
-      width: 30, height: 30, borderRadius: 4,
+      width: 38, height: 38, borderRadius: 6,
       alignItems: 'center', justifyContent: 'center',
     },
-    avatarLetter: { fontSize: 12, fontFamily: FontFamily.bold, color: '#FAF7F2' },
+    avatarLetter: { fontSize: 15, fontFamily: FontFamily.bold, color: '#FAF7F2' },
 
     // Greeting
     greeting: { gap: 2, paddingTop: 4 },
@@ -855,9 +896,9 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
 
     // Switcher
     switcherWrap: { alignItems: 'flex-start' },
-    switcher: { flexDirection: 'row', borderWidth: 0.5, borderRadius: 4, overflow: 'hidden' },
-    switcherBtn: { paddingHorizontal: 14, paddingVertical: 7 },
-    switcherLabel: { fontSize: 12, fontFamily: FontFamily.medium },
+    switcher: { flexDirection: 'row', borderWidth: 1, borderRadius: 6, overflow: 'hidden' },
+    switcherBtn: { paddingHorizontal: 12, paddingVertical: 6 },
+    switcherLabel: { fontSize: 12, fontFamily: FontFamily.semiBold },
 
     // Balance
     balanceSection: { gap: 2 },
@@ -873,7 +914,6 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       marginTop: 2,
       ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
     },
-    balanceTrend: { fontSize: 12, fontFamily: FontFamily.medium },
 
     // Summary cards
     cardsRow: { flexDirection: 'row', gap: 10 },
@@ -993,7 +1033,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     donutLegend: { flex: 1, gap: 8 },
     donutLegendRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     donutLegendLabel: { flex: 1, fontSize: 12, fontFamily: FontFamily.medium },
-    donutLegendPct: { fontSize: 12, fontFamily: FontFamily.mono },
+    donutLegendPct: { fontSize: 12, fontFamily: FontFamily.medium },
     donutStatsRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',

@@ -11,8 +11,8 @@ export const FontFamily = {
 } as const;
 
 export const FontSize = {
-  xs: 11,
-  sm: 13,
+  xs: 12,
+  sm: 14,
   md: 15,
   lg: 17,
   xl: 20,
@@ -55,10 +55,13 @@ export const Typography = {
     fontSize: FontSize.lg,
     lineHeight: FontSize.lg * LineHeight.normal,
   },
+  // Usado únicamente por los inputs de texto de la app (auth, onboarding,
+  // métodos de pago...) — más grande a propósito, no comparte FontSize.lg
+  // con el resto de la tipografía para poder ajustar solo los inputs.
   bodyLarge: {
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.lg,
-    lineHeight: FontSize.lg * LineHeight.normal,
+    fontSize: 18,
+    lineHeight: 18 * LineHeight.normal,
   },
   bodyMedium: {
     fontFamily: FontFamily.regular,

@@ -198,7 +198,11 @@ export default function CardDetailScreen() {
             const valorCuota = totalPagado / plan.cantidad_cuotas;
 
             return (
-              <View key={plan.id} style={[s.planCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Pressable
+                key={plan.id}
+                style={[s.planCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                onPress={() => router.push(`/installment-plan/${plan.id}` as Parameters<typeof router.push>[0])}
+              >
                 <View style={s.planTop}>
                   <Text style={[Typography.bodyMedium, { color: colors.textPrimary, flex: 1 }]} numberOfLines={1}>
                     {plan.descripcion ?? 'Compra en cuotas'}
@@ -233,7 +237,7 @@ export default function CardDetailScreen() {
                 <Text style={[Typography.caption, { color: colors.textTertiary }]}>
                   {`Total ${formatCurrency(totalPagado, currency)} · desde ${plan.primera_cuota_fecha.slice(0, 7)}`}
                 </Text>
-              </View>
+              </Pressable>
             );
           })
         )}

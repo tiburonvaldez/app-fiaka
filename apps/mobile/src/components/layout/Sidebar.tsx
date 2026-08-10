@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { View, Text, Pressable, StyleSheet, BackHandler } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, BackHandler } from 'react-native';
 
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,11 +25,34 @@ type NavItem = {
   icon: React.ComponentProps<typeof Ionicons>['name'];
 };
 
-const SECONDARY_NAV: NavItem[] = [
-  { route: '/(tabs)/graficos',  label: 'Gráficos',    icon: 'bar-chart-outline'  },
-  { route: '/(tabs)/historial', label: 'Búsqueda IA', icon: 'color-wand-outline' },
-  { route: '/(tabs)/perfil',    label: 'Perfil',      icon: 'person-outline'     },
-  { route: '/(tabs)/papelera',  label: 'Papelera',    icon: 'trash-outline'      },
+type NavSection = {
+  title: string;
+  items: NavItem[];
+};
+
+const NAV_SECTIONS: NavSection[] = [
+  {
+    title: 'GESTIONAR',
+    items: [
+      { route: '/categories',      label: 'Categorías',       icon: 'pricetag-outline' },
+      { route: '/payment-methods', label: 'Métodos de pago',  icon: 'card-outline'     },
+      { route: '/recurring',       label: 'Recurrentes',      icon: 'repeat-outline'   },
+      { route: '/export',          label: 'Exportar datos',   icon: 'share-outline'    },
+    ],
+  },
+  {
+    title: 'CUENTA',
+    items: [
+      { route: '/(tabs)/perfil',   label: 'Perfil',   icon: 'person-outline' },
+      { route: '/(tabs)/papelera', label: 'Papelera', icon: 'trash-outline'  },
+    ],
+  },
+  {
+    title: 'HERRAMIENTAS',
+    items: [
+      { route: '/(tabs)/historial', label: 'Búsqueda IA', icon: 'color-wand-outline' },
+    ],
+  },
 ];
 
 type Props = {
@@ -99,12 +122,9 @@ export function Sidebar({ isOpen, onClose }: Props) {
               {user?.nombre ?? 'Usuario'}
             </Text>
             {currentHousehold && (
-              <View style={s.householdRow}>
-                <Ionicons name="home-outline" size={11} color={colors.textSecondary} />
-                <Text style={[s.householdName, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {currentHousehold.nombre}
-                </Text>
-              </View>
+              <Text style={[s.householdChipText, { color: colors.textTertiary }]} numberOfLines={1}>
+                {currentHousehold.nombre}
+              </Text>
             )}
           </View>
         </View>
@@ -112,58 +132,62 @@ export function Sidebar({ isOpen, onClose }: Props) {
         {/* hairline */}
         <View style={[s.divider, { backgroundColor: colors.border }]} />
 
-        {/* ── Section overline ─────────────────────────────────────────── */}
-        <Text style={[s.overline, { color: colors.textTertiary }]}>MÁS SECCIONES</Text>
+        <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
+          {/* ── Nav sections ──────────────────────────────────────────── */}
+          {NAV_SECTIONS.map((section) => (
+            <View key={section.title} style={s.navSection}>
+              <Text style={[s.overline, { color: colors.textTertiary }]}>{section.title}</Text>
+              <View style={s.nav}>
+                {section.items.map((item) => (
+                  <Pressable
+                    key={item.route}
+                    style={({ pressed }) => [s.navItem, pressed && { backgroundColor: colors.border }]}
+                    onPress={() => navigate(item.route)}
+                  >
+                    <View style={s.navIconWrap}>
+                      <Ionicons name={item.icon} size={20} color={colors.textSecondary} />
+                    </View>
+                    <Text style={[s.navLabel, { color: colors.textPrimary }]}>{item.label}</Text>
+                    <Ionicons name="chevron-forward" size={14} color={colors.textTertiary} style={{ marginLeft: 'auto' }} />
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ))}
 
-        {/* ── Nav items ────────────────────────────────────────────────── */}
-        <View style={s.nav}>
-          {SECONDARY_NAV.map((item) => (
+          {/* hairline */}
+          <View style={[s.divider, { backgroundColor: colors.border }]} />
+
+          {/* ── Ajustes + Theme toggle (grouped) ─────────────────────────── */}
+          <View style={[s.nav, { marginBottom: 16 }]}>
             <Pressable
-              key={item.route}
               style={({ pressed }) => [s.navItem, pressed && { backgroundColor: colors.border }]}
-              onPress={() => navigate(item.route)}
+              onPress={() => navigate('/(tabs)/ajustes')}
             >
               <View style={s.navIconWrap}>
-                <Ionicons name={item.icon} size={20} color={colors.textSecondary} />
+                <Ionicons name="settings-outline" size={20} color={colors.textSecondary} />
               </View>
-              <Text style={[s.navLabel, { color: colors.textPrimary }]}>{item.label}</Text>
+              <Text style={[s.navLabel, { color: colors.textPrimary }]}>Ajustes</Text>
               <Ionicons name="chevron-forward" size={14} color={colors.textTertiary} style={{ marginLeft: 'auto' }} />
             </Pressable>
-          ))}
-        </View>
 
-        {/* hairline */}
-        <View style={[s.divider, { backgroundColor: colors.border }]} />
-
-        {/* ── Ajustes + Theme toggle (grouped) ─────────────────────────── */}
-        <View style={s.nav}>
-          <Pressable
-            style={({ pressed }) => [s.navItem, pressed && { backgroundColor: colors.border }]}
-            onPress={() => navigate('/(tabs)/ajustes')}
-          >
-            <View style={s.navIconWrap}>
-              <Ionicons name="settings-outline" size={20} color={colors.textSecondary} />
-            </View>
-            <Text style={[s.navLabel, { color: colors.textPrimary }]}>Ajustes</Text>
-            <Ionicons name="chevron-forward" size={14} color={colors.textTertiary} style={{ marginLeft: 'auto' }} />
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [s.navItem, pressed && { backgroundColor: colors.border }]}
-            onPress={() => { setColorScheme(isDark ? 'light' : 'dark'); onClose(); }}
-          >
-            <View style={s.navIconWrap}>
-              <Ionicons
-                name={isDark ? 'sunny-outline' : 'moon-outline'}
-                size={20}
-                color={colors.textSecondary}
-              />
-            </View>
-            <Text style={[s.navLabel, { color: colors.textPrimary }]}>
-              {isDark ? 'Modo claro' : 'Modo oscuro'}
-            </Text>
-          </Pressable>
-        </View>
+            <Pressable
+              style={({ pressed }) => [s.navItem, pressed && { backgroundColor: colors.border }]}
+              onPress={() => { setColorScheme(isDark ? 'light' : 'dark'); onClose(); }}
+            >
+              <View style={s.navIconWrap}>
+                <Ionicons
+                  name={isDark ? 'sunny-outline' : 'moon-outline'}
+                  size={20}
+                  color={colors.textSecondary}
+                />
+              </View>
+              <Text style={[s.navLabel, { color: colors.textPrimary }]}>
+                {isDark ? 'Modo claro' : 'Modo oscuro'}
+              </Text>
+            </Pressable>
+          </View>
+        </ScrollView>
 
       </Animated.View>
     </View>
@@ -182,7 +206,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors'], topInset: number)
       bottom: 0,
       width: SIDEBAR_WIDTH,
       backgroundColor: colors.surface,
-      paddingTop: topInset + 16,
+      paddingTop: topInset + 32,
       paddingHorizontal: Spacing[4],
       borderRightWidth: 0.5,
       borderRightColor: colors.border,
@@ -211,15 +235,10 @@ const styles = (colors: ReturnType<typeof useTheme>['colors'], topInset: number)
       fontSize: 16,
       fontFamily: FontFamily.semiBold,
     },
-    householdRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      marginTop: 2,
-    },
-    householdName: {
-      fontSize: 12,
+    householdChipText: {
+      fontSize: 13,
       fontFamily: FontFamily.regular,
+      marginTop: 3,
     },
 
     // Divider
@@ -237,6 +256,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors'], topInset: number)
     },
 
     // Nav
+    navSection: { marginBottom: Spacing[3] },
     nav: { gap: 2 },
     navItem: {
       flexDirection: 'row',

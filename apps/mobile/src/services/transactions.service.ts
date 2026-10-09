@@ -50,8 +50,9 @@ export const TransactionsService = {
   async getPersonal(userId: string, params?: { from?: string; to?: string; limit?: number }) {
     let query = supabase
       .from('transactions')
-      // installment_plans se trae para poder mostrar el progreso "3/12" en la lista.
-      .select('*, categories(nombre, icono, color), installment_plans(cantidad_cuotas)')
+      // installment_plans se trae para poder mostrar el progreso "3/12" en la lista;
+      // payment_methods para el filtro por medio de pago en Movimientos.
+      .select('*, categories(nombre, icono, color), installment_plans(cantidad_cuotas), payment_methods(nombre, tipo, banco, color)')
       .eq('user_id', userId)
       .is('deleted_at', null)
       .order('fecha', { ascending: false });
@@ -65,16 +66,20 @@ export const TransactionsService = {
     return data ?? [];
   },
 
-  async getRecent(userId: string, limit = 5) {
+  /** `paymentMethodIds`: si viene, solo movimientos de esos métodos (las pestañas de cuentas de Inicio). */
+  async getRecent(userId: string, limit = 5, paymentMethodIds?: string[]) {
     // Ordenado por created_at, no por fecha: una compra en cuotas inserta de
     // una las N transacciones futuras del plan, y esas fechas le ganaban
     // siempre a lo recién cargado hoy — "Últimos movimientos" quedaba
     // trabado mostrando cuotas de meses que todavía no llegaron.
-    const { data, error } = await supabase
+    let query = supabase
       .from('transactions')
-      .select('id, tipo, monto, moneda, descripcion, fecha, installment_plan_id, cuota_numero, categories(nombre, icono, color)')
+      .select('id, tipo, monto, moneda, descripcion, fecha, created_at, categoria_id, payment_method_id, installment_plan_id, cuota_numero, categories(nombre, icono, color), payment_methods(nombre), installment_plans(cantidad_cuotas)')
       .eq('user_id', userId)
-      .is('deleted_at', null)
+      .is('deleted_at', null);
+    if (paymentMethodIds) query = query.in('payment_method_id', paymentMethodIds);
+
+    const { data, error } = await query
       // Desempate por fecha: una compra en cuotas inserta varias transacciones
       // con el mismo created_at (mismo lote), y sin este segundo criterio
       // Postgres las devuelve en orden arbitrario entre sí — los meses
@@ -254,6 +259,7 @@ export const TransactionsService = {
       .eq('user_id', userId)
       .eq('tipo', tipo)
       .is('deleted_at', null)
+      .eq('moneda', 'ARS') // los dólares van aparte: nunca se suman a pesos
       .gte('fecha', from)
       .lte('fecha', to);
 
@@ -291,6 +297,7 @@ export const TransactionsService = {
       .select('tipo, monto')
       .eq('user_id', userId)
       .is('deleted_at', null)
+      .eq('moneda', 'ARS') // los dólares van aparte: nunca se suman a pesos
       .gte('fecha', from)
       .lte('fecha', to);
 
@@ -309,12 +316,61 @@ export const TransactionsService = {
       .select('tipo, monto')
       .eq('household_id', householdId)
       .is('deleted_at', null)
+      .eq('moneda', 'ARS') // los dólares van aparte: nunca se suman a pesos
       .gte('fecha', from)
       .lte('fecha', to);
 
     if (error) throw error;
 
     return summarize(data ?? []);
+  },
+
+  /**
+   * Cuánto lleva el usuario en una categoría (egresos, en pesos) en el mes de
+   * `fecha`. Lo usa la confirmación al guardar un gasto ("Llevás $X en Súper
+   * este mes").
+   */
+  async getCategoryMonthTotal(userId: string, categoriaId: string, fecha: string): Promise<number> {
+    const [y, m] = fecha.slice(0, 10).split('-').map(Number);
+    const from = `${y}-${String(m).padStart(2, '0')}-01`;
+    const lastDay = new Date(y!, m!, 0).getDate();
+    const to = `${y}-${String(m).padStart(2, '0')}-${lastDay}`;
+
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('monto')
+      .eq('user_id', userId)
+      .eq('categoria_id', categoriaId)
+      .eq('tipo', 'egreso')
+      .eq('moneda', 'ARS')
+      .is('deleted_at', null)
+      .gte('fecha', from)
+      .lte('fecha', to);
+
+    if (error) throw error;
+    return (data ?? []).reduce((acc, r) => acc + Number(r.monto), 0);
+  },
+
+  /** Lo que gastó cada miembro del hogar en el mes (egresos del hogar, en pesos). */
+  async getHouseholdSpendByMember(householdId: string, year: number, month: number): Promise<{ user_id: string; total: number }[]> {
+    const from = `${year}-${String(month).padStart(2, '0')}-01`;
+    const lastDay = new Date(year, month, 0).getDate();
+    const to = `${year}-${String(month).padStart(2, '0')}-${lastDay}`;
+
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('user_id, monto')
+      .eq('household_id', householdId)
+      .eq('tipo', 'egreso')
+      .eq('moneda', 'ARS')
+      .is('deleted_at', null)
+      .gte('fecha', from)
+      .lte('fecha', to);
+
+    if (error) throw error;
+    const totals = new Map<string, number>();
+    for (const row of data ?? []) totals.set(row.user_id, (totals.get(row.user_id) ?? 0) + Number(row.monto));
+    return [...totals.entries()].map(([user_id, total]) => ({ user_id, total })).sort((a, b) => b.total - a.total);
   },
 
   async getHouseholdRecent(householdId: string, limit = 5) {

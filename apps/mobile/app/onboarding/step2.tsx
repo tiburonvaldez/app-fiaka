@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import { Spinner } from '@/src/components/ui/Spinner';
 
@@ -65,14 +66,14 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
   if (mode === 'choose') {
     return (
       <View style={s.container}>
-        <Text style={s.emoji}>🏠</Text>
+        <Ionicons name="home-outline" size={48} color={colors.primary} style={{ marginBottom: Spacing[3] }} />
         <Text style={s.title}>Tu hogar</Text>
         <Text style={s.subtitle}>
           Podés crear un hogar nuevo o unirte a uno existente con un código de invitación
         </Text>
 
         <Pressable style={s.optionCard} onPress={() => setMode('create')}>
-          <Text style={s.optionEmoji}>✨</Text>
+          <Ionicons name="sparkles-outline" size={28} color={colors.primary} style={s.optionIcon} />
           <View style={s.optionText}>
             <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
               Crear nuevo hogar
@@ -84,7 +85,7 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
         </Pressable>
 
         <Pressable style={s.optionCard} onPress={() => setMode('join')}>
-          <Text style={s.optionEmoji}>🔗</Text>
+          <Ionicons name="link-outline" size={28} color={colors.primary} style={s.optionIcon} />
           <View style={s.optionText}>
             <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
               Unirme con código
@@ -115,7 +116,7 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
   if (mode === 'create') {
     return (
       <View style={s.container}>
-        <Text style={s.emoji}>✨</Text>
+        <Ionicons name="sparkles-outline" size={48} color={colors.primary} style={{ marginBottom: Spacing[3] }} />
         <Text style={s.title}>Crear hogar</Text>
         <TextInput
           style={s.input}
@@ -138,7 +139,7 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
 
   return (
     <View style={s.container}>
-      <Text style={s.emoji}>🔗</Text>
+      <Ionicons name="link-outline" size={48} color={colors.primary} style={{ marginBottom: Spacing[3] }} />
       <Text style={s.title}>Unirme a un hogar</Text>
       <TextInput
         style={s.input}
@@ -164,7 +165,6 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, padding: Spacing[6], alignItems: 'center', justifyContent: 'center' },
-    emoji: { fontSize: 48, marginBottom: Spacing[3] },
     title: { ...Typography.headingLarge, color: colors.textPrimary, textAlign: 'center', marginBottom: Spacing[2] },
     subtitle: { ...Typography.bodyMedium, color: colors.textSecondary, textAlign: 'center', marginBottom: Spacing[6] },
     optionCard: {
@@ -179,7 +179,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderColor: colors.border,
       gap: Spacing[3],
     },
-    optionEmoji: { fontSize: 32 },
+    optionIcon: { width: 32, textAlign: 'center' },
     optionText: { flex: 1, gap: 2 },
     input: {
       width: '100%',

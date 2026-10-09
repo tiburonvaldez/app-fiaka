@@ -1,6 +1,12 @@
+import * as FileSystem from 'expo-file-system/legacy';
+
 import type { CreateHouseholdInput } from '@fiaka/shared';
 
 import { supabase } from './supabase';
+
+const PHOTO_BUCKET = 'household-photos';
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const MIME_TO_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 export const HouseholdService = {
   async create(input: CreateHouseholdInput, userId: string) {
@@ -13,9 +19,12 @@ export const HouseholdService = {
       .from('households')
       .insert({
         nombre: input.nombre,
+        descripcion: input.descripcion?.trim() || null,
         admin_user_id: userId,
         codigo_invitacion: codeData as string,
-        link_invitacion: crypto.randomUUID(),
+        // link_invitacion lo genera la base (default gen_random_uuid()).
+        // Antes se mandaba crypto.randomUUID(), que no existe en el celular
+        // (Hermes): tiraba error y el hogar nunca se creaba.
       })
       .select()
       .single();
@@ -114,21 +123,58 @@ export const HouseholdService = {
   },
 
   async regenerateInviteCode(householdId: string) {
-    const { data: code, error: codeError } = await supabase.rpc('generate_invite_code');
-    if (codeError) throw codeError;
-
-    const { data, error } = await supabase
-      .from('households')
-      .update({
-        codigo_invitacion: code as string,
-        link_invitacion: crypto.randomUUID(),
-      })
-      .eq('id', householdId)
-      .select()
-      .single();
-
+    // Código y link nuevos se generan en la base: antes se usaba
+    // crypto.randomUUID(), que no existe en el celular y hacía fallar todo.
+    const { data, error } = await supabase.rpc('regenerate_household_invite', { p_household_id: householdId });
     if (error) throw error;
     return data;
+  },
+
+  /**
+   * Sube (o reemplaza) la foto del hogar y guarda su ruta. El bucket es
+   * privado: para mostrarla se pide una URL firmada con `getPhotoUrl`.
+   * Usa la API "legacy" de expo-file-system (la nueva no tiene uploadAsync).
+   */
+  async uploadPhoto(householdId: string, uri: string, mimeType = 'image/jpeg'): Promise<string> {
+    const ext = MIME_TO_EXT[mimeType] ?? 'jpg';
+    const path = `${householdId}/foto.${ext}`;
+
+    const info = await FileSystem.getInfoAsync(uri);
+    if (info.exists && 'size' in info && typeof info.size === 'number' && info.size > MAX_PHOTO_BYTES) {
+      throw new Error('La foto es demasiado grande. Máximo 5 MB.');
+    }
+
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) throw new Error('Tenés que iniciar sesión para subir la foto');
+
+    const supabaseUrl = process.env['EXPO_PUBLIC_SUPABASE_URL']!;
+    const supabaseKey = process.env['EXPO_PUBLIC_SUPABASE_ANON_KEY']!;
+    const { status, body } = await FileSystem.uploadAsync(
+      `${supabaseUrl}/storage/v1/object/${PHOTO_BUCKET}/${path}`,
+      uri,
+      {
+        httpMethod: 'POST',
+        uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          apikey: supabaseKey,
+          'Content-Type': mimeType,
+          'x-upsert': 'true',
+        },
+      },
+    );
+    if (status < 200 || status >= 300) throw new Error(`No se pudo subir la foto (${status}): ${body}`);
+
+    const { error } = await supabase.from('households').update({ foto_path: path }).eq('id', householdId);
+    if (error) throw error;
+    return path;
+  },
+
+  /** URL firmada (1 hora) para mostrar la foto del hogar. */
+  async getPhotoUrl(path: string): Promise<string | null> {
+    const { data, error } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrl(path, 60 * 60);
+    if (error) return null;
+    return data.signedUrl;
   },
 
   async getDebts(householdId: string) {

@@ -47,12 +47,8 @@ const NAV_SECTIONS: NavSection[] = [
       { route: '/(tabs)/papelera', label: 'Papelera', icon: 'trash-outline'  },
     ],
   },
-  {
-    title: 'HERRAMIENTAS',
-    items: [
-      { route: '/(tabs)/historial', label: 'Búsqueda IA', icon: 'color-wand-outline' },
-    ],
-  },
+  // "Búsqueda IA" (/(tabs)/historial) se sacó del menú a pedido del usuario
+  // (2026-10-09). La pantalla sigue existiendo pero no tiene acceso.
 ];
 
 type Props = {
@@ -249,7 +245,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors'], topInset: number)
 
     // Overline
     overline: {
-      fontSize: 10,
+      fontSize: 12,
       fontFamily: FontFamily.semiBold,
       letterSpacing: 1.2,
       marginBottom: Spacing[2],

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, FontFamily } from '@/src/theme';
+import { BackLabel } from '@/src/components/ui/BackLabel';
 
 export default function NotificationsScreen() {
   const { colors } = useTheme();
@@ -18,7 +19,7 @@ export default function NotificationsScreen() {
     <View style={[s.container, { paddingTop: insets.top + 48 }]}>
       <View style={s.header}>
         <Pressable onPress={() => router.back()} style={s.backBtn} accessibilityRole="button" accessibilityLabel="Volver">
-          <Text style={s.backLabel} numberOfLines={1}>← Volver</Text>
+          <BackLabel />
         </Pressable>
         <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>Notificaciones</Text>
         <View style={s.backBtn} />
@@ -45,7 +46,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       paddingHorizontal: 16,
       paddingBottom: 16,
     },
-    // Ancho fijo suficiente para "← Volver" en una línea; el spacer del otro
+    // Ancho fijo suficiente para "Volver" en una línea; el spacer del otro
     // extremo usa el mismo estilo para que el título quede realmente centrado.
     backBtn: { width: 90 },
     backLabel: { color: colors.primary, fontSize: 16 },

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const CreateHouseholdSchema = z.object({
   nombre: z.string().min(1, 'El nombre es requerido').max(100),
+  descripcion: z.string().max(280, 'La descripción puede tener hasta 280 caracteres').nullable().optional(),
 });
 
 export const JoinHouseholdSchema = z.object({

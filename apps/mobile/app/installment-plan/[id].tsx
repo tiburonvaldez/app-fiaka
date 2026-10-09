@@ -9,11 +9,12 @@ import { formatCurrency, interestSurchargePct, today } from '@fiaka/shared';
 
 import { supabase } from '@/src/services/supabase';
 import { InstallmentsService } from '@/src/services/installments.service';
-import { Spinner } from '@/src/components/ui/Spinner';
+import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, FontFamily } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
+import { BackLabel } from '@/src/components/ui/BackLabel';
 
 const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 
@@ -24,7 +25,6 @@ type PlanDetail = {
   monto_final: number | null;
   cantidad_cuotas: number;
   sin_interes: boolean;
-  tasa_cft: number | null;
   fecha_compra: string;
   categories: { nombre: string; icono: string } | null;
 };
@@ -80,7 +80,7 @@ export default function InstallmentPlanDetailScreen() {
   if (isLoading || !plan) {
     return (
       <View style={[s.container, { alignItems: 'center', justifyContent: 'center' }]}>
-        <Spinner color={colors.primary} />
+        <ScreenLoader />
       </View>
     );
   }
@@ -91,8 +91,6 @@ export default function InstallmentPlanDetailScreen() {
     Number(plan.monto_total),
     plan.sin_interes,
     plan.monto_final != null ? Number(plan.monto_final) : null,
-    plan.tasa_cft != null ? Number(plan.tasa_cft) : null,
-    plan.cantidad_cuotas,
   );
 
   const proximaCuota = cuotas.find((c) => c.fecha >= todayStr) ?? null;
@@ -101,10 +99,10 @@ export default function InstallmentPlanDetailScreen() {
     <View style={s.container}>
       <View style={[s.header, { paddingTop: insets.top + 48 }]}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Text style={{ fontSize: 16, color: colors.primary }}>← Volver</Text>
+          <BackLabel />
         </Pressable>
         <Text style={[Typography.headingSmall, { color: colors.textPrimary }]} numberOfLines={1}>
-          {plan.categories?.icono ? `${plan.categories.icono} ` : ''}{plan.descripcion ?? 'Compra en cuotas'}
+          {plan.descripcion ?? 'Compra en cuotas'}
         </Text>
         <View style={{ width: 70 }} />
       </View>
@@ -121,9 +119,6 @@ export default function InstallmentPlanDetailScreen() {
             </View>
             {recargo != null && (
               <Text style={[Typography.caption, { color: colors.expense }]}>+{recargo.toFixed(0)}% sobre el precio de lista</Text>
-            )}
-            {plan.tasa_cft != null && (
-              <Text style={[Typography.caption, { color: colors.textTertiary }]}>CFT {Number(plan.tasa_cft).toFixed(1)}%</Text>
             )}
           </View>
         </View>
@@ -178,12 +173,12 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     content: { padding: Spacing[4], gap: Spacing[4], paddingBottom: 60 },
 
     summaryBox: { borderWidth: 0.5, borderRadius: BorderRadius.lg, padding: Spacing[4] },
-    summaryLabel: { fontSize: 10, fontFamily: FontFamily.semiBold, letterSpacing: 1.1 },
+    summaryLabel: { fontSize: 12, fontFamily: FontFamily.semiBold, letterSpacing: 1.1 },
     summaryAmount: { fontSize: 28, fontFamily: FontFamily.bold, letterSpacing: -0.5, marginTop: 4 },
     summaryMeta: { flexDirection: 'row', alignItems: 'center', gap: Spacing[2], flexWrap: 'wrap', marginTop: Spacing[3] },
     tag: { paddingHorizontal: Spacing[2], paddingVertical: 2, borderRadius: BorderRadius.sm },
 
-    sectionTitle: { fontSize: 10, fontFamily: FontFamily.semiBold, letterSpacing: 1.2, marginTop: Spacing[2] },
+    sectionTitle: { fontSize: 12, fontFamily: FontFamily.semiBold, letterSpacing: 1.2, marginTop: Spacing[2] },
 
     cuotaRow: {
       flexDirection: 'row',

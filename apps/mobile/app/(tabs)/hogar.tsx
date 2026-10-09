@@ -8,12 +8,15 @@ import {
   Modal,
   TextInput,
   Share,
+  Image,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 
 import { formatCurrency, parseYMD } from '@fiaka/shared';
@@ -37,15 +40,16 @@ function bump(t: { fontSize: number; lineHeight: number }, delta: number) {
   const fontSize = t.fontSize + delta;
   return { ...t, fontSize, lineHeight: (t.lineHeight / t.fontSize) * fontSize };
 }
+// 2026-10-06: se bajó un escalón ("muy grande"): de +2/+3 a +1 sobre la base.
 const HT = {
-  headingLarge: bump(BaseT.headingLarge, 3),
-  headingMedium: bump(BaseT.headingMedium, 3),
-  headingSmall: bump(BaseT.headingSmall, 2),
-  bodyMedium: bump(BaseT.bodyMedium, 2),
-  bodySmall: bump(BaseT.bodySmall, 2),
-  label: bump(BaseT.label, 2),
-  caption: bump(BaseT.caption, 2),
-  amountSmall: bump(BaseT.amountSmall, 3),
+  headingLarge: bump(BaseT.headingLarge, 1),
+  headingMedium: bump(BaseT.headingMedium, 1),
+  headingSmall: bump(BaseT.headingSmall, 1),
+  bodyMedium: bump(BaseT.bodyMedium, 1),
+  bodySmall: bump(BaseT.bodySmall, 1),
+  label: bump(BaseT.label, 1),
+  caption: bump(BaseT.caption, 1),
+  amountSmall: bump(BaseT.amountSmall, 1),
 };
 
 type Member = {
@@ -92,7 +96,14 @@ export default function HogarScreen() {
   // Create modal
   const [showCreate, setShowCreate] = useState(false);
   const [createName, setCreateName] = useState('');
+  const [createDesc, setCreateDesc] = useState('');
+  const [createPhoto, setCreatePhoto] = useState<{ uri: string; mimeType: string } | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  // Después de crear, el mismo modal pasa a "invitá a los tuyos".
+  const [createdHousehold, setCreatedHousehold] = useState<Household | null>(null);
+
+  // Foto del hogar (bucket privado → URL firmada)
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
   // Join modal
   const [showJoin, setShowJoin] = useState(false);
@@ -104,6 +115,50 @@ export default function HogarScreen() {
   const [isConfirmLoading, setIsConfirmLoading] = useState(false);
 
   const isAdmin = currentHousehold?.admin_user_id === user?.id;
+
+  useEffect(() => {
+    let cancelled = false;
+    const path = currentHousehold?.foto_path;
+    if (!path) { setPhotoUrl(null); return; }
+    HouseholdService.getPhotoUrl(path).then((url) => { if (!cancelled) setPhotoUrl(url); });
+    return () => { cancelled = true; };
+  }, [currentHousehold?.foto_path]);
+
+  async function pickPhoto(): Promise<{ uri: string; mimeType: string } | null> {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+      });
+      if (result.canceled || !result.assets[0]) return null;
+      const asset = result.assets[0];
+      return { uri: asset.uri, mimeType: asset.mimeType ?? 'image/jpeg' };
+    } catch {
+      notifyError('No se pudo abrir la galería');
+      return null;
+    }
+  }
+
+  // El admin puede cambiar la foto tocándola en la tarjeta del hogar.
+  async function handleChangePhoto() {
+    if (!currentHousehold || !isAdmin) return;
+    const picked = await pickPhoto();
+    if (!picked) return;
+    try {
+      const path = await HouseholdService.uploadPhoto(currentHousehold.id, picked.uri, picked.mimeType);
+      setCurrentHousehold({ ...currentHousehold, foto_path: path });
+      setPhotoUrl(picked.uri);
+    } catch (e) {
+      notifyError(e instanceof Error ? e.message : 'No se pudo subir la foto');
+    }
+  }
+
+  function inviteMessage(h: Pick<Household, 'nombre' | 'codigo_invitacion' | 'descripcion'>) {
+    return `Te invito a mi hogar "${h.nombre}" en Fiaka${h.descripcion ? ` (${h.descripcion})` : ''}. ` +
+      `Abrí la app, entrá a Hogar → "Unirme con código" y poné: ${h.codigo_invitacion}`;
+  }
 
   const loadData = useCallback(async () => {
     if (!currentHousehold) {
@@ -139,16 +194,39 @@ export default function HogarScreen() {
     if (!createName.trim() || !user) return;
     setIsCreating(true);
     try {
-      const household = await HouseholdService.create({ nombre: createName.trim() }, user.id);
-      setCurrentHousehold(household as Household);
-      setShowCreate(false);
-      setCreateName('');
+      let household = (await HouseholdService.create(
+        { nombre: createName.trim(), descripcion: createDesc.trim() || null },
+        user.id,
+      )) as Household;
+      if (createPhoto) {
+        // Si la foto falla, el hogar ya está creado: se avisa y se sigue.
+        try {
+          const path = await HouseholdService.uploadPhoto(household.id, createPhoto.uri, createPhoto.mimeType);
+          household = { ...household, foto_path: path };
+        } catch (e) {
+          notifyError(e instanceof Error ? e.message : 'El hogar se creó, pero no se pudo subir la foto');
+        }
+      }
+      setCreatedHousehold(household);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
       notifyError(e instanceof Error ? e.message : 'No se pudo crear el hogar');
     } finally {
       setIsCreating(false);
     }
+  }
+
+  function closeCreate() {
+    if (createdHousehold) setCurrentHousehold(createdHousehold);
+    setShowCreate(false);
+    setCreatedHousehold(null);
+    setCreateName('');
+    setCreateDesc('');
+    setCreatePhoto(null);
+  }
+
+  async function handleShareInvite(h: Pick<Household, 'nombre' | 'codigo_invitacion' | 'descripcion'>) {
+    await Share.share({ message: inviteMessage(h) });
   }
 
   async function handleJoin() {
@@ -168,9 +246,7 @@ export default function HogarScreen() {
 
   async function handleShareCode() {
     if (!currentHousehold) return;
-    await Share.share({
-      message: `Unite a mi hogar "${currentHousehold.nombre}" en Fiaka con el código: ${currentHousehold.codigo_invitacion}`,
-    });
+    await Share.share({ message: inviteMessage(currentHousehold) });
   }
 
   async function handleApprove(userId: string) {
@@ -250,36 +326,102 @@ export default function HogarScreen() {
           </View>
         </View>
 
-        {/* Modal crear */}
-        <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
+        {/* Modal crear: foto + nombre + descripción → después, invitar */}
+        <Modal visible={showCreate} transparent animationType="slide" onRequestClose={closeCreate}>
           <View style={s.modalOverlay}>
             <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
-              <Text style={[HT.headingMedium, { color: colors.textPrimary, marginBottom: Spacing[4] }]}>
-                Crear hogar
-              </Text>
-              <TextInput
-                style={[s.modalInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
-                placeholder="Nombre del hogar (ej: Casa Rodríguez)"
-                placeholderTextColor={colors.textTertiary}
-                value={createName}
-                onChangeText={setCreateName}
-                autoFocus
-            onBlur={() => {}}
-              />
-              <View style={s.modalActions}>
-                <Pressable style={[s.modalBtn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]} onPress={() => setShowCreate(false)}>
-                  <Text style={[HT.label, { color: colors.textSecondary }]}>Cancelar</Text>
-                </Pressable>
-                <Pressable
-                  style={[s.modalBtn, { backgroundColor: colors.primary }, (!createName.trim() || isCreating) && { opacity: 0.6 }]}
-                  onPress={handleCreate}
-                  disabled={!createName.trim() || isCreating}
-                >
-                  {isCreating
-                    ? <Spinner color="#fff" />
-                    : <Text style={[HT.label, { color: '#fff' }]}>Crear</Text>}
-                </Pressable>
-              </View>
+              {createdHousehold ? (
+                <>
+                  <View style={s.createdHeader}>
+                    {createPhoto ? (
+                      <Image source={{ uri: createPhoto.uri }} style={s.photoLarge} />
+                    ) : (
+                      <View style={[s.photoLarge, s.photoPlaceholder, { backgroundColor: colors.primaryLight }]}>
+                        <Ionicons name="home" size={30} color={colors.primary} />
+                      </View>
+                    )}
+                    <Text style={[HT.headingMedium, { color: colors.textPrimary, textAlign: 'center' }]}>
+                      ¡Listo, creaste {createdHousehold.nombre}!
+                    </Text>
+                    <Text style={[HT.bodySmall, { color: colors.textSecondary, textAlign: 'center' }]}>
+                      Invitá a los que comparten gastos con vos. Cuando se unan con el código, los aprobás desde acá.
+                    </Text>
+                  </View>
+                  <View style={[s.codeBox, { borderColor: colors.border, backgroundColor: colors.background }]}>
+                    <Text style={[HT.caption, { color: colors.textTertiary }]}>Código de invitación</Text>
+                    <Text style={[HT.headingMedium, { color: colors.textPrimary, letterSpacing: 4 }]}>
+                      {createdHousehold.codigo_invitacion}
+                    </Text>
+                  </View>
+                  <Pressable
+                    style={[s.modalBtnFull, { backgroundColor: colors.primary }]}
+                    onPress={() => handleShareInvite(createdHousehold)}
+                  >
+                    <Ionicons name="share-social-outline" size={18} color="#fff" />
+                    <Text style={[HT.label, { color: '#fff' }]}>Enviar invitación</Text>
+                  </Pressable>
+                  <Pressable style={s.modalLinkBtn} onPress={closeCreate}>
+                    <Text style={[HT.label, { color: colors.textSecondary }]}>Listo, después invito</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  <Text style={[HT.headingMedium, { color: colors.textPrimary, marginBottom: Spacing[2] }]}>
+                    Crear hogar
+                  </Text>
+
+                  <Pressable
+                    style={s.photoPicker}
+                    onPress={async () => { const p = await pickPhoto(); if (p) setCreatePhoto(p); }}
+                    accessibilityLabel="Elegir foto del hogar"
+                  >
+                    {createPhoto ? (
+                      <Image source={{ uri: createPhoto.uri }} style={s.photoLarge} />
+                    ) : (
+                      <View style={[s.photoLarge, s.photoPlaceholder, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                        <Ionicons name="camera-outline" size={26} color={colors.textTertiary} />
+                      </View>
+                    )}
+                    <Text style={[HT.caption, { color: colors.primary }]}>
+                      {createPhoto ? 'Cambiar foto' : 'Agregar foto (opcional)'}
+                    </Text>
+                  </Pressable>
+
+                  <TextInput
+                    style={[s.modalInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                    placeholder="Nombre del hogar (ej: Casa Rodríguez)"
+                    placeholderTextColor={colors.textTertiary}
+                    value={createName}
+                    onChangeText={setCreateName}
+                    maxLength={100}
+                    onBlur={() => {}}
+                  />
+                  <TextInput
+                    style={[s.modalInput, s.modalInputMultiline, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                    placeholder="Descripción (opcional): quiénes son, qué comparten…"
+                    placeholderTextColor={colors.textTertiary}
+                    value={createDesc}
+                    onChangeText={setCreateDesc}
+                    multiline
+                    maxLength={280}
+                    onBlur={() => {}}
+                  />
+                  <View style={s.modalActions}>
+                    <Pressable style={[s.modalBtn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]} onPress={closeCreate}>
+                      <Text style={[HT.label, { color: colors.textSecondary }]}>Cancelar</Text>
+                    </Pressable>
+                    <Pressable
+                      style={[s.modalBtn, { backgroundColor: colors.primary }, (!createName.trim() || isCreating) && { opacity: 0.6 }]}
+                      onPress={handleCreate}
+                      disabled={!createName.trim() || isCreating}
+                    >
+                      {isCreating
+                        ? <Spinner color="#fff" />
+                        : <Text style={[HT.label, { color: '#fff' }]}>Crear</Text>}
+                    </Pressable>
+                  </View>
+                </>
+              )}
             </View>
           </View>
         </Modal>
@@ -329,7 +471,7 @@ export default function HogarScreen() {
   if (isLoading) {
     return (
       <View style={[s.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <Spinner color={colors.primary} />
+        <ScreenLoader />
       </View>
     );
   }
@@ -341,10 +483,26 @@ export default function HogarScreen() {
     >
       {/* Tarjeta del hogar */}
       <View style={[s.householdCard, { backgroundColor: colors.primary }]}>
-        <Text style={[HT.caption, { color: 'rgba(255,255,255,0.75)' }]}>Mi hogar</Text>
-        <Text style={[HT.headingLarge, { color: '#fff', marginTop: 2 }]}>
-          {currentHousehold.nombre}
-        </Text>
+        <View style={s.householdTop}>
+          <Pressable onPress={handleChangePhoto} disabled={!isAdmin} accessibilityLabel="Foto del hogar">
+            {photoUrl ? (
+              <Image source={{ uri: photoUrl }} style={s.photoSmall} />
+            ) : (
+              <View style={[s.photoSmall, s.photoPlaceholder, { backgroundColor: 'rgba(255,255,255,0.18)' }]}>
+                <Ionicons name={isAdmin ? 'camera-outline' : 'home'} size={22} color="#fff" />
+              </View>
+            )}
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={[HT.caption, { color: 'rgba(255,255,255,0.75)' }]}>Mi hogar</Text>
+            <Text style={[HT.headingLarge, { color: '#fff', marginTop: 2 }]} numberOfLines={2}>
+              {currentHousehold.nombre}
+            </Text>
+          </View>
+        </View>
+        {currentHousehold.descripcion ? (
+          <Text style={[HT.bodySmall, { color: 'rgba(255,255,255,0.85)' }]}>{currentHousehold.descripcion}</Text>
+        ) : null}
         <View style={s.codeRow}>
           <View>
             <Text style={[HT.caption, { color: 'rgba(255,255,255,0.6)' }]}>Código de invitación</Text>
@@ -586,6 +744,23 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       ...HT.bodyMedium,
     },
     modalActions: { flexDirection: 'row', gap: Spacing[3] },
+    modalInputMultiline: { minHeight: 80, textAlignVertical: 'top' },
+    modalBtnFull: {
+      flexDirection: 'row',
+      gap: Spacing[2],
+      padding: Spacing[4],
+      borderRadius: BorderRadius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalLinkBtn: { alignItems: 'center', padding: Spacing[2] },
+    photoPicker: { alignItems: 'center', gap: Spacing[2], marginBottom: Spacing[2] },
+    photoLarge: { width: 84, height: 84, borderRadius: 42 },
+    photoSmall: { width: 52, height: 52, borderRadius: 26 },
+    photoPlaceholder: { alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
+    createdHeader: { alignItems: 'center', gap: Spacing[2] },
+    codeBox: { borderWidth: 1, borderRadius: BorderRadius.lg, padding: Spacing[3], alignItems: 'center', gap: 2 },
+    householdTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing[3] },
     modalBtn: {
       flex: 1,
       padding: Spacing[3],

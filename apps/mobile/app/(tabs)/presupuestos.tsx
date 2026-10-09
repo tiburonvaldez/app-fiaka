@@ -11,14 +11,18 @@ import {
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
-import { isBudgetWarning, isBudgetExceeded, formatCurrency } from '@fiaka/shared';
+import { isBudgetWarning, isBudgetExceeded, formatCurrency, resolveCategoryIcon, iconContrastColor } from '@fiaka/shared';
 import type { Category } from '@fiaka/shared';
 
 import { BudgetService } from '@/src/services/budget.service';
 import type { BudgetRow } from '@/src/services/budget.service';
+import { GoalService } from '@/src/services/goal.service';
+import type { GoalRow } from '@/src/services/goal.service';
 import { CategoryService } from '@/src/services/category.service';
+import { GoalModal } from '@/src/components/goals/GoalModal';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
@@ -37,13 +41,29 @@ function formatAmountInput(raw: string): string {
   return `${intFormatted},${decDigits}`;
 }
 
+// Meses de calendario entre hoy y la fecha objetivo (puede dar negativo si ya pasó).
+function monthsUntilGoal(fechaObjetivo: string): number {
+  const target = new Date(fechaObjetivo + 'T00:00:00');
+  const today = new Date();
+  return (target.getFullYear() - today.getFullYear()) * 12 + (target.getMonth() - today.getMonth());
+}
+
 export default function PresupuestosScreen() {
   const { colors } = useTheme();
   const { user } = useAuthStore();
   const { currentHousehold, isHouseholdContext, setHouseholdContext } = useHouseholdStore();
 
+  const [view, setView] = useState<'presupuestos' | 'objetivos'>('presupuestos');
+
   const [budgets, setBudgets] = useState<BudgetRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  const [goals, setGoals] = useState<GoalRow[]>([]);
+  const [isLoadingGoals, setIsLoadingGoals] = useState(true);
+  const [showGoalModal, setShowGoalModal] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<GoalRow | null>(null);
+  const [archiveGoalTarget, setArchiveGoalTarget] = useState<{ id: string; nombre: string } | null>(null);
+  const [isArchivingGoal, setIsArchivingGoal] = useState(false);
 
   // Modal crear/editar
   const [showModal, setShowModal] = useState(false);
@@ -77,6 +97,27 @@ export default function PresupuestosScreen() {
     loadBudgets();
   }, [loadBudgets]);
   useFocusEffect(useCallback(() => { loadBudgets(); }, [loadBudgets]));
+
+  const loadGoals = useCallback(async () => {
+    if (!user) { setIsLoadingGoals(false); return; }
+    if (isHouseholdContext && !currentHousehold) { setIsLoadingGoals(false); setGoals([]); return; }
+    try {
+      const data = isHouseholdContext
+        ? await GoalService.getForHousehold(currentHousehold!.id)
+        : await GoalService.getForUser(user.id);
+      setGoals(data);
+    } catch {
+      notifyError('No se pudieron cargar los objetivos');
+    } finally {
+      setIsLoadingGoals(false);
+    }
+  }, [user, currentHousehold, isHouseholdContext]);
+
+  useEffect(() => {
+    setIsLoadingGoals(true);
+    loadGoals();
+  }, [loadGoals]);
+  useFocusEffect(useCallback(() => { loadGoals(); }, [loadGoals]));
 
   async function ensureCategoriesLoaded(): Promise<boolean> {
     if (!user) return false;
@@ -170,6 +211,34 @@ export default function PresupuestosScreen() {
     }
   }
 
+  function openCreateGoalModal() {
+    setEditingGoal(null);
+    setShowGoalModal(true);
+  }
+
+  function openEditGoalModal(goal: GoalRow) {
+    setEditingGoal(goal);
+    setShowGoalModal(true);
+  }
+
+  function handleArchiveGoal(goalId: string, nombre: string) {
+    setArchiveGoalTarget({ id: goalId, nombre });
+  }
+
+  async function confirmArchiveGoal() {
+    if (!archiveGoalTarget) return;
+    setIsArchivingGoal(true);
+    try {
+      await GoalService.archive(archiveGoalTarget.id);
+      await loadGoals();
+      setArchiveGoalTarget(null);
+    } catch {
+      notifyError('No se pudo eliminar el objetivo');
+    } finally {
+      setIsArchivingGoal(false);
+    }
+  }
+
   const s = useMemo(() => styles(colors), [colors]);
 
   return (
@@ -180,15 +249,37 @@ export default function PresupuestosScreen() {
       >
         {/* Header */}
         <View style={s.header}>
-          <Text style={[Typography.headingLarge, { color: colors.textPrimary }]}>Presupuestos</Text>
+          <Text style={[Typography.headingLarge, { color: colors.textPrimary }]}>
+            {view === 'presupuestos' ? 'Presupuestos' : 'Objetivos'}
+          </Text>
           {isAdmin && (
             <Pressable
               style={[s.addBtn, { backgroundColor: colors.primary }]}
-              onPress={openCreateModal}
+              onPress={view === 'presupuestos' ? openCreateModal : openCreateGoalModal}
             >
               <Text style={[Typography.label, { color: '#fff' }]}>+ Nuevo</Text>
             </Pressable>
           )}
+        </View>
+
+        {/* Toggle Presupuestos/Objetivos */}
+        <View style={s.viewToggle}>
+          <Pressable
+            style={[s.viewToggleBtn, view === 'presupuestos' && { backgroundColor: colors.primary }]}
+            onPress={() => setView('presupuestos')}
+          >
+            <Text style={[s.viewToggleLabel, { color: view === 'presupuestos' ? '#fff' : colors.textSecondary }]}>
+              Presupuestos
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[s.viewToggleBtn, view === 'objetivos' && { backgroundColor: colors.primary }]}
+            onPress={() => setView('objetivos')}
+          >
+            <Text style={[s.viewToggleLabel, { color: view === 'objetivos' ? '#fff' : colors.textSecondary }]}>
+              Objetivos
+            </Text>
+          </Pressable>
         </View>
 
         {/* Toggle Personal/Hogar — mismo patrón que Inicio y Movimientos */}
@@ -216,13 +307,14 @@ export default function PresupuestosScreen() {
         {isHouseholdContext && !isAdmin && (
           <View style={[s.infoBox, { backgroundColor: colors.primaryLight }]}>
             <Text style={[Typography.bodySmall, { color: colors.primary }]}>
-              Solo el admin del hogar puede crear y editar presupuestos
+              Solo el admin del hogar puede crear y editar {view === 'presupuestos' ? 'presupuestos' : 'objetivos'}
             </Text>
           </View>
         )}
 
-        {isLoading ? (
-          <Spinner color={colors.primary} style={{ marginTop: 60 }} />
+        {view === 'presupuestos' ? (
+        isLoading ? (
+          <ScreenLoader />
         ) : budgets.length === 0 ? (
           <View style={s.emptyInline}>
             <Ionicons name="trophy-outline" size={44} color={colors.textTertiary} />
@@ -255,7 +347,7 @@ export default function PresupuestosScreen() {
                 <View style={s.budgetHeader}>
                   <View style={s.budgetTitle}>
                     <View style={[s.catIcon, { backgroundColor: budget.category.color + '25' }]}>
-                      <Text style={{ fontSize: 16 }}>{budget.category.icono}</Text>
+                      <Ionicons name={resolveCategoryIcon(budget.category.icono)} size={16} color={iconContrastColor(budget.category.color)} />
                     </View>
                     <View>
                       <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
@@ -342,6 +434,118 @@ export default function PresupuestosScreen() {
               </View>
             );
           })
+        )
+        ) : (
+          isLoadingGoals ? (
+            <ScreenLoader />
+          ) : goals.length === 0 ? (
+            <View style={s.emptyInline}>
+              <Ionicons name="flag-outline" size={44} color={colors.textTertiary} />
+              <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
+                Sin objetivos activos
+              </Text>
+              <Text style={[Typography.bodySmall, { color: colors.textSecondary, textAlign: 'center' }]}>
+                {isAdmin
+                  ? `Creá un objetivo para juntar plata${isHouseholdContext ? ' entre todo el hogar' : ''} con un propósito`
+                  : 'El admin del hogar todavía no configuró objetivos'}
+              </Text>
+              {isAdmin && (
+                <Pressable
+                  style={[s.addBtn, { backgroundColor: colors.primary, marginTop: Spacing[2] }]}
+                  onPress={openCreateGoalModal}
+                >
+                  <Text style={[Typography.label, { color: '#fff' }]}>+ Crear objetivo</Text>
+                </Pressable>
+              )}
+            </View>
+          ) : (
+            goals.map((goal) => {
+              const barColor = colors.income;
+              const remaining = Math.max(goal.monto_objetivo - goal.ahorrado, 0);
+
+              // Ritmo sugerido: solo tiene sentido si falta plata y la fecha límite no pasó.
+              let paceLabel: string | null = null;
+              if (remaining > 0 && goal.fecha_objetivo) {
+                const monthsLeft = monthsUntilGoal(goal.fecha_objetivo);
+                if (monthsLeft >= 0) {
+                  const perMonth = remaining / Math.max(monthsLeft, 1);
+                  paceLabel = `Ahorrá ${formatCurrency(perMonth, currency)} por mes para llegar a tiempo`;
+                }
+              }
+
+              return (
+                <View key={goal.id} style={[s.budgetCard, { backgroundColor: colors.surface }]}>
+                  <View style={s.budgetHeader}>
+                    <View style={s.budgetTitle}>
+                      <View style={[s.catIcon, { backgroundColor: goal.color + '25' }]}>
+                        <Ionicons name={resolveCategoryIcon(goal.icono)} size={16} color={iconContrastColor(goal.color)} />
+                      </View>
+                      <View>
+                        <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
+                          {goal.nombre}
+                        </Text>
+                        {goal.fecha_objetivo && (
+                          <Text style={[Typography.label, { color: colors.textSecondary }]}>
+                            Meta: {new Date(goal.fecha_objetivo + 'T00:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </Text>
+                        )}
+                      </View>
+                    </View>
+                    <Text style={[Typography.headingSmall, { color: barColor }]}>
+                      {Math.min(goal.porcentaje, 100)}%
+                    </Text>
+                  </View>
+
+                  <View style={[s.progressTrack, { backgroundColor: colors.border }]}>
+                    <View
+                      style={[
+                        s.progressFill,
+                        { width: `${Math.min(goal.porcentaje, 100)}%`, backgroundColor: barColor },
+                      ]}
+                    />
+                  </View>
+
+                  <View style={s.budgetAmounts}>
+                    <View style={s.budgetAmountCol}>
+                      <Text style={[Typography.label, { color: colors.textSecondary }]}>Ahorrado</Text>
+                      <Text style={[Typography.amountSmall, { color: barColor }]} numberOfLines={1} adjustsFontSizeToFit>
+                        {formatCurrency(goal.ahorrado, currency)}
+                      </Text>
+                    </View>
+                    <View style={[s.budgetAmountCol, { alignItems: 'center' }]}>
+                      <Text style={[Typography.label, { color: colors.textSecondary }]}>Meta</Text>
+                      <Text style={[Typography.amountSmall, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>
+                        {formatCurrency(goal.monto_objetivo, currency)}
+                      </Text>
+                    </View>
+                    <View style={[s.budgetAmountCol, { alignItems: 'flex-end' }]}>
+                      <Text style={[Typography.label, { color: colors.textSecondary }]}>Falta</Text>
+                      <Text style={[Typography.amountSmall, { color: colors.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>
+                        {formatCurrency(remaining, currency)}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {paceLabel && (
+                    <Text style={[Typography.bodySmall, { color: colors.textSecondary, marginTop: Spacing[1] }]}>
+                      {paceLabel}
+                    </Text>
+                  )}
+
+                  {isAdmin && (
+                    <View style={[s.cardActions, { borderTopColor: colors.border }]}>
+                      <Pressable onPress={() => openEditGoalModal(goal)} hitSlop={8}>
+                        <Text style={[Typography.label, { color: colors.primary }]}>Editar</Text>
+                      </Pressable>
+                      <Pressable onPress={() => handleArchiveGoal(goal.id, goal.nombre)} hitSlop={8}>
+                        <Text style={[Typography.label, { color: colors.error }]}>Eliminar objetivo</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                </View>
+              );
+            })
+          )
         )}
       </ScrollView>
 
@@ -382,7 +586,7 @@ export default function PresupuestosScreen() {
                       ]}
                       onPress={() => setSelectedCategoryId(item.id)}
                     >
-                      <Text style={{ fontSize: 14 }}>{item.icono}</Text>
+                      <Ionicons name={resolveCategoryIcon(item.icono)} size={14} color={isSelected ? colors.primary : colors.textSecondary} />
                       <Text style={[Typography.label, { color: isSelected ? colors.primary : colors.textSecondary }]}>
                         {item.nombre}
                       </Text>
@@ -452,6 +656,28 @@ export default function PresupuestosScreen() {
         onConfirm={confirmDeactivate}
         onCancel={() => setDeactivateTarget(null)}
       />
+
+      {/* Modal crear/editar objetivo */}
+      <GoalModal
+        visible={showGoalModal}
+        editingGoal={editingGoal}
+        currency={currency}
+        householdId={isHouseholdContext ? currentHousehold?.id ?? null : null}
+        userId={user?.id ?? null}
+        onClose={() => setShowGoalModal(false)}
+        onSaved={loadGoals}
+      />
+
+      <ConfirmDialog
+        visible={!!archiveGoalTarget}
+        title="Eliminar objetivo"
+        message={`¿Eliminar el objetivo "${archiveGoalTarget?.nombre ?? ''}"? Las transacciones que ya cargaste no se borran.`}
+        confirmLabel="Eliminar"
+        destructive
+        loading={isArchivingGoal}
+        onConfirm={confirmArchiveGoal}
+        onCancel={() => setArchiveGoalTarget(null)}
+      />
     </>
   );
 }
@@ -478,6 +704,21 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     switcher: { flexDirection: 'row', borderWidth: 1.5, borderRadius: 8, overflow: 'hidden', alignSelf: 'flex-start' },
     switcherBtn: { paddingHorizontal: 18, paddingVertical: 10 },
     switcherLabel: { fontSize: FontSize.md, fontFamily: FontFamily.semiBold },
+
+    viewToggle: {
+      flexDirection: 'row',
+      backgroundColor: colors.surfaceElevated,
+      borderRadius: BorderRadius.lg,
+      padding: 4,
+      gap: 4,
+    },
+    viewToggleBtn: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: 12,
+      borderRadius: BorderRadius.md,
+    },
+    viewToggleLabel: { ...Typography.label, fontSize: 15 },
 
     empty: {
       flex: 1,
@@ -526,6 +767,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     budgetAmounts: {
       flexDirection: 'row',
+      gap: Spacing[3],
     },
     budgetAmountCol: { flex: 1 },
     cardActions: {

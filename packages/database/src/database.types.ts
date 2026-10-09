@@ -161,9 +161,11 @@ export type Database = {
           color: string
           created_at: string
           es_sistema: boolean
+          fecha_objetivo: string | null
           household_id: string | null
           icono: string
           id: string
+          monto_objetivo: number | null
           nombre: string
           parent_id: string | null
           scope: string
@@ -175,9 +177,11 @@ export type Database = {
           color: string
           created_at?: string
           es_sistema?: boolean
+          fecha_objetivo?: string | null
           household_id?: string | null
           icono: string
           id?: string
+          monto_objetivo?: number | null
           nombre: string
           parent_id?: string | null
           scope: string
@@ -189,9 +193,11 @@ export type Database = {
           color?: string
           created_at?: string
           es_sistema?: boolean
+          fecha_objetivo?: string | null
           household_id?: string | null
           icono?: string
           id?: string
+          monto_objetivo?: number | null
           nombre?: string
           parent_id?: string | null
           scope?: string
@@ -300,6 +306,121 @@ export type Database = {
           },
         ]
       }
+      email_suggestions: {
+        Row: {
+          categoria_id: string | null
+          comercio: string | null
+          created_at: string
+          estado: string
+          fecha: string | null
+          gmail_message_id: string
+          id: string
+          moneda: string
+          monto: number | null
+          source: string
+          tipo: string
+          transaction_id: string | null
+          user_id: string
+        }
+        Insert: {
+          categoria_id?: string | null
+          comercio?: string | null
+          created_at?: string
+          estado?: string
+          fecha?: string | null
+          gmail_message_id: string
+          id?: string
+          moneda?: string
+          monto?: number | null
+          source: string
+          tipo?: string
+          transaction_id?: string | null
+          user_id: string
+        }
+        Update: {
+          categoria_id?: string | null
+          comercio?: string | null
+          created_at?: string
+          estado?: string
+          fecha?: string | null
+          gmail_message_id?: string
+          id?: string
+          moneda?: string
+          monto?: number | null
+          source?: string
+          tipo?: string
+          transaction_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_suggestions_categoria_id_fkey"
+            columns: ["categoria_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_suggestions_categoria_id_fkey"
+            columns: ["categoria_id"]
+            isOneToOne: false
+            referencedRelation: "categories_for_user"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_suggestions_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_suggestions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gmail_connections: {
+        Row: {
+          active: boolean
+          connected_at: string
+          google_email: string
+          id: string
+          last_synced_at: string | null
+          refresh_token: string
+          user_id: string
+        }
+        Insert: {
+          active?: boolean
+          connected_at?: string
+          google_email: string
+          id?: string
+          last_synced_at?: string | null
+          refresh_token: string
+          user_id: string
+        }
+        Update: {
+          active?: boolean
+          connected_at?: string
+          google_email?: string
+          id?: string
+          last_synced_at?: string | null
+          refresh_token?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gmail_connections_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       household_members: {
         Row: {
           estado: string
@@ -347,6 +468,8 @@ export type Database = {
           admin_user_id: string
           codigo_invitacion: string
           created_at: string
+          descripcion: string | null
+          foto_path: string | null
           id: string
           link_invitacion: string
           nombre: string
@@ -355,6 +478,8 @@ export type Database = {
           admin_user_id: string
           codigo_invitacion: string
           created_at?: string
+          descripcion?: string | null
+          foto_path?: string | null
           id?: string
           link_invitacion?: string
           nombre: string
@@ -363,6 +488,8 @@ export type Database = {
           admin_user_id?: string
           codigo_invitacion?: string
           created_at?: string
+          descripcion?: string | null
+          foto_path?: string | null
           id?: string
           link_invitacion?: string
           nombre?: string
@@ -391,7 +518,6 @@ export type Database = {
           payment_method_id: string
           primera_cuota_fecha: string
           sin_interes: boolean
-          tasa_cft: number | null
           user_id: string
         }
         Insert: {
@@ -407,7 +533,6 @@ export type Database = {
           payment_method_id: string
           primera_cuota_fecha: string
           sin_interes?: boolean
-          tasa_cft?: number | null
           user_id: string
         }
         Update: {
@@ -423,7 +548,6 @@ export type Database = {
           payment_method_id?: string
           primera_cuota_fecha?: string
           sin_interes?: boolean
-          tasa_cft?: number | null
           user_id?: string
         }
         Relationships: [
@@ -460,6 +584,7 @@ export type Database = {
       payment_methods: {
         Row: {
           alerta_porcentaje: number | null
+          archivado: boolean
           banco: string | null
           color: string | null
           created_at: string
@@ -469,11 +594,13 @@ export type Database = {
           limite: number | null
           marca: string | null
           nombre: string
+          saldo_inicial: number
           tipo: string
           user_id: string
         }
         Insert: {
           alerta_porcentaje?: number | null
+          archivado?: boolean
           banco?: string | null
           color?: string | null
           created_at?: string
@@ -483,11 +610,13 @@ export type Database = {
           limite?: number | null
           marca?: string | null
           nombre: string
+          saldo_inicial?: number
           tipo: string
           user_id: string
         }
         Update: {
           alerta_porcentaje?: number | null
+          archivado?: boolean
           banco?: string | null
           color?: string | null
           created_at?: string
@@ -497,6 +626,7 @@ export type Database = {
           limite?: number | null
           marca?: string | null
           nombre?: string
+          saldo_inicial?: number
           tipo?: string
           user_id?: string
         }
@@ -535,6 +665,144 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "push_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      recurring_occurrences: {
+        Row: {
+          confirmed_at: string | null
+          created_at: string
+          estado: string
+          id: string
+          monto_confirmado: number | null
+          periodo: string
+          template_id: string
+          transaction_id: string | null
+        }
+        Insert: {
+          confirmed_at?: string | null
+          created_at?: string
+          estado?: string
+          id?: string
+          monto_confirmado?: number | null
+          periodo: string
+          template_id: string
+          transaction_id?: string | null
+        }
+        Update: {
+          confirmed_at?: string | null
+          created_at?: string
+          estado?: string
+          id?: string
+          monto_confirmado?: number | null
+          periodo?: string
+          template_id?: string
+          transaction_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recurring_occurrences_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "recurring_templates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recurring_occurrences_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      recurring_templates: {
+        Row: {
+          activa: boolean
+          categoria_id: string
+          created_at: string
+          descripcion: string | null
+          dia_del_mes: number
+          frecuencia: string
+          household_id: string | null
+          id: string
+          mes_del_anio: number | null
+          moneda: string
+          monto: number
+          monto_variable: boolean
+          payment_method_id: string | null
+          tipo: string
+          user_id: string | null
+        }
+        Insert: {
+          activa?: boolean
+          categoria_id: string
+          created_at?: string
+          descripcion?: string | null
+          dia_del_mes: number
+          frecuencia?: string
+          household_id?: string | null
+          id?: string
+          mes_del_anio?: number | null
+          moneda?: string
+          monto: number
+          monto_variable?: boolean
+          payment_method_id?: string | null
+          tipo: string
+          user_id?: string | null
+        }
+        Update: {
+          activa?: boolean
+          categoria_id?: string
+          created_at?: string
+          descripcion?: string | null
+          dia_del_mes?: number
+          frecuencia?: string
+          household_id?: string | null
+          id?: string
+          mes_del_anio?: number | null
+          moneda?: string
+          monto?: number
+          monto_variable?: boolean
+          payment_method_id?: string | null
+          tipo?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recurring_templates_categoria_id_fkey"
+            columns: ["categoria_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recurring_templates_categoria_id_fkey"
+            columns: ["categoria_id"]
+            isOneToOne: false
+            referencedRelation: "categories_for_user"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recurring_templates_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recurring_templates_payment_method_id_fkey"
+            columns: ["payment_method_id"]
+            isOneToOne: false
+            referencedRelation: "payment_methods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recurring_templates_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "users"
@@ -604,7 +872,7 @@ export type Database = {
           moneda: string
           monto: number
           nota: string | null
-          payment_method_id: string | null
+          payment_method_id: string
           recurrencia_config: Json | null
           tipo: string
           tipo_producto: string | null
@@ -627,7 +895,7 @@ export type Database = {
           moneda?: string
           monto: number
           nota?: string | null
-          payment_method_id?: string | null
+          payment_method_id: string
           recurrencia_config?: Json | null
           tipo: string
           tipo_producto?: string | null
@@ -650,7 +918,7 @@ export type Database = {
           moneda?: string
           monto?: number
           nota?: string | null
-          payment_method_id?: string | null
+          payment_method_id?: string
           recurrencia_config?: Json | null
           tipo?: string
           tipo_producto?: string | null
@@ -695,6 +963,67 @@ export type Database = {
           },
           {
             foreignKeyName: "transactions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      transfers: {
+        Row: {
+          created_at: string
+          deleted_at: string | null
+          descripcion: string | null
+          fecha: string
+          from_payment_method_id: string
+          id: string
+          moneda: string
+          monto: number
+          to_payment_method_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          deleted_at?: string | null
+          descripcion?: string | null
+          fecha?: string
+          from_payment_method_id: string
+          id?: string
+          moneda?: string
+          monto: number
+          to_payment_method_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          deleted_at?: string | null
+          descripcion?: string | null
+          fecha?: string
+          from_payment_method_id?: string
+          id?: string
+          moneda?: string
+          monto?: number
+          to_payment_method_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transfers_from_payment_method_id_fkey"
+            columns: ["from_payment_method_id"]
+            isOneToOne: false
+            referencedRelation: "payment_methods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transfers_to_payment_method_id_fkey"
+            columns: ["to_payment_method_id"]
+            isOneToOne: false
+            referencedRelation: "payment_methods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transfers_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "users"
@@ -845,10 +1174,58 @@ export type Database = {
         Args: { p_household_id: string; p_user_id: string }
         Returns: undefined
       }
+      confirm_email_suggestion: {
+        Args: {
+          p_categoria_id: string
+          p_descripcion?: string
+          p_fecha?: string
+          p_monto: number
+          p_suggestion_id: string
+        }
+        Returns: string
+      }
+      confirm_recurring_occurrence: {
+        Args: { p_fecha?: string; p_monto: number; p_occurrence_id: string }
+        Returns: string
+      }
+      dismiss_email_suggestion: {
+        Args: { p_suggestion_id: string }
+        Returns: undefined
+      }
       generate_invite_code: { Args: never; Returns: string }
+      get_account_balances: {
+        Args: { p_today?: string }
+        Returns: {
+          a_pagar_proximo: number
+          banco: string
+          color: string
+          deuda_total: number
+          limite: number
+          mes_egresos: number
+          mes_ingresos: number
+          mes_transfer_in: number
+          mes_transfer_out: number
+          nombre: string
+          payment_method_id: string
+          proximo_vencimiento: string
+          saldo: number
+          saldo_inicial: number
+          tipo: string
+        }[]
+      }
       get_budget_spent: { Args: { p_budget_id: string }; Returns: number }
+      get_gmail_connection_status: {
+        Args: never
+        Returns: {
+          active: boolean
+          connected_at: string
+          google_email: string
+          last_synced_at: string
+        }[]
+      }
+      get_goal_saved: { Args: { p_category_id: string }; Returns: number }
       get_upcoming_recurrents: {
-        Args: { p_days_ahead?: number; p_user_id: string }
+        Args: { p_days_ahead?: number }
         Returns: {
           categoria_id: string
           created_at: string
@@ -865,7 +1242,7 @@ export type Database = {
           moneda: string
           monto: number
           nota: string | null
-          payment_method_id: string | null
+          payment_method_id: string
           recurrencia_config: Json | null
           tipo: string
           tipo_producto: string | null
@@ -884,12 +1261,35 @@ export type Database = {
         Args: { p_household_id: string }
         Returns: boolean
       }
+      regenerate_household_invite: {
+        Args: { p_household_id: string }
+        Returns: {
+          admin_user_id: string
+          codigo_invitacion: string
+          created_at: string
+          descripcion: string | null
+          foto_path: string | null
+          id: string
+          link_invitacion: string
+          nombre: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "households"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       reject_member: {
         Args: { p_household_id: string; p_user_id: string }
         Returns: undefined
       }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
+      undo_recurring_occurrence: {
+        Args: { p_occurrence_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never
@@ -908,12 +1308,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -937,11 +1337,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -962,11 +1362,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -987,11 +1387,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1004,11 +1404,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1016,3 +1416,9 @@ export type CompositeTypes<
   : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
     ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
     : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const

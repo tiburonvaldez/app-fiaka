@@ -10,6 +10,8 @@ import {
   TextInput,
   Share,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+
 import { Spinner } from '@/src/components/ui/Spinner';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
@@ -28,6 +30,9 @@ import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
 import { notifyError, notifySuccess } from '@/src/utils/notify';
 import type { Currency, User, NotificationsConfig } from '@fiaka/shared';
 
+/** Solo pesos por ahora (ver spec de cuentas en CLAUDE.md). */
+const SHOW_CURRENCY_SETTING = false;
+
 const CURRENCIES: Array<{ value: Currency; label: string; flag: string; symbol: string }> = [
   { value: 'ARS', label: 'Peso argentino',    flag: '🇦🇷', symbol: '$'   },
   { value: 'USD', label: 'Dólar',             flag: '🇺🇸', symbol: 'US$' },
@@ -40,24 +45,25 @@ const CURRENCIES: Array<{ value: Currency; label: string; flag: string; symbol: 
 ];
 
 type ThemeOption = 'system' | 'light' | 'dark';
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-const THEME_OPTIONS: { value: ThemeOption; label: string; emoji: string; description: string }[] = [
-  { value: 'system', label: 'Sistema', emoji: '⚙️', description: 'Sigue la configuración del dispositivo' },
-  { value: 'light', label: 'Claro', emoji: '☀️', description: 'Siempre modo claro' },
-  { value: 'dark', label: 'Oscuro', emoji: '🌙', description: 'Siempre modo oscuro' },
+const THEME_OPTIONS: { value: ThemeOption; label: string; icon: IconName; description: string }[] = [
+  { value: 'system', label: 'Sistema', icon: 'settings-outline', description: 'Sigue la configuración del dispositivo' },
+  { value: 'light', label: 'Claro', icon: 'sunny-outline', description: 'Siempre modo claro' },
+  { value: 'dark', label: 'Oscuro', icon: 'moon-outline', description: 'Siempre modo oscuro' },
 ];
 
 const NOTIFICATION_OPTIONS: {
   key: keyof NotificationsConfig;
-  emoji: string;
+  icon: IconName;
   label: string;
   description: string;
 }[] = [
-  { key: 'egresos_recurrentes', emoji: '🔁', label: 'Egresos recurrentes', description: 'Recordatorio antes de cada egreso programado' },
-  { key: 'presupuesto_80', emoji: '⚡', label: 'Alerta al 80% del presupuesto', description: 'Cuando el gasto supera el 80% del límite' },
-  { key: 'presupuesto_100', emoji: '⚠️', label: 'Presupuesto superado', description: 'Cuando el gasto supera el límite mensual' },
-  { key: 'gasto_compartido', emoji: '🏠', label: 'Nuevo gasto compartido', description: 'Cuando un miembro del hogar registra un gasto' },
-  { key: 'resumen_semanal', emoji: '📊', label: 'Resumen semanal', description: 'Todos los lunes a las 9:00 AM' },
+  { key: 'egresos_recurrentes', icon: 'repeat-outline', label: 'Egresos recurrentes', description: 'Recordatorio antes de cada egreso programado' },
+  { key: 'presupuesto_80', icon: 'flash-outline', label: 'Alerta al 80% del presupuesto', description: 'Cuando el gasto supera el 80% del límite' },
+  { key: 'presupuesto_100', icon: 'warning-outline', label: 'Presupuesto superado', description: 'Cuando el gasto supera el límite mensual' },
+  { key: 'gasto_compartido', icon: 'home-outline', label: 'Nuevo gasto compartido', description: 'Cuando un miembro del hogar registra un gasto' },
+  { key: 'resumen_semanal', icon: 'stats-chart-outline', label: 'Resumen semanal', description: 'Todos los lunes a las 9:00 AM' },
 ];
 
 export default function PerfilScreen() {
@@ -251,9 +257,10 @@ export default function PerfilScreen() {
             {user?.email}
           </Text>
           {currentHousehold && (
-            <View style={s.householdBadge}>
+            <View style={[s.householdBadge, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+              <Ionicons name="home-outline" size={13} color="#fff" />
               <Text style={{ fontSize: 12, color: '#fff', fontWeight: '600' }}>
-                🏠 {currentHousehold.nombre}
+                {currentHousehold.nombre}
               </Text>
             </View>
           )}
@@ -272,27 +279,32 @@ export default function PerfilScreen() {
         <SectionTitle label="MI CUENTA" colors={colors} />
         <View style={[s.group, { backgroundColor: colors.surface }]}>
           <SettingRow
-            emoji="🔔"
+            icon="notifications-outline"
             label="Notificaciones"
             onPress={() => setShowNotif(true)}
             colors={colors}
           />
           <SettingRow
-            emoji="🎨"
+            icon="color-palette-outline"
             label="Apariencia"
             value={THEME_OPTIONS.find((t) => t.value === savedScheme)?.label}
             onPress={() => setShowTheme(true)}
             colors={colors}
           />
+          {/* "Moneda preferida" oculta (2026-10-09): por ahora Fiaka funciona
+              solo en pesos; vuelve con el paquete de dólares. El modal y
+              handleSaveCurrency quedan para entonces. */}
+          {SHOW_CURRENCY_SETTING && (
+            <SettingRow
+              icon="cash-outline"
+              label="Moneda preferida"
+              value={currencyDisplay}
+              onPress={() => setShowCurrency(true)}
+              colors={colors}
+            />
+          )}
           <SettingRow
-            emoji="💰"
-            label="Moneda preferida"
-            value={currencyDisplay}
-            onPress={() => setShowCurrency(true)}
-            colors={colors}
-          />
-          <SettingRow
-            emoji="🔒"
+            icon="finger-print-outline"
             label="Autenticación biométrica"
             onPress={handleToggleBiometrics}
             colors={colors}
@@ -306,7 +318,7 @@ export default function PerfilScreen() {
             }
           />
           <SettingRow
-            emoji="🔑"
+            icon="key-outline"
             label="Cambiar contraseña"
             onPress={() => {
               setNewPassword('');
@@ -324,7 +336,7 @@ export default function PerfilScreen() {
             <SectionTitle label="MI HOGAR" colors={colors} />
             <View style={[s.group, { backgroundColor: colors.surface }]}>
               <SettingRow
-                emoji="📋"
+                icon="clipboard-outline"
                 label="Código de invitación"
                 value={currentHousehold.codigo_invitacion}
                 onPress={handleShareCode}
@@ -333,7 +345,7 @@ export default function PerfilScreen() {
               />
               {isAdmin && (
                 <SettingRow
-                  emoji="🔄"
+                  icon="sync-outline"
                   label="Regenerar código"
                   onPress={handleRegenerateCode}
                   colors={colors}
@@ -342,7 +354,7 @@ export default function PerfilScreen() {
                 />
               )}
               {!isAdmin && (
-                <SettingRow emoji="👑" label="Admin" value={currentHousehold.nombre} onPress={() => {}} colors={colors} isLast />
+                <SettingRow icon="ribbon-outline" label="Admin" value={currentHousehold.nombre} onPress={() => {}} colors={colors} isLast />
               )}
             </View>
           </>
@@ -352,7 +364,7 @@ export default function PerfilScreen() {
         <SectionTitle label="MIS DATOS" colors={colors} />
         <View style={[s.group, { backgroundColor: colors.surface }]}>
           <SettingRow
-            emoji="🔄"
+            icon="sync-outline"
             label="Sincronizar ahora"
             value={
               isSyncing
@@ -365,8 +377,8 @@ export default function PerfilScreen() {
             colors={colors}
             right={isSyncing ? <Spinner size={18} color={colors.primary} /> : undefined}
           />
-          <SettingRow emoji="📤" label="Exportar datos" onPress={() => router.push('/export' as Parameters<typeof router.push>[0])} colors={colors} />
-          <SettingRow emoji="🗑️" label="Papelera de transacciones" onPress={() => router.push('/(tabs)/papelera' as Parameters<typeof router.push>[0])} colors={colors} isLast />
+          <SettingRow icon="download-outline" label="Exportar datos" onPress={() => router.push('/export' as Parameters<typeof router.push>[0])} colors={colors} />
+          <SettingRow icon="trash-outline" label="Papelera de transacciones" onPress={() => router.push('/(tabs)/papelera' as Parameters<typeof router.push>[0])} colors={colors} isLast />
         </View>
 
         {/* Cerrar sesión */}
@@ -554,14 +566,14 @@ export default function PerfilScreen() {
                     setShowTheme(false);
                   }}
                 >
-                  <Text style={{ fontSize: 22, width: 32, textAlign: 'center' }}>{opt.emoji}</Text>
+                  <Ionicons name={opt.icon} size={20} color={isSelected ? colors.primary : colors.textSecondary} style={{ width: 32, textAlign: 'center' }} />
                   <View style={{ flex: 1 }}>
                     <Text style={[Typography.bodyMedium, { color: isSelected ? colors.primary : colors.textPrimary }]}>
                       {opt.label}
                     </Text>
                     <Text style={[Typography.caption, { color: colors.textTertiary }]}>{opt.description}</Text>
                   </View>
-                  {isSelected && <Text style={{ color: colors.primary, fontSize: 18 }}>✓</Text>}
+                  {isSelected && <Ionicons name="checkmark" size={18} color={colors.primary} />}
                 </Pressable>
               );
             })}
@@ -599,7 +611,7 @@ export default function PerfilScreen() {
                     gap: Spacing[3],
                   }}
                 >
-                  <Text style={{ fontSize: 20, width: 28, textAlign: 'center' }}>{opt.emoji}</Text>
+                  <Ionicons name={opt.icon} size={18} color={colors.textSecondary} style={{ width: 28, textAlign: 'center' }} />
                   <View style={{ flex: 1 }}>
                     <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>{opt.label}</Text>
                     <Text style={[Typography.caption, { color: colors.textTertiary }]}>{opt.description}</Text>
@@ -684,9 +696,9 @@ function SectionTitle({ label, colors }: { label: string; colors: ReturnType<typ
 }
 
 function SettingRow({
-  emoji, label, value, onPress, colors, right, rightLabel, isLast,
+  icon, label, value, onPress, colors, right, rightLabel, isLast,
 }: {
-  emoji: string;
+  icon: IconName;
   label: string;
   value?: string;
   onPress: () => void;
@@ -700,7 +712,7 @@ function SettingRow({
       style={({ pressed }) => [s_row(colors, isLast), pressed && { opacity: 0.7 }]}
       onPress={onPress}
     >
-      <Text style={{ fontSize: 20, width: 28, textAlign: 'center' }}>{emoji}</Text>
+      <Ionicons name={icon} size={20} color={colors.textSecondary} style={{ width: 28, textAlign: 'center' }} />
       <Text style={[Typography.bodyMedium, { color: colors.textPrimary, flex: 1 }]}>{label}</Text>
       {value && !rightLabel && (
         <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>{value}</Text>

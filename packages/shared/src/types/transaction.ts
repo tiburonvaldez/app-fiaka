@@ -17,7 +17,7 @@ export type Transaction = {
   monto: number;
   moneda: Currency;
   categoria_id: string;
-  payment_method_id: string | null;
+  payment_method_id: string;
   descripcion: string | null;
   nota: string | null;
   tipo_producto: string | null;

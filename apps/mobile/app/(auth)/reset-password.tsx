@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView, Keyboard } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Spinner } from '@/src/components/ui/Spinner';
 import { PasswordInput } from '@/src/components/ui/PasswordInput';
+import { PasswordStrength } from '@/src/components/ui/PasswordStrength';
 import { useRouter } from 'expo-router';
 import { AuthService } from '@/src/services/auth.service';
 import { useAuthStore } from '@/src/stores/auth.store';
@@ -64,7 +66,7 @@ export default function ResetPasswordScreen() {
   if (done) {
     return (
       <View style={s.successContainer}>
-        <Text style={s.emoji}>✅</Text>
+        <Ionicons name="checkmark-circle-outline" size={56} color={colors.success} style={s.icon} />
         <Text style={s.title}>¡Contraseña actualizada!</Text>
         <Text style={s.subtitle}>Ya podés iniciar sesión con tu nueva contraseña.</Text>
         <Pressable style={s.btn} onPress={handleGoToLogin}>
@@ -81,7 +83,7 @@ export default function ResetPasswordScreen() {
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
     >
-      <Text style={s.emoji}>🔐</Text>
+      <Ionicons name="lock-closed-outline" size={56} color={colors.primary} style={s.icon} />
       <Text style={s.title}>Nueva contraseña</Text>
       <Text style={s.subtitle}>Elegí una contraseña segura de al menos 8 caracteres.</Text>
 
@@ -98,6 +100,7 @@ export default function ResetPasswordScreen() {
           value={password}
           onChangeText={setPassword}
         />
+        <PasswordStrength password={password} />
       </View>
 
       <View style={s.inputGroup}>
@@ -139,7 +142,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       justifyContent: 'center',
       alignItems: 'center',
     },
-    emoji: { fontSize: 56, textAlign: 'center', marginBottom: Spacing[4] },
+    icon: { alignSelf: 'center', marginBottom: Spacing[4] },
     title: {
       ...Typography.headingLarge,
       color: colors.textPrimary,

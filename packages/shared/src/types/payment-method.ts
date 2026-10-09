@@ -14,6 +14,10 @@ export type PaymentMethod = {
   tipo: PaymentMethodType;
   user_id: string;
   created_at: string;
+  /** Plata que había en este método al empezar a usar Fiaka. En tarjetas de crédito, la deuda inicial. */
+  saldo_inicial: number;
+  /** Los métodos no se borran (arrastraría cuotas y movimientos): se archivan. */
+  archivado: boolean;
 
   // Campos de tarjeta de crédito: solo tienen valor cuando tipo === 'credito'.
   // Nunca se guarda el número de tarjeta (decisión explícita de producto).

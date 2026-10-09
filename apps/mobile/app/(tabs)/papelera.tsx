@@ -6,20 +6,21 @@ import {
   StyleSheet,
   Pressable,
 } from 'react-native';
-import { Spinner } from '@/src/components/ui/Spinner';
+import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 
-import { formatCurrency } from '@fiaka/shared';
+import { formatCurrency, resolveCategoryIcon } from '@fiaka/shared';
 
 import { TransactionsService } from '@/src/services/transactions.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
+import { BackLabel } from '@/src/components/ui/BackLabel';
 
 type TrashItem = {
   id: string;
@@ -121,10 +122,7 @@ export default function PapeleraScreen() {
       {/* Header */}
       <View style={s.header}>
         <Pressable onPress={() => router.back()} style={s.backBtn} accessibilityRole="button" accessibilityLabel="Volver" hitSlop={8}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Ionicons name="arrow-back" size={16} color={colors.primary} />
-            <Text style={{ color: colors.primary, fontSize: 16 }}>Volver</Text>
-          </View>
+          <BackLabel />
         </Pressable>
         <View style={s.headerTitleRow}>
           <View style={{ flex: 1 }}>
@@ -142,7 +140,7 @@ export default function PapeleraScreen() {
       </View>
 
       {isLoading ? (
-        <Spinner color={colors.primary} style={{ marginTop: 60 }} />
+        <ScreenLoader />
       ) : (
         <FlatList
           data={items}
@@ -170,7 +168,7 @@ export default function PapeleraScreen() {
                 {/* Ícono con categoría */}
                 <View style={[s.icon, { backgroundColor: isIngreso ? colors.incomeLight : colors.expenseLight }]}>
                   {item.categories?.icono ? (
-                    <Text style={{ fontSize: 20 }}>{item.categories.icono}</Text>
+                    <Ionicons name={resolveCategoryIcon(item.categories.icono)} size={20} color={isIngreso ? colors.income : colors.expense} />
                   ) : (
                     <Ionicons
                       name={isIngreso ? 'cash-outline' : 'card-outline'}

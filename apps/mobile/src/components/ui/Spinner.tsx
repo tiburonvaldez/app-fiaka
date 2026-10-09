@@ -13,7 +13,7 @@ export function Spinner({ color = '#ffffff', size = 22, style }: Props) {
       Animated.timing(rotation, {
         toValue: 1,
         duration: 750,
-        useNativeDriver: false,
+        useNativeDriver: true,
       }),
     ).start();
     return () => rotation.stopAnimation();

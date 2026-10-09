@@ -1,250 +1,268 @@
-﻿import { useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  StyleSheet,
-  Pressable,
-} from 'react-native';
-import { Spinner } from '@/src/components/ui/Spinner';
-
+import { useEffect, useState } from 'react';
+import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { Spinner } from '@/src/components/ui/Spinner';
 import { TransactionsService } from '@/src/services/transactions.service';
-import { ExportService } from '@/src/services/export.service';
+import { ExportService, EXPORT_COLUMNS, type ExportColumn, type ExportRow } from '@/src/services/export.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
-import { notifyError } from '@/src/utils/notify';
+import { useHaptics } from '@/src/hooks/useHaptics';
+import { FontFamily, Typography } from '@/src/theme';
+import { notifyError, notifySuccess } from '@/src/utils/notify';
+import { BackLabel } from '@/src/components/ui/BackLabel';
 
-type DateRangeOption = {
-  label: string;
-  description: string;
-  getRange: () => { from: string; to: string; label: string };
-};
+// Mismo lenguaje visual que el formulario de movimientos (Editorial Mercury):
+// títulos en mayúscula chiquitos, líneas finas, chips de esquina casi recta y
+// la opción elegida llena de color. Sin sombras ni brillos.
 
 type TypeFilter = 'todos' | 'ingreso' | 'egreso';
 
 function pad(n: number) {
   return String(n).padStart(2, '0');
 }
-
-function formatDate(d: Date) {
+function ymd(d: Date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-const DATE_RANGES: DateRangeOption[] = [
+const DATE_RANGES: { label: string; description: string; getRange: () => { from: string; to: string; file: string } }[] = [
   {
     label: 'Este mes',
-    description: 'Transacciones del mes actual',
+    description: 'Del 1 al último día de este mes',
     getRange: () => {
       const now = new Date();
-      const from = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
       const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      const to = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${lastDay}`;
-      return { from, to, label: `${now.toLocaleString('es-AR', { month: 'long', year: 'numeric' })}` };
+      return {
+        from: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`,
+        to: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${lastDay}`,
+        file: now.toLocaleString('es-AR', { month: 'long', year: 'numeric' }),
+      };
     },
   },
   {
-    label: 'Últimos 3 meses',
-    description: 'Trimestre completo',
+    label: '3 meses',
+    description: 'Este mes y los dos anteriores',
     getRange: () => {
       const now = new Date();
-      const from3 = new Date(now.getFullYear(), now.getMonth() - 2, 1);
       const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      return {
-        from: formatDate(from3),
-        to: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${lastDay}`,
-        label: '3 meses',
-      };
+      return { from: ymd(new Date(now.getFullYear(), now.getMonth() - 2, 1)), to: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${lastDay}`, file: '3-meses' };
     },
   },
   {
     label: 'Este año',
-    description: `Enero a hoy`,
+    description: 'De enero a hoy',
     getRange: () => {
       const now = new Date();
-      return {
-        from: `${now.getFullYear()}-01-01`,
-        to: formatDate(now),
-        label: String(now.getFullYear()),
-      };
+      return { from: `${now.getFullYear()}-01-01`, to: ymd(now), file: String(now.getFullYear()) };
     },
   },
   {
-    label: 'Todo el historial',
-    description: 'Desde la primera transacción',
-    getRange: () => ({
-      from: '2020-01-01',
-      to: formatDate(new Date()),
-      label: 'historial-completo',
-    }),
+    label: 'Todo',
+    description: 'Todos tus movimientos desde el primero',
+    getRange: () => ({ from: '2020-01-01', to: ymd(new Date()), file: 'historial-completo' }),
   },
 ];
 
-const TYPE_OPTIONS: { value: TypeFilter; label: string; emoji: string }[] = [
-  { value: 'todos', label: 'Ingresos y egresos', emoji: '↕️' },
-  { value: 'ingreso', label: 'Solo ingresos', emoji: '💰' },
-  { value: 'egreso', label: 'Solo egresos', emoji: '💸' },
+const TYPE_OPTIONS: { value: TypeFilter; label: string; icon?: React.ComponentProps<typeof Ionicons>['name'] }[] = [
+  { value: 'todos', label: 'Todos' },
+  { value: 'ingreso', label: 'Ingresos', icon: 'arrow-up' },
+  { value: 'egreso', label: 'Egresos', icon: 'arrow-down' },
 ];
+
+const DEFAULT_COLUMNS: ExportColumn[] = ['fecha', 'tipo', 'monto', 'categoria', 'descripcion', 'metodo'];
+const COLUMNS_KEY = 'fiaka_export_columns';
 
 export default function ExportScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const haptics = useHaptics();
   const { user } = useAuthStore();
 
   const [selectedRange, setSelectedRange] = useState(0);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('todos');
+  const [columns, setColumns] = useState<ExportColumn[]>(DEFAULT_COLUMNS);
   const [isExporting, setIsExporting] = useState(false);
+
+  // Se acuerda de las columnas que elegiste la última vez.
+  useEffect(() => {
+    AsyncStorage.getItem(COLUMNS_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const saved = (JSON.parse(raw) as string[]).filter((k): k is ExportColumn => EXPORT_COLUMNS.some((c) => c.key === k));
+        if (saved.length > 0) setColumns(saved);
+      })
+      .catch(() => {});
+  }, []);
+
+  function toggleColumn(key: ExportColumn) {
+    haptics.light();
+    setColumns((prev) => {
+      const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
+      AsyncStorage.setItem(COLUMNS_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }
+
+  function setAll(all: boolean) {
+    haptics.light();
+    const next = all ? EXPORT_COLUMNS.map((c) => c.key) : [];
+    setColumns(next);
+    AsyncStorage.setItem(COLUMNS_KEY, JSON.stringify(next)).catch(() => {});
+  }
 
   async function handleExport() {
     if (!user) return;
+    if (columns.length === 0) {
+      notifyError('Elegí al menos un dato para exportar');
+      return;
+    }
     setIsExporting(true);
-
     try {
       const range = DATE_RANGES[selectedRange]!.getRange();
-      const data = await TransactionsService.getPersonal(user.id, {
-        from: range.from,
-        to: range.to,
-      });
+      const data = await TransactionsService.getPersonal(user.id, { from: range.from, to: range.to });
+      const rows = (typeFilter === 'todos' ? data : data.filter((t) => t.tipo === typeFilter)) as unknown as ExportRow[];
 
-      const filtered = typeFilter === 'todos'
-        ? data
-        : data.filter((t) => t.tipo === typeFilter);
-
-      if (filtered.length === 0) {
-        notifyError('No hay transacciones en el rango seleccionado');
+      if (rows.length === 0) {
+        notifyError('No hay movimientos en el período elegido');
         return;
       }
 
-      const typeLabel = typeFilter === 'todos' ? 'todas' : typeFilter === 'ingreso' ? 'ingresos' : 'egresos';
-      const filename = `fiaka-${typeLabel}-${range.label.replace(/\s+/g, '-')}.csv`;
-
-      await ExportService.shareCSV(filtered as Parameters<typeof ExportService.shareCSV>[0], filename);
+      const typeLabel = typeFilter === 'todos' ? 'movimientos' : typeFilter === 'ingreso' ? 'ingresos' : 'egresos';
+      const filename = `fiaka-${typeLabel}-${range.file.replace(/\s+/g, '-')}.csv`;
+      const result = await ExportService.exportCSV(rows, columns, filename);
+      if (result === 'saved') {
+        haptics.success();
+        notifySuccess(`Listo: ${rows.length} movimientos guardados en ${filename}`);
+      }
     } catch {
-      notifyError('No se pudo exportar las transacciones');
+      notifyError('No se pudo exportar. Probá de nuevo.');
     } finally {
       setIsExporting(false);
     }
   }
 
   const s = styles(colors);
+  const allSelected = columns.length === EXPORT_COLUMNS.length;
 
   return (
     <View style={s.root}>
-      {/* Header */}
-      <View style={[s.header, { backgroundColor: colors.surface, borderBottomColor: colors.border, paddingTop: insets.top + 48 }]}>
+      <View style={[s.header, { paddingTop: insets.top + 48 }]}>
         <Pressable onPress={() => router.back()} style={s.backBtn} accessibilityRole="button" accessibilityLabel="Volver">
-          <Text style={{ color: colors.primary, fontSize: 16 }}>← Volver</Text>
+          <BackLabel />
         </Pressable>
         <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>Exportar datos</Text>
-        <View style={{ width: 60 }} />
+        <View style={s.backBtn} />
       </View>
+      <View style={[s.hairline, { backgroundColor: colors.border }]} />
 
-      <ScrollView contentContainerStyle={s.content}>
-        {/* Info */}
-        <View style={[s.infoBox, { backgroundColor: colors.primaryLight }]}>
-          <Text style={[Typography.bodySmall, { color: colors.primary }]}>
-            📄 Los datos se exportan en formato CSV, compatible con Excel, Google Sheets y cualquier hoja de cálculo
-          </Text>
-        </View>
+      <ScrollView contentContainerStyle={[s.content, { paddingBottom: 120 + insets.bottom }]}>
+        <Text style={[s.intro, { color: colors.textSecondary }]}>
+          Armá una planilla con tus movimientos para abrirla en Excel o Google Sheets.
+        </Text>
 
-        {/* Rango de fechas */}
+        {/* ── Período ── */}
         <View style={s.section}>
-          <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>Período</Text>
-          <View style={{ gap: Spacing[2] }}>
-            {DATE_RANGES.map((range, index) => {
-              const isSelected = selectedRange === index;
+          <Text style={[s.label, { color: colors.textTertiary }]}>PERÍODO</Text>
+          <View style={s.chips}>
+            {DATE_RANGES.map((r, i) => {
+              const on = selectedRange === i;
               return (
                 <Pressable
-                  key={range.label}
-                  style={[
-                    s.optionCard,
-                    {
-                      backgroundColor: isSelected ? colors.primaryLight : colors.surface,
-                      borderColor: isSelected ? colors.primary : colors.border,
-                    },
-                  ]}
-                  onPress={() => setSelectedRange(index)}
+                  key={r.label}
+                  onPress={() => { haptics.light(); setSelectedRange(i); }}
+                  style={({ pressed }) => [s.chip, { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : colors.surface }, pressed && { opacity: 0.8 }]}
                 >
-                  <View style={{ flex: 1 }}>
-                    <Text style={[Typography.bodyMedium, { color: isSelected ? colors.primary : colors.textPrimary }]}>
-                      {range.label}
-                    </Text>
-                    <Text style={[Typography.caption, { color: isSelected ? colors.primary : colors.textTertiary }]}>
-                      {range.description}
-                    </Text>
-                  </View>
-                  {isSelected && (
-                    <Text style={{ color: colors.primary, fontSize: 18 }}>✓</Text>
-                  )}
+                  <Text style={[s.chipLabel, { color: on ? colors.background : colors.textSecondary }]}>{r.label}</Text>
                 </Pressable>
               );
             })}
           </View>
+          <Text style={[s.note, { color: colors.textTertiary }]}>{DATE_RANGES[selectedRange]!.description}</Text>
         </View>
+        <View style={[s.hairline, { backgroundColor: colors.border }]} />
 
-        {/* Tipo */}
+        {/* ── Tipo ── */}
         <View style={s.section}>
-          <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>Tipo</Text>
-          <View style={[s.typeRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[s.label, { color: colors.textTertiary }]}>MOVIMIENTOS</Text>
+          <View style={s.chips}>
             {TYPE_OPTIONS.map((opt) => {
-              const isSelected = typeFilter === opt.value;
+              const on = typeFilter === opt.value;
+              const accent = opt.value === 'ingreso' ? colors.income : opt.value === 'egreso' ? colors.expense : colors.primary;
               return (
                 <Pressable
                   key={opt.value}
-                  style={[
-                    s.typeBtn,
-                    isSelected && { backgroundColor: colors.primary },
-                  ]}
-                  onPress={() => setTypeFilter(opt.value)}
+                  onPress={() => { haptics.light(); setTypeFilter(opt.value); }}
+                  style={({ pressed }) => [s.chip, s.chipRow, { borderColor: on ? accent : colors.border, backgroundColor: on ? accent : colors.surface }, pressed && { opacity: 0.8 }]}
                 >
-                  <Text style={{ fontSize: 14 }}>{opt.emoji}</Text>
-                  <Text style={[Typography.caption, { color: isSelected ? '#fff' : colors.textSecondary }]}>
-                    {opt.label}
-                  </Text>
+                  {opt.icon ? <Ionicons name={opt.icon} size={13} color={on ? colors.background : colors.textSecondary} /> : null}
+                  <Text style={[s.chipLabel, { color: on ? colors.background : colors.textSecondary }]}>{opt.label}</Text>
                 </Pressable>
               );
             })}
           </View>
         </View>
+        <View style={[s.hairline, { backgroundColor: colors.border }]} />
 
-        {/* Columnas incluidas */}
+        {/* ── Columnas (checklist) ── */}
         <View style={s.section}>
-          <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>Columnas incluidas</Text>
-          <View style={[s.columnsCard, { backgroundColor: colors.surface }]}>
-            {['Fecha', 'Tipo', 'Monto', 'Moneda', 'Descripción', 'Categoría', 'Recurrente', 'Compartido'].map((col, i, arr) => (
-              <View
-                key={col}
-                style={[
-                  s.columnRow,
-                  i < arr.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border },
-                ]}
-              >
-                <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>✓</Text>
-                <Text style={[Typography.bodySmall, { color: colors.textPrimary }]}>{col}</Text>
-              </View>
-            ))}
+          <View style={s.labelRow}>
+            <Text style={[s.label, { color: colors.textTertiary }]}>DATOS EN LA TABLA · {columns.length}/{EXPORT_COLUMNS.length}</Text>
+            <Pressable onPress={() => setAll(!allSelected)} hitSlop={8}>
+              <Text style={[s.link, { color: colors.primary }]}>{allSelected ? 'Ninguno' : 'Todos'}</Text>
+            </Pressable>
           </View>
+
+          <View style={[s.checklist, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+            {EXPORT_COLUMNS.map((c, i) => {
+              const on = columns.includes(c.key);
+              return (
+                <Pressable
+                  key={c.key}
+                  onPress={() => toggleColumn(c.key)}
+                  style={({ pressed }) => [
+                    s.checkRow,
+                    i < EXPORT_COLUMNS.length - 1 && { borderBottomWidth: 0.5, borderBottomColor: colors.border },
+                    pressed && { backgroundColor: colors.background },
+                  ]}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={c.label}
+                >
+                  <View style={[s.box, { borderColor: on ? colors.primary : colors.textTertiary, backgroundColor: on ? colors.primary : 'transparent' }]}>
+                    {on ? <Ionicons name="checkmark" size={14} color={colors.background} /> : null}
+                  </View>
+                  <Text style={[s.checkLabel, { color: on ? colors.textPrimary : colors.textSecondary }]}>{c.label}</Text>
+                  <Text style={[s.example, { color: colors.textTertiary }]}>{c.example}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={[s.note, { color: colors.textTertiary }]}>
+            Las columnas salen en este orden. En Android elegís la carpeta donde guardarlo (por ejemplo, Descargas).
+          </Text>
         </View>
       </ScrollView>
 
-      {/* Botón exportar fijo abajo */}
-      <View style={[s.footer, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+      <View style={[s.footer, { backgroundColor: colors.background, borderTopColor: colors.border, paddingBottom: 16 + insets.bottom }]}>
         <Pressable
-          style={[s.exportBtn, { backgroundColor: colors.primary }, isExporting && { opacity: 0.7 }]}
+          style={({ pressed }) => [s.exportBtn, { backgroundColor: colors.primary }, (isExporting || columns.length === 0) && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}
           onPress={handleExport}
           disabled={isExporting}
         >
           {isExporting ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing[2] }}>
-              <Spinner color="#fff" />
-              <Text style={[Typography.headingSmall, { color: '#fff' }]}>Generando CSV...</Text>
+            <View style={s.btnRow}>
+              <Spinner color={colors.background} />
+              <Text style={[s.exportLabel, { color: colors.background }]}>Generando planilla…</Text>
             </View>
           ) : (
-            <Text style={[Typography.headingSmall, { color: '#fff' }]}>Exportar CSV</Text>
+            <View style={s.btnRow}>
+              <Ionicons name="download-outline" size={18} color={colors.background} />
+              <Text style={[s.exportLabel, { color: colors.background }]}>Exportar CSV</Text>
+            </View>
           )}
         </Pressable>
       </View>
@@ -255,73 +273,28 @@ export default function ExportScreen() {
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.background },
-
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: Spacing[4],
-      paddingVertical: Spacing[3],
-      borderBottomWidth: 1,
-    },
-    backBtn: { padding: Spacing[1] },
-
-    content: { padding: Spacing[4], gap: Spacing[5], paddingBottom: 120 },
-
-    infoBox: { padding: Spacing[3], borderRadius: BorderRadius.md },
-
-    section: { gap: Spacing[3] },
-
-    optionCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      padding: Spacing[4],
-      borderRadius: BorderRadius.lg,
-      borderWidth: 1,
-      gap: Spacing[3],
-      ...Shadow.sm,
-    },
-
-    typeRow: {
-      flexDirection: 'row',
-      borderRadius: BorderRadius.lg,
-      borderWidth: 1,
-      overflow: 'hidden',
-    },
-    typeBtn: {
-      flex: 1,
-      alignItems: 'center',
-      paddingVertical: Spacing[3],
-      gap: 4,
-    },
-
-    columnsCard: {
-      borderRadius: BorderRadius.lg,
-      overflow: 'hidden',
-      ...Shadow.sm,
-    },
-    columnRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: Spacing[4],
-      paddingVertical: Spacing[3],
-      gap: Spacing[3],
-    },
-
-    footer: {
-      position: 'absolute',
-      bottom: 0,
-      left: 0,
-      right: 0,
-      padding: Spacing[4],
-      paddingBottom: Spacing[6],
-      borderTopWidth: 1,
-    },
-    exportBtn: {
-      padding: Spacing[4],
-      borderRadius: BorderRadius.xl,
-      alignItems: 'center',
-      ...Shadow.md,
-    },
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 14 },
+    backBtn: { width: 90 },
+    backLabel: { fontSize: 16 },
+    hairline: { height: 0.5 },
+    content: { paddingTop: 8 },
+    intro: { fontSize: 14, fontFamily: FontFamily.regular, lineHeight: 20, paddingHorizontal: 20, paddingVertical: 12 },
+    section: { paddingHorizontal: 20, paddingVertical: 16, gap: 10 },
+    label: { fontSize: 12, fontFamily: FontFamily.semiBold, letterSpacing: 1.2 },
+    labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    link: { fontSize: 13, fontFamily: FontFamily.semiBold },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 4, borderWidth: 0.5 },
+    chipRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    chipLabel: { fontSize: 13, fontFamily: FontFamily.medium },
+    note: { fontSize: 12, fontFamily: FontFamily.regular, lineHeight: 17 },
+    checklist: { borderWidth: 0.5, borderRadius: 4, overflow: 'hidden' },
+    checkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 13 },
+    box: { width: 20, height: 20, borderRadius: 3, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+    checkLabel: { flex: 1, fontSize: 15, fontFamily: FontFamily.medium },
+    example: { fontSize: 12, fontFamily: FontFamily.regular },
+    footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 0.5 },
+    exportBtn: { paddingVertical: 16, borderRadius: 4, alignItems: 'center' },
+    btnRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    exportLabel: { fontSize: 16, fontFamily: FontFamily.semiBold },
   });
-

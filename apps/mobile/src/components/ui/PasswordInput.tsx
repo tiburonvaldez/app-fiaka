@@ -1,12 +1,6 @@
 import { useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, type TextInputProps } from 'react-native';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSequence,
-  withTiming,
-  withSpring,
-} from 'react-native-reanimated';
+import { View, TextInput, Pressable, StyleSheet, type TextInputProps } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
@@ -19,19 +13,6 @@ type Props = Omit<TextInputProps, 'secureTextEntry'> & {
 export function PasswordInput({ borderRadius, borderWidth = 1, style, ...props }: Props) {
   const { colors } = useTheme();
   const [visible, setVisible] = useState(false);
-  const scale = useSharedValue(1);
-
-  const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
-  function toggle() {
-    scale.value = withSequence(
-      withTiming(0.4, { duration: 80 }),
-      withSpring(1, { damping: 6, stiffness: 280 }),
-    );
-    setVisible(v => !v);
-  }
 
   const s = styles(colors, borderRadius ?? BorderRadius.md, borderWidth);
 
@@ -44,10 +25,12 @@ export function PasswordInput({ borderRadius, borderWidth = 1, style, ...props }
         onBlur={() => {}}
         {...props}
       />
-      <Pressable onPress={toggle} hitSlop={10} style={s.btn}>
-        <Animated.View style={iconStyle}>
-          <Text style={s.icon}>{visible ? '👁️' : '🔒'}</Text>
-        </Animated.View>
+      <Pressable onPress={() => setVisible(v => !v)} hitSlop={10} style={s.btn}>
+        <Ionicons
+          name={visible ? 'eye-off-outline' : 'eye-outline'}
+          size={22}
+          color={colors.textSecondary}
+        />
       </Pressable>
     </View>
   );
@@ -78,5 +61,4 @@ const styles = (
       paddingHorizontal: Spacing[4],
       paddingVertical: Spacing[3],
     },
-    icon: { fontSize: 18 },
   });

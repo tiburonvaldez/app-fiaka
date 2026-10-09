@@ -10,10 +10,11 @@ import {
   Switch,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 import { CreditCardSwatch } from '@/src/components/ui/CreditCardFace';
 
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -25,14 +26,17 @@ import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
 import { BANKS, CARD_BRANDS, bankById } from '@/src/constants/banks';
+import { BackLabel } from '@/src/components/ui/BackLabel';
 
-const TIPOS: { value: PaymentMethodType; label: string; emoji: string }[] = [
-  { value: 'efectivo', label: 'Efectivo', emoji: '💵' },
-  { value: 'debito', label: 'Débito', emoji: '💳' },
-  { value: 'credito', label: 'Crédito', emoji: '💳' },
-  { value: 'transferencia', label: 'Transferencia', emoji: '🏦' },
-  { value: 'billetera_virtual', label: 'Billetera virtual', emoji: '📱' },
-  { value: 'otro', label: 'Otro', emoji: '💰' },
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+const TIPOS: { value: PaymentMethodType; label: string; icon: IconName }[] = [
+  { value: 'efectivo', label: 'Efectivo', icon: 'cash-outline' },
+  { value: 'debito', label: 'Débito', icon: 'card-outline' },
+  { value: 'credito', label: 'Crédito', icon: 'card-outline' },
+  { value: 'transferencia', label: 'Transferencia', icon: 'swap-horizontal-outline' },
+  { value: 'billetera_virtual', label: 'Billetera virtual', icon: 'phone-portrait-outline' },
+  { value: 'otro', label: 'Otro', icon: 'ellipsis-horizontal-outline' },
 ];
 
 // Auto-formato de miles mientras se tipea (mismo criterio que el resto de la app).
@@ -55,6 +59,7 @@ export default function PaymentMethodsScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { tipo: tipoParam } = useLocalSearchParams<{ tipo?: string }>();
   const { user } = useAuthStore();
 
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
@@ -76,10 +81,19 @@ export default function PaymentMethodsScreen() {
   const [alertaPct, setAlertaPct] = useState('80');
 
   const esCredito = selectedTipo === 'credito';
+  // Débito, transferencia y billeteras también son "de un banco": se elige para
+  // mostrar el nombre y el color (en crédito es obligatorio, acá es opcional).
+  const pideBanco = esCredito || selectedTipo === 'debito' || selectedTipo === 'transferencia' || selectedTipo === 'billetera_virtual';
 
   useEffect(() => {
     loadMethods();
   }, [user]);
+
+  // Entrada directa desde Home ("Agregar tarjeta") — abre el modal ya en modo tarjeta.
+  useEffect(() => {
+    if (tipoParam === 'credito') openModal('credito');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tipoParam]);
 
   async function loadMethods() {
     if (!user) return;
@@ -94,9 +108,9 @@ export default function PaymentMethodsScreen() {
     }
   }
 
-  function openModal() {
+  function openModal(initialTipo: PaymentMethodType = 'efectivo') {
     setNombre('');
-    setSelectedTipo('efectivo');
+    setSelectedTipo(initialTipo);
     setBanco(null);
     setMarca(null);
     setDiaCierre('');
@@ -130,7 +144,9 @@ export default function PaymentMethodsScreen() {
             // El color sale del banco: no se le pide al usuario.
             color: bankById(banco)?.color ?? null,
           }
-        : {};
+        : pideBanco && banco
+          ? { banco, color: bankById(banco)?.color ?? null }
+          : {};
 
       const created = await PaymentMethodService.create({ ...base, ...extra }, user.id);
       setMethods((prev) => [...prev, created]);
@@ -150,11 +166,11 @@ export default function PaymentMethodsScreen() {
     if (!deleteTarget) return;
     setIsDeleting(true);
     try {
-      await PaymentMethodService.delete(deleteTarget.id);
+      await PaymentMethodService.archive(deleteTarget.id);
       setMethods((prev) => prev.filter((m) => m.id !== deleteTarget.id));
       setDeleteTarget(null);
     } catch {
-      notifyError('No se pudo eliminar el método de pago');
+      notifyError('No se pudo archivar el método de pago');
     } finally {
       setIsDeleting(false);
     }
@@ -173,7 +189,7 @@ export default function PaymentMethodsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Volver"
         >
-          <Text style={{ fontSize: 16, color: colors.primary }}>← Volver</Text>
+          <BackLabel />
         </Pressable>
         <View
           style={{ position: 'absolute', left: 0, right: 0, top: insets.top + 48, bottom: 0, alignItems: 'center', justifyContent: 'center' }}
@@ -181,25 +197,25 @@ export default function PaymentMethodsScreen() {
         >
           <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Métodos de pago</Text>
         </View>
-        <Pressable style={s.addBtn} onPress={openModal}>
+        <Pressable style={s.addBtn} onPress={() => openModal()}>
           <Text style={{ fontSize: 20, color: colors.primary }}>+</Text>
         </Pressable>
       </View>
 
       {isLoading ? (
-        <Spinner color={colors.primary} style={{ marginTop: 40 }} />
+        <ScreenLoader />
       ) : (
         <ScrollView contentContainerStyle={s.content}>
           {methods.length === 0 ? (
             <View style={s.emptyState}>
-              <Text style={{ fontSize: 48, marginBottom: Spacing[3] }}>💳</Text>
+              <Ionicons name="card-outline" size={48} color={colors.textTertiary} style={{ marginBottom: Spacing[3] }} />
               <Text style={[Typography.headingSmall, { color: colors.textPrimary, marginBottom: Spacing[2] }]}>
                 Sin métodos de pago
               </Text>
               <Text style={[Typography.bodyMedium, { color: colors.textSecondary, textAlign: 'center' }]}>
                 Agregá tus tarjetas, efectivo y billeteras para registrarlas en cada transacción
               </Text>
-              <Pressable style={[s.emptyBtn, { backgroundColor: colors.primary }]} onPress={openModal}>
+              <Pressable style={[s.emptyBtn, { backgroundColor: colors.primary }]} onPress={() => openModal()}>
                 <Text style={[Typography.headingSmall, { color: '#fff' }]}>Agregar método</Text>
               </Pressable>
             </View>
@@ -222,8 +238,8 @@ export default function PaymentMethodsScreen() {
                   {isCard ? (
                     <CreditCardSwatch accent={accent} />
                   ) : (
-                    <View style={[s.iconBox, { backgroundColor: colors.primaryLight }]}>
-                      <Text style={{ fontSize: 22 }}>{info?.emoji}</Text>
+                    <View style={[s.iconBox, { backgroundColor: bank ? bank.color + '1F' : colors.primaryLight }]}>
+                      <Ionicons name={info?.icon ?? 'card-outline'} size={20} color={bank?.color ?? colors.primary} />
                     </View>
                   )}
 
@@ -234,14 +250,14 @@ export default function PaymentMethodsScreen() {
                         ? [bank?.nombre, method.marca ? method.marca.toUpperCase() : null, method.dia_cierre ? `cierra ${method.dia_cierre}` : null]
                             .filter(Boolean)
                             .join(' · ')
-                        : info?.label}
+                        : [info?.label, bank?.nombre].filter(Boolean).join(' · ')}
                     </Text>
                   </View>
 
                   {isCard && <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />}
 
                   <Pressable onPress={() => handleDelete(method)} style={s.deleteBtn} hitSlop={8}>
-                    <Text style={{ fontSize: 16, color: colors.textTertiary }}>🗑️</Text>
+                    <Ionicons name="trash-outline" size={16} color={colors.textTertiary} />
                   </Pressable>
                 </Pressable>
               );
@@ -250,7 +266,12 @@ export default function PaymentMethodsScreen() {
         </ScrollView>
       )}
 
-      <Modal visible={showModal} animationType="slide" presentationStyle="pageSheet">
+      <Modal
+        visible={showModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowModal(false)}
+      >
         <View style={[s.modal, { backgroundColor: colors.background }]}>
           <View style={[s.modalHeader, { paddingTop: insets.top + 24 }]}>
             <Pressable onPress={() => setShowModal(false)}>
@@ -280,7 +301,7 @@ export default function PaymentMethodsScreen() {
                     style={[s.tipoCard, { borderColor: colors.border }, selectedTipo === t.value && { borderColor: colors.primary, backgroundColor: colors.primaryLight }]}
                     onPress={() => setSelectedTipo(t.value)}
                   >
-                    <Text style={{ fontSize: 24 }}>{t.emoji}</Text>
+                    <Ionicons name={t.icon} size={22} color={selectedTipo === t.value ? colors.primary : colors.textSecondary} />
                     <Text style={[Typography.caption, { color: selectedTipo === t.value ? colors.primary : colors.textSecondary, textAlign: 'center' }]}>
                       {t.label}
                     </Text>
@@ -308,11 +329,12 @@ export default function PaymentMethodsScreen() {
               )}
             </View>
 
-            {/* ── Campos exclusivos de tarjeta de crédito ─────────────────── */}
-            {esCredito && (
-              <>
+            {/* ── Banco: crédito (obligatorio), débito, transferencia y billetera ── */}
+            {pideBanco && (
                 <View>
-                  <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>BANCO</Text>
+                  <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>
+                    {esCredito ? 'BANCO' : 'BANCO O BILLETERA (OPCIONAL)'}
+                  </Text>
                   <View style={s.chipWrap}>
                     {BANKS.map((b) => {
                       const sel = banco === b.id;
@@ -320,7 +342,8 @@ export default function PaymentMethodsScreen() {
                         <Pressable
                           key={b.id}
                           style={[s.bankChip, { borderColor: sel ? b.color : colors.border, backgroundColor: sel ? b.color + '1A' : colors.surface }]}
-                          onPress={() => setBanco(b.id)}
+                          // Fuera de crédito es opcional: tocar el elegido lo deselecciona.
+                          onPress={() => setBanco(sel && !esCredito ? null : b.id)}
                         >
                           <View style={[s.bankDot, { backgroundColor: b.color }]} />
                           <Text style={[Typography.caption, { color: sel ? b.color : colors.textSecondary }]}>{b.nombre}</Text>
@@ -329,7 +352,11 @@ export default function PaymentMethodsScreen() {
                     })}
                   </View>
                 </View>
+            )}
 
+            {/* ── Campos exclusivos de tarjeta de crédito ─────────────────── */}
+            {esCredito && (
+              <>
                 <View>
                   <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>MARCA</Text>
                   <View style={s.chipWrap}>
@@ -428,9 +455,9 @@ export default function PaymentMethodsScreen() {
 
       <ConfirmDialog
         visible={!!deleteTarget}
-        title="Eliminar método de pago"
-        message={`¿Eliminar "${deleteTarget?.nombre}"?`}
-        confirmLabel="Eliminar"
+        title="Archivar método de pago"
+        message={`¿Archivar "${deleteTarget?.nombre}"? Deja de aparecer para cargar movimientos, pero los que ya tiene quedan en tu historial.`}
+        confirmLabel="Archivar"
         destructive
         loading={isDeleting}
         onConfirm={confirmDelete}

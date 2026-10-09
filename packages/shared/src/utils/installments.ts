@@ -35,56 +35,21 @@ export function splitInstallments(total: number, cantidad: number): number[] {
   return cuotas;
 }
 
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
-
 /**
- * Valor de cuota a partir de la TASA ANUAL, por sistema francés — que es como
- * amortizan las tarjetas en Argentina.
+ * Monto que efectivamente se paga. Sin interés → el precio de lista; con
+ * interés → el monto final, que se arma en la pantalla de carga como
+ * `monto de cada cuota × cantidad de cuotas` (ver `transaction/new.tsx`).
  *
- * Se pide la tasa (TNA/CFT) y no el total financiado porque la tasa es el dato
- * que figura en el ticket o en la promo; el total final casi nunca está a mano.
- *
- * cuota = capital × i / (1 − (1+i)^−n)   con i = tasa anual / 12
- */
-export function installmentFromAnnualRate(
-  capital: number,
-  tasaAnual: number,
-  cantidad: number,
-): { cuota: number; total: number } {
-  if (!Number.isFinite(capital) || capital <= 0) throw new Error('El monto debe ser mayor a cero');
-  if (!Number.isInteger(cantidad) || cantidad < 1) throw new Error('La cantidad de cuotas debe ser un entero positivo');
-  if (!Number.isFinite(tasaAnual) || tasaAnual < 0) throw new Error('La tasa no puede ser negativa');
-
-  // Tasa 0 es "sin interés": reparto simple, sin fórmula.
-  if (tasaAnual === 0) {
-    const cuota = round2(capital / cantidad);
-    return { cuota, total: round2(cuota * cantidad) };
-  }
-
-  const i = tasaAnual / 100 / 12;
-  const cuota = round2(capital * (i / (1 - Math.pow(1 + i, -cantidad))));
-  // El total se deriva de la cuota YA redondeada: es lo que realmente se termina
-  // pagando, y evita que "cuota × n" no cierre con el total que se muestra.
-  return { cuota, total: round2(cuota * cantidad) };
-}
-
-/**
- * Monto que efectivamente se paga. Orden de precedencia: sin interés → el precio
- * de lista; con tasa cargada → se calcula; con total ya conocido → ese total.
+ * Antes se pedía la TNA/CFT y se calculaba por sistema francés — se sacó a
+ * pedido del usuario: nadie tiene la tasa a mano al comprar, mientras que el
+ * monto de cada cuota es lo que el posnet imprime en el ticket.
  */
 export function financedTotal(
   montoTotal: number,
   sinInteres: boolean,
   montoFinal?: number | null,
-  tasaAnual?: number | null,
-  cantidad?: number | null,
 ): number {
   if (sinInteres) return montoTotal;
-  if (tasaAnual != null && tasaAnual > 0 && cantidad != null && cantidad >= 1) {
-    return installmentFromAnnualRate(montoTotal, tasaAnual, cantidad).total;
-  }
   if (montoFinal != null) return montoFinal;
   return montoTotal;
 }
@@ -97,11 +62,9 @@ export function interestSurchargePct(
   montoTotal: number,
   sinInteres: boolean,
   montoFinal?: number | null,
-  tasaAnual?: number | null,
-  cantidad?: number | null,
 ): number | null {
   if (sinInteres || montoTotal <= 0) return null;
-  const total = financedTotal(montoTotal, sinInteres, montoFinal, tasaAnual, cantidad);
+  const total = financedTotal(montoTotal, sinInteres, montoFinal);
   if (total <= montoTotal) return null;
   return ((total - montoTotal) / montoTotal) * 100;
 }
@@ -180,21 +143,13 @@ export function buildInstallmentPlan(params: {
   montoTotal: number;
   cantidad: number;
   sinInteres: boolean;
-  /** Total ya conocido. Alternativa a `tasaAnual`, que tiene prioridad. */
+  /** Total ya conocido: `monto de cada cuota × cantidad`, cuando hay interés. */
   montoFinal?: number | null;
-  /** TNA/CFT en porcentaje: la app calcula cuota y total con sistema francés. */
-  tasaAnual?: number | null;
   fechaCompra: string;
   diaCierre?: number | null;
   diaVencimiento?: number | null;
 }): PlannedInstallment[] {
-  const total = financedTotal(
-    params.montoTotal,
-    params.sinInteres,
-    params.montoFinal,
-    params.tasaAnual,
-    params.cantidad,
-  );
+  const total = financedTotal(params.montoTotal, params.sinInteres, params.montoFinal);
   const montos = splitInstallments(total, params.cantidad);
   const fechas = installmentDates(params.fechaCompra, params.diaCierre, params.diaVencimiento, params.cantidad);
 

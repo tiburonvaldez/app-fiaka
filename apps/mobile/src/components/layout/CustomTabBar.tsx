@@ -52,7 +52,7 @@ export const TABS: TabDef[] = [
   { route: '/(tabs)',              path: '/',             label: 'Inicio',        icon: 'home-outline',      activeIcon: 'home' },
   { route: '/(tabs)/personal',    path: '/personal',     label: 'Movimientos',   icon: 'list-outline',      activeIcon: 'list' },
   { route: '/(tabs)/hogar',       path: '/hogar',        label: 'Hogar',         icon: 'people-outline',    activeIcon: 'people' },
-  { route: '/(tabs)/presupuestos',path: '/presupuestos', label: 'Presupuestos',  icon: 'pie-chart-outline', activeIcon: 'pie-chart' },
+  { route: '/(tabs)/presupuestos',path: '/presupuestos', label: 'Presupuestos',  icon: 'wallet-outline',    activeIcon: 'wallet' },
 ];
 
 const FAB_OPTIONS: FabOptionDef[] = [
@@ -68,8 +68,11 @@ const FAB_OPTIONS: FabOptionDef[] = [
 
 const SHEET_OFFSCREEN = 420;
 
+// En Android expo-blur solo desenfoca de verdad con este método.
+const ANDROID_BLUR = Platform.OS === 'android' ? { experimentalBlurMethod: 'dimezisBlurView' as const } : {};
+
 function FabSheet() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { fabOpen, closeFab } = useFabStore();
   const router = useRouter();
@@ -103,10 +106,15 @@ function FabSheet() {
 
   return (
     <>
+      {/* Vidrio en el fondo: la pantalla de atrás se desenfoca, con un velo suave. */}
       <Animated.View
         pointerEvents={fabOpen ? 'auto' : 'none'}
         style={[StyleSheet.absoluteFill, styles.sheetBackdrop, backdropStyle]}
       >
+        {Platform.OS !== 'web' ? (
+          <BlurView style={StyleSheet.absoluteFill} intensity={Platform.OS === 'ios' ? 30 : 20} tint={isDark ? 'dark' : 'light'} {...ANDROID_BLUR} />
+        ) : null}
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glassBackdrop }]} />
         <Pressable style={StyleSheet.absoluteFill} onPress={closeFab} accessibilityLabel="Cerrar" />
       </Animated.View>
 
@@ -115,7 +123,7 @@ function FabSheet() {
         style={[
           styles.sheet,
           {
-            backgroundColor: colors.surface,
+            backgroundColor: Platform.OS === 'web' ? colors.surface : 'transparent',
             borderColor: colors.border,
             paddingBottom: insets.bottom + 16,
           },
@@ -132,6 +140,11 @@ function FabSheet() {
           sheetStyle,
         ]}
       >
+        {Platform.OS !== 'web' ? (
+          <BlurView style={[StyleSheet.absoluteFill, styles.sheetGlass]} intensity={Platform.OS === 'ios' ? 60 : 40} tint={isDark ? 'dark' : 'light'} {...ANDROID_BLUR}>
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glassStrong }]} />
+          </BlurView>
+        ) : null}
         <View style={[styles.sheetGrabber, { backgroundColor: colors.border }]} />
         <Text style={[styles.sheetTitle, { color: colors.textTertiary }]}>NUEVO MOVIMIENTO</Text>
 
@@ -144,7 +157,7 @@ function FabSheet() {
               style={({ pressed }) => [
                 styles.sheetRow,
                 i < FAB_OPTIONS.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border },
-                pressed && { backgroundColor: colors.background },
+                pressed && { backgroundColor: colors.glassBg },
               ]}
               onPress={() => handlePress(opt.route)}
               accessibilityLabel={opt.label}
@@ -434,7 +447,6 @@ const styles = StyleSheet.create({
   // FAB options — a regular bottom sheet, same surface/border language as
   // ConfirmDialog elsewhere in the app.
   sheetBackdrop: {
-    backgroundColor: 'rgba(26,26,21,0.5)',
     zIndex: 4,
   },
   sheet: {
@@ -449,6 +461,11 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingHorizontal: 20,
     zIndex: 5,
+    overflow: 'hidden',
+  },
+  sheetGlass: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
   },
   sheetGrabber: {
     alignSelf: 'center',
@@ -458,7 +475,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   sheetTitle: {
-    fontSize: 11,
+    fontSize: 13,
     fontFamily: FontFamily.semiBold,
     letterSpacing: 1,
     marginBottom: 4,

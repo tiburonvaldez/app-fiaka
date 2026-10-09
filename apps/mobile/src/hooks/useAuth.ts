@@ -81,11 +81,19 @@ export function useAuth() {
       // TOKEN_REFRESHED: solo renueva el JWT, no hay cambios de datos que recargar.
       if (event !== 'SIGNED_IN' && event !== 'USER_UPDATED') return;
 
+      // Frena el guard de navegación mientras se resuelve el perfil: sin esto,
+      // el efecto de abajo corre con user=null (todavía no llegó) e interpreta
+      // que el onboarding no está hecho, mandando a /onboarding por un instante
+      // hasta que el perfil real llega y corrige el rumbo — el "flash" de
+      // onboarding al loguearse.
+      setLoading(true);
       try {
         const profile = await UserService.getProfile(session.user.id);
         setUser(profile as Parameters<typeof setUser>[0]);
       } catch {
         setUser(null);
+      } finally {
+        setLoading(false);
       }
       loadHousehold(session.user.id);
     });

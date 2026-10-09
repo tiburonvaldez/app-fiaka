@@ -7,6 +7,7 @@ import {
   Pressable,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -114,7 +115,7 @@ export default function TransactionDetailScreen() {
   if (isLoading) {
     return (
       <View style={s.loading}>
-        <Spinner color={colors.primary} />
+        <ScreenLoader />
       </View>
     );
   }
@@ -200,7 +201,7 @@ export default function TransactionDetailScreen() {
           {transaction.categories && (
             <DetailRow
               label="Categoría"
-              value={`${transaction.categories.icono} ${transaction.categories.nombre}`}
+              value={transaction.categories.nombre}
               colors={colors}
             />
           )}
@@ -327,7 +328,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       gap: 8,
     },
     heroOverline: {
-      fontSize: 10,
+      fontSize: 12,
       fontFamily: FontFamily.semiBold,
       letterSpacing: 1.2,
     },

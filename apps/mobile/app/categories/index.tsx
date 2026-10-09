@@ -10,19 +10,22 @@ import {
 } from 'react-native';
 
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
+  Easing,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CATEGORY_ICONS, DEFAULT_CATEGORY_ICON, resolveCategoryIcon, iconContrastColor } from '@fiaka/shared';
 import type { Category, CategoryType } from '@fiaka/shared';
 
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
-import { EmojiPicker, EMOJI_LIST } from '@/src/components/ui/EmojiPicker';
+import { IconPicker } from '@/src/components/ui/IconPicker';
 import { ColorPicker, COLOR_LIST } from '@/src/components/ui/ColorPicker';
 import { CategoryService } from '@/src/services/category.service';
 import { useAuthStore } from '@/src/stores/auth.store';
@@ -30,6 +33,7 @@ import { useHaptics } from '@/src/hooks/useHaptics';
 import { useToastStore } from '@/src/stores/toast.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { BackLabel } from '@/src/components/ui/BackLabel';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -67,7 +71,8 @@ function CategoryRow({
   const chevronRot = useSharedValue(expanded ? 90 : 0);
 
   useEffect(() => {
-    chevronRot.value = withSpring(expanded ? 90 : 0, { damping: 16, stiffness: 300 });
+    // Giro suave sin rebote (el resorte anterior se pasaba de largo y rebotaba).
+    chevronRot.value = withTiming(expanded ? 90 : 0, { duration: 180, easing: Easing.out(Easing.cubic) });
   }, [expanded]);
 
   const chevronStyle = useAnimatedStyle(() => ({
@@ -90,9 +95,9 @@ function CategoryRow({
         style={({ pressed }) => [s.catRow, pressed && { opacity: 0.75 }]}
         onPress={onToggle}
       >
-        {/* Emoji bubble */}
+        {/* Icon bubble */}
         <View style={[s.iconBubble, { backgroundColor: cat.color + '22' }]}>
-          <Text style={s.iconEmoji}>{cat.icono}</Text>
+          <Ionicons name={resolveCategoryIcon(cat.icono)} size={22} color={iconContrastColor(cat.color)} />
         </View>
 
         {/* Name + badge */}
@@ -120,14 +125,14 @@ function CategoryRow({
                 onPress={() => onEdit(cat)}
                 hitSlop={8}
               >
-                <Text style={{ fontSize: 15 }}>✏️</Text>
+                <Ionicons name="pencil-outline" size={15} color={colors.textSecondary} />
               </Pressable>
               <Pressable
                 style={({ pressed }) => [s.actionBtn, pressed && { opacity: 0.6 }]}
                 onPress={() => onDelete(cat)}
                 hitSlop={8}
               >
-                <Text style={{ fontSize: 15 }}>🗑️</Text>
+                <Ionicons name="trash-outline" size={15} color={colors.textSecondary} />
               </Pressable>
             </>
           )}
@@ -145,7 +150,7 @@ function CategoryRow({
           {subcategories.map((sub) => (
             <View key={sub.id} style={s.subRow}>
               <View style={[s.iconBubbleSm, { backgroundColor: sub.color + '22' }]}>
-                <Text style={s.iconEmojiSm}>{sub.icono}</Text>
+                <Ionicons name={resolveCategoryIcon(sub.icono)} size={17} color={iconContrastColor(sub.color)} />
               </View>
               <Text style={[s.subName, { color: colors.textPrimary }]} numberOfLines={1}>
                 {sub.nombre}
@@ -156,14 +161,14 @@ function CategoryRow({
                   onPress={() => onEditSub(sub)}
                   hitSlop={8}
                 >
-                  <Text style={{ fontSize: 13 }}>✏️</Text>
+                  <Ionicons name="pencil-outline" size={13} color={colors.textSecondary} />
                 </Pressable>
                 <Pressable
                   style={({ pressed }) => [s.actionBtn, pressed && { opacity: 0.6 }]}
                   onPress={() => onDeleteSub(sub)}
                   hitSlop={8}
                 >
-                  <Text style={{ fontSize: 13 }}>🗑️</Text>
+                  <Ionicons name="trash-outline" size={13} color={colors.textSecondary} />
                 </Pressable>
               </View>
             </View>
@@ -211,7 +216,7 @@ function CategoryModal({
   const { colors } = useTheme();
   const [nombre, setNombre] = useState(initial.nombre ?? '');
   const [color, setColor] = useState(initial.color ?? COLOR_LIST[9] ?? '#3b82f6');
-  const [icono, setIcono] = useState(initial.icono ?? EMOJI_LIST[0] ?? '💰');
+  const [icono, setIcono] = useState(initial.icono ? resolveCategoryIcon(initial.icono) : DEFAULT_CATEGORY_ICON);
   const [tipo, setTipo] = useState<CategoryType>(initial.tipo ?? 'egreso');
   const [saving, setSaving] = useState(false);
   const inputRef = useRef<TextInput>(null);
@@ -221,7 +226,7 @@ function CategoryModal({
     if (visible) {
       setNombre(initial.nombre ?? '');
       setColor(initial.color ?? COLOR_LIST[9] ?? '#3b82f6');
-      setIcono(initial.icono ?? EMOJI_LIST[0] ?? '💰');
+      setIcono(initial.icono ? resolveCategoryIcon(initial.icono) : DEFAULT_CATEGORY_ICON);
       setTipo(initial.tipo ?? 'egreso');
     }
   }, [visible]);
@@ -277,7 +282,7 @@ function CategoryModal({
           {/* Preview */}
           <View style={[mStyles.preview, { backgroundColor: previewColor + '18', borderColor: previewColor }]}>
             <View style={[mStyles.previewBubble, { backgroundColor: previewColor + '30' }]}>
-              <Text style={mStyles.previewEmoji}>{icono}</Text>
+              <Ionicons name={resolveCategoryIcon(icono)} size={34} color={iconContrastColor(previewColor)} />
             </View>
             <Text style={[mStyles.previewName, { color: previewColor }]} numberOfLines={1}>
               {nombre.trim() || (isSub ? 'Nombre de subcategoría' : 'Nombre de categoría')}
@@ -334,10 +339,10 @@ function CategoryModal({
             </View>
           )}
 
-          {/* Emoji picker */}
+          {/* Icon picker */}
           <View>
-            <Text style={[mStyles.label, { color: colors.textTertiary }]}>EMOJI</Text>
-            <EmojiPicker selected={icono} onSelect={setIcono} />
+            <Text style={[mStyles.label, { color: colors.textTertiary }]}>ÍCONO</Text>
+            <IconPicker selected={icono} onSelect={setIcono} />
           </View>
 
           {/* Color picker */}
@@ -570,7 +575,7 @@ export default function CategoriesScreen() {
       {/* Header */}
       <View style={[s.header, { paddingTop: insets.top + 48, borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
         <Pressable onPress={() => router.back()} hitSlop={8}>
-          <Text style={[s.back, { color: colors.primary }]}>← Volver</Text>
+          <BackLabel />
         </Pressable>
         <Text style={[s.headerTitle, { color: colors.textPrimary }]}>Categorías</Text>
         <Pressable
@@ -608,7 +613,7 @@ export default function CategoriesScreen() {
       {/* List */}
       {loading ? (
         <View style={s.center}>
-          <Spinner color={colors.primary} />
+          <ScreenLoader />
         </View>
       ) : (
         <ScrollView contentContainerStyle={s.listContent} showsVerticalScrollIndicator={false}>
@@ -649,7 +654,7 @@ export default function CategoriesScreen() {
           </View>
           {customEntries.length === 0 ? (
             <View style={[s.emptyCard, { backgroundColor: colors.surface }]}>
-              <Text style={{ fontSize: 36 }}>🏷️</Text>
+              <Ionicons name="pricetag-outline" size={36} color={colors.textTertiary} />
               <Text style={[s.emptyTitle, { color: colors.textPrimary }]}>Sin categorías propias</Text>
               <Text style={[s.emptyText, { color: colors.textTertiary }]}>
                 Tocá el + para crear tu primera categoría personalizada
@@ -728,16 +733,16 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     tabs: {
       flexDirection: 'row',
       gap: 8,
-      padding: 12,
+      padding: 14,
       borderBottomWidth: 1,
     },
     tab: {
       flex: 1,
       alignItems: 'center',
-      paddingVertical: 7,
+      paddingVertical: 12,
       borderRadius: 10,
     },
-    tabLabel: { fontSize: 12, fontWeight: '600' },
+    tabLabel: { fontSize: 14, fontWeight: '600' },
 
     center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
@@ -750,8 +755,8 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       marginTop: 8,
       marginBottom: 4,
     },
-    sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
-    sectionHint: { fontSize: 10 },
+    sectionLabel: { fontSize: 13, fontWeight: '700', letterSpacing: 0.5 },
+    sectionHint: { fontSize: 12 },
 
     catCard: {
       borderRadius: 16,
@@ -775,14 +780,14 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     iconEmoji: { fontSize: 22 },
     catInfo: { flex: 1, minWidth: 0 },
     catName: { fontSize: 15, fontWeight: '600' },
-    catSubCount: { fontSize: 11, marginTop: 1 },
+    catSubCount: { fontSize: 13, marginTop: 1 },
     catActions: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
     badge: {
       paddingHorizontal: 8,
       paddingVertical: 3,
       borderRadius: 8,
     },
-    badgeText: { fontSize: 11, fontWeight: '600' },
+    badgeText: { fontSize: 13, fontWeight: '600' },
     actionBtn: { padding: 5 },
     chevron: { fontSize: 20, fontWeight: '700', marginLeft: 2 },
 
@@ -862,7 +867,7 @@ const mStyles = StyleSheet.create({
   previewEmoji: { fontSize: 34 },
   previewName: { fontSize: 17, fontWeight: '700' },
   previewSub: { fontSize: 12, fontWeight: '500' },
-  label: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginBottom: 10 },
+  label: { fontSize: 13, fontWeight: '700', letterSpacing: 0.5, marginBottom: 10 },
   input: {
     borderWidth: 1,
     borderRadius: 12,
@@ -870,7 +875,7 @@ const mStyles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '500',
   },
-  charCount: { fontSize: 11, textAlign: 'right', marginTop: 4 },
+  charCount: { fontSize: 13, textAlign: 'right', marginTop: 4 },
   tipoRow: { flexDirection: 'row', gap: 8 },
   tipoBtn: {
     flex: 1,

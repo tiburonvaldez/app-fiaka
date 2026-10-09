@@ -8,10 +8,10 @@ export type CreateInstallmentPlanInput = {
   descripcion: string | null;
   moneda: string;
   monto_total: number;
+  /** Total financiado: `monto de cada cuota × cantidad`, cuando hay interés. */
   monto_final: number | null;
   cantidad_cuotas: number;
   sin_interes: boolean;
-  tasa_cft: number | null;
   fecha_compra: string;
   /** Día de cierre de la tarjeta; define a qué ciclo pertenece la compra. */
   dia_cierre: number | null;
@@ -26,7 +26,6 @@ export type InstallmentPlanRow = {
   monto_final: number | null;
   cantidad_cuotas: number;
   sin_interes: boolean;
-  tasa_cft: number | null;
   fecha_compra: string;
   primera_cuota_fecha: string;
   moneda: string;
@@ -47,21 +46,14 @@ export const InstallmentsService = {
       cantidad: input.cantidad_cuotas,
       sinInteres: input.sin_interes,
       montoFinal: input.monto_final,
-      tasaAnual: input.tasa_cft,
       fechaCompra: input.fecha_compra,
       diaCierre: input.dia_cierre,
       diaVencimiento: input.dia_vencimiento,
     });
 
-    // Se persiste el total financiado ya calculado desde la tasa, para no tener
-    // que recalcularlo en cada pantalla que muestre la deuda.
-    const totalFinanciado = financedTotal(
-      input.monto_total,
-      input.sin_interes,
-      input.monto_final,
-      input.tasa_cft,
-      input.cantidad_cuotas,
-    );
+    // Se persiste el total financiado ya resuelto, para no tener que
+    // recalcularlo en cada pantalla que muestre la deuda.
+    const totalFinanciado = financedTotal(input.monto_total, input.sin_interes, input.monto_final);
 
     const { data: plan, error: planError } = await supabase
       .from('installment_plans')
@@ -75,7 +67,6 @@ export const InstallmentsService = {
         monto_final: input.sin_interes ? null : totalFinanciado,
         cantidad_cuotas: input.cantidad_cuotas,
         sin_interes: input.sin_interes,
-        tasa_cft: input.tasa_cft,
         fecha_compra: input.fecha_compra,
         primera_cuota_fecha: cuotas[0]!.fecha,
       })

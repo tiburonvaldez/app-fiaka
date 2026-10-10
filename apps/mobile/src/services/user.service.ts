@@ -1,17 +1,20 @@
-import * as FileSystem from 'expo-file-system';
+// API "legacy": en expo-file-system 19 uploadAsync/FileSystemUploadType solo
+// existen ahí (igual que HouseholdService.uploadPhoto).
+import * as FileSystem from 'expo-file-system/legacy';
 
 import type { UpdateProfileInput } from '@fiaka/shared';
 
 import { supabase } from './supabase';
 
-// Tamaño máximo arbitrario para upload de avatars (#10: sin relación con Anthropic/OCR)
+// Bucket privado (migración 20261006000002_avatars_bucket): 5 MB y solo
+// jpeg/png/webp — estos valores tienen que coincidir con los del bucket.
+const AVATAR_BUCKET = 'avatars';
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
 // Mapeo de MIME type a extensión de archivo (#3)
 const MIME_TO_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png':  'png',
-  'image/gif':  'gif',
   'image/webp': 'webp',
 };
 
@@ -46,12 +49,16 @@ export const UserService = {
 
   async uploadAvatar(userId: string, uri: string, mimeType = 'image/jpeg') {
     // Fix #3: extensión derivada del mimeType real — no asumir siempre .jpg
-    const ext = MIME_TO_EXT[mimeType] ?? 'jpg';
-    const path = `avatars/${userId}/avatar.${ext}`;
+    const ext = MIME_TO_EXT[mimeType];
+    if (!ext) throw new Error('Formato no soportado. Usá una imagen JPG, PNG o WEBP.');
+    // Ruta relativa al bucket: `<userId>/...` (la RLS exige que la primera
+    // carpeta sea el id del usuario). Sin prefijo `avatars/`: el bucket ya va
+    // en la URL de upload y en `.from(AVATAR_BUCKET)`.
+    const path = `${userId}/avatar.${ext}`;
 
     // Fix #2: verificar tamaño con getInfoAsync — sin leer el archivo en memoria
-    const fileInfo = await FileSystem.getInfoAsync(uri, { size: true });
-    if (fileInfo.exists && fileInfo.size > MAX_AVATAR_BYTES) {
+    const fileInfo = await FileSystem.getInfoAsync(uri);
+    if (fileInfo.exists && 'size' in fileInfo && typeof fileInfo.size === 'number' && fileInfo.size > MAX_AVATAR_BYTES) {
       throw new Error('La imagen es demasiado grande. Máximo 5 MB.');
     }
 
@@ -63,7 +70,7 @@ export const UserService = {
     const supabaseKey = process.env['EXPO_PUBLIC_SUPABASE_ANON_KEY']!;
 
     const { status, body: responseBody } = await FileSystem.uploadAsync(
-      `${supabaseUrl}/storage/v1/object/avatars/${path}`,
+      `${supabaseUrl}/storage/v1/object/${AVATAR_BUCKET}/${path}`,
       uri,
       {
         httpMethod: 'POST',
@@ -95,10 +102,35 @@ export const UserService = {
     if (error) {
       // Rollback best-effort: el throw anterior ya indicó éxito en Storage,
       // eliminar el archivo para evitar estado divergente
-      await supabase.storage.from('avatars').remove([path]).catch(() => {});
+      await supabase.storage.from(AVATAR_BUCKET).remove([path]).catch(() => {});
       throw error;
     }
 
+    // Si cambió el formato (ej. antes .jpg, ahora .png) el archivo anterior
+    // queda huérfano: borrarlo best-effort.
+    const stale = Object.values(MIME_TO_EXT)
+      .filter((e) => e !== ext)
+      .map((e) => `${userId}/avatar.${e}`);
+    stale.forEach((p) => avatarUrlCache.delete(p));
+    await supabase.storage.from(AVATAR_BUCKET).remove(stale).catch(() => {});
+
+    return data;
+  },
+
+  /** Quita la foto de perfil: borra el archivo (best-effort) y limpia users.avatar_url. */
+  async removeAvatar(userId: string, avatarPath: string | null) {
+    const { data, error } = await supabase
+      .from('users')
+      .update({ avatar_url: null })
+      .eq('id', userId)
+      .select()
+      .single();
+    if (error) throw error;
+
+    if (avatarPath && !avatarPath.startsWith('http')) {
+      avatarUrlCache.delete(avatarPath);
+      await supabase.storage.from(AVATAR_BUCKET).remove([avatarPath]).catch(() => {});
+    }
     return data;
   },
 
@@ -106,7 +138,9 @@ export const UserService = {
   // Fix #7: caché en memoria con TTL de 1 hora y margen de refresco de 5 minutos
   async getAvatarUrl(avatarUrl: string | null): Promise<string | null> {
     if (!avatarUrl) return null;                         // Sin avatar — mostrar placeholder
-    if (avatarUrl.startsWith('http')) return avatarUrl;  // URL legacy — devolver tal cual
+    // Nunca servir URLs directas (CLAUDE.md): `avatar_url` debe ser una ruta
+    // dentro del bucket. Una URL guardada por error se trata como "sin avatar".
+    if (avatarUrl.startsWith('http')) return null;
 
     const now = Date.now();
     const cached = avatarUrlCache.get(avatarUrl);
@@ -116,7 +150,7 @@ export const UserService = {
 
     const TTL_SECONDS = 60 * 60; // 1 hora
     const { data, error } = await supabase.storage
-      .from('avatars')
+      .from(AVATAR_BUCKET)
       .createSignedUrl(avatarUrl, TTL_SECONDS);
 
     // Fix #4: lanzar en error de Storage; null queda reservado para "sin avatar"

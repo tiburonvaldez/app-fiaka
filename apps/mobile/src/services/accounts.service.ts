@@ -43,10 +43,90 @@ type CreateTransferInput = {
   descripcion?: string | null;
 };
 
+/** Una fila del historial de una cuenta — ver `get_account_ledger` (migración 20261009000001). */
+export type LedgerRow = {
+  id: string;
+  /** movimiento = ingreso/egreso; transferencia = "Ya pagué" la tarjeta, etc.; ajuste = "Ajustar saldo". */
+  kind: 'movimiento' | 'transferencia' | 'ajuste';
+  fecha: string;
+  created_at: string;
+  /** Con signo: + entra a la cuenta, − sale. */
+  monto: number;
+  tipo: 'ingreso' | 'egreso' | null;
+  descripcion: string | null;
+  categoria: string | null;
+  categoria_icono: string | null;
+  categoria_color: string | null;
+  cuota_numero: number | null;
+  cantidad_cuotas: number | null;
+  /** Transferencias: la otra cuenta. */
+  contraparte: string | null;
+  /** Saldo de la cuenta después de esta fila (calculado acá). */
+  saldo: number;
+};
+
+export type Ledger = {
+  /** Saldo al arrancar el período. */
+  opening: number;
+  /** Saldo al terminar el período. */
+  closing: number;
+  entro: number;
+  salio: number;
+  /** En orden cronológico. */
+  rows: LedgerRow[];
+};
+
+type RawLedgerRow = Omit<LedgerRow, 'saldo' | 'monto'> & { monto: number | string };
+
 const toNumber = (v: unknown): number => Number(v ?? 0);
 const toNullableNumber = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
 export const AccountsService = {
+  /**
+   * Historial de una cuenta (efectivo / banco / ahorro) entre dos fechas
+   * YYYY-MM-DD, con el saldo después de cada fila. Los ajustes de saldo y
+   * los pagos de tarjeta mueven el saldo, pero no son ingreso ni egreso:
+   * por eso entro/salio solo suman movimientos.
+   */
+  async getLedger(paymentMethodId: string, from: string, to: string): Promise<Ledger> {
+    const { data, error } = await supabase.rpc('get_account_ledger', {
+      p_payment_method_id: paymentMethodId,
+      p_from: from,
+      p_to: to,
+    });
+    if (error) throw error;
+
+    const raw = (data ?? {}) as { opening?: number | string; rows?: RawLedgerRow[] };
+    const opening = toNumber(raw.opening);
+    let saldo = opening;
+    let entro = 0;
+    let salio = 0;
+    const rows = (raw.rows ?? []).map((r): LedgerRow => {
+      const monto = toNumber(r.monto);
+      saldo += monto;
+      if (r.kind === 'movimiento') {
+        if (monto >= 0) entro += monto;
+        else salio += -monto;
+      }
+      return { ...r, monto, saldo };
+    });
+    return { opening, closing: saldo, entro, salio, rows };
+  },
+
+  /**
+   * "Ajustar saldo": registra la diferencia entre lo que calcula Fiaka y el
+   * saldo real como una fila de ajuste con fecha de hoy (queda en el
+   * historial). Devuelve la diferencia aplicada.
+   */
+  async adjustBalance(paymentMethodId: string, saldoReal: number): Promise<number> {
+    const { data, error } = await supabase.rpc('adjust_account_balance', {
+      p_payment_method_id: paymentMethodId,
+      p_saldo_real: saldoReal,
+    });
+    if (error) throw error;
+    return toNumber(data);
+  },
+
   /** Saldos de todas las cuentas del usuario logueado, en pesos. */
   async getBalances(): Promise<AccountBalance[]> {
     const { data, error } = await supabase.rpc('get_account_balances');

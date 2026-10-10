@@ -23,7 +23,7 @@ export const CATEGORY_ICONS = [
   'cart-outline', 'beer-outline', 'ice-cream-outline', 'basket-outline', 'storefront-outline', 'bag-outline',
   // Salud & Fitness
   'medkit-outline', 'medical-outline', 'pulse-outline', 'fitness-outline', 'glasses-outline', 'heart-outline',
-  'barbell-outline', 'walk-outline', 'bicycle-outline', 'football-outline', 'basketball-outline', 'tennisball-outline',
+  'barbell-outline', 'walk-outline', 'football-outline', 'basketball-outline', 'tennisball-outline',
   // Educación & Tech
   'book-outline', 'school-outline', 'desktop-outline', 'phone-portrait-outline', 'pencil-outline', 'flask-outline',
   // Ocio & Entretenimiento

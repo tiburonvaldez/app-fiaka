@@ -121,6 +121,26 @@ function shortDate(iso: string) {
   return parseYMD(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
 }
 
+/**
+ * Fecha de un movimiento en "Últimos movimientos". Una compra en cuotas
+ * aparece una sola vez (su primera cuota), pero esa cuota tiene fecha de
+ * VENCIMIENTO (ej. "5 nov"): se veía como un movimiento del futuro. Se muestra
+ * el día en que se cargó la compra y "cuota 1/6".
+ */
+function recentDateLabel(tx: {
+  fecha: string;
+  created_at?: string | null;
+  cuota_numero?: number | null;
+  installment_plans?: { cantidad_cuotas: number } | { cantidad_cuotas: number }[] | null;
+}): string {
+  const plan = Array.isArray(tx.installment_plans) ? tx.installment_plans[0] : tx.installment_plans;
+  if (plan && tx.cuota_numero && tx.created_at) {
+    const loaded = new Date(tx.created_at).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+    return `${loaded} · cuota ${tx.cuota_numero}/${plan.cantidad_cuotas}`;
+  }
+  return shortDate(tx.fecha);
+}
+
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -307,6 +327,8 @@ export default function HomeScreen() {
   const [cards, setCards] = useState<{ card: PaymentMethod; total: number; fecha: string | null }[]>([]);
   const [cardIndex, setCardIndex] = useState(0);
   const [goals, setGoals] = useState<GoalRow[]>([]);
+  // Ahorro sin objetivo (gastos en la categoría Ahorro a secas).
+  const [generalSaved, setGeneralSaved] = useState(0);
   const [memberSpend, setMemberSpend] = useState<{ user_id: string; nombre: string; total: number }[]>([]);
   const [recentTxs, setRecentTxs] = useState<RecentTx[]>([]);
   const [activeTab, setActiveTab] = useState<TabId>(isHouseholdContext ? 'hogar' : 'total');
@@ -434,12 +456,14 @@ export default function HomeScreen() {
     // Saldos, tarjetas y objetivos — siempre personales (los métodos de pago
     // son de cada persona), así que no dependen del contexto Hogar.
     try {
-      const [rows, userGoals] = await Promise.all([
+      const [rows, userGoals, general] = await Promise.all([
         AccountsService.getBalances(),
         GoalService.getForUser(user.id).catch(() => [] as GoalRow[]),
+        GoalService.getGeneralSaved(user.id).catch(() => 0),
       ]);
       setBalances(rows);
       setGoals(userGoals);
+      setGeneralSaved(general);
     } catch { /* silent — la tarjeta muestra $0 */ }
 
     // Últimos movimientos — como antes del rediseño: los 5 más recientes del
@@ -592,20 +616,21 @@ export default function HomeScreen() {
         };
       }
       case 'reservas': {
-        const ahorrado = sumBy(goals, (g) => g.ahorrado);
+        const ahorrado = sumBy(goals, (g) => g.ahorrado) + generalSaved;
         const faltan = sumBy(goals, (g) => Math.max(0, g.monto_objetivo - g.ahorrado));
         return {
-          caption: 'Ahorrado en tus objetivos',
+          caption: 'Ahorrado',
           amount: ahorrado,
           subline: goals.length === 0
-            ? [{ text: 'Creá un objetivo para empezar a juntar plata para algo.' }]
+            ? [{ text: generalSaved > 0 ? 'Creá un objetivo para juntar plata para algo concreto.' : 'Creá un objetivo para empezar a juntar plata para algo.' }]
             : faltan > 0
               ? [{ text: 'Te faltan ' }, { text: money(faltan), tone: 'strong' }, { text: ` para completar ${goals.length === 1 ? 'tu objetivo' : `tus ${goals.length} objetivos`}.` }]
               : [{ text: '¡Completaste todos tus objetivos!' }],
           actions: [
-            { icon: 'arrow-down-circle-outline', label: 'Aportar', onPress: () => goNew('egreso') },
-            { icon: 'flag-outline', label: 'Objetivos', onPress: () => go('/(tabs)/presupuestos') },
-            { icon: 'add-circle-outline', label: 'Nuevo', onPress: () => go('/(tabs)/presupuestos') },
+            // Modo ahorro: el formulario queda fijado en la categoría Ahorro (solo se elige el objetivo).
+            { icon: 'arrow-down-circle-outline', label: 'Aportar', onPress: () => go('/transaction/new?tipo=egreso&ahorro=1') },
+            { icon: 'flag-outline', label: 'Objetivos', onPress: () => go('/(tabs)/presupuestos?vista=objetivos') },
+            { icon: 'add-circle-outline', label: 'Nuevo', onPress: () => go('/(tabs)/presupuestos?vista=objetivos&nuevo=1') },
           ],
         };
       }
@@ -617,9 +642,11 @@ export default function HomeScreen() {
           amount: summary.totalEgresos,
           subline: tab === 'personas' && top
             ? [{ text: 'El que más gastó este mes: ' }, { text: top.nombre, tone: 'strong' }]
-            : [{ text: 'Entraron ' }, { text: money(summary.totalIngresos), tone: 'in' }, { text: ' al hogar este mes' }],
+            // El hogar no tiene ingresos (regla del 2026-10-09): en vez de
+            // "Entraron $0", el promedio de gasto por día del mes.
+            : [{ text: 'Van ' }, { text: money(summary.totalEgresos / Math.max(new Date().getDate(), 1)), tone: 'strong' }, { text: ' de gasto por día en promedio' }],
           actions: [
-            { icon: 'arrow-down', label: 'Gasto', onPress: () => goNew('egreso') },
+            { icon: 'arrow-down', label: 'Gasto', onPress: () => go('/transaction/new?tipo=egreso&compartida=true') },
             { icon: 'pie-chart-outline', label: 'Presupuestos', onPress: () => go('/(tabs)/presupuestos') },
             { icon: 'home-outline', label: 'Hogar', onPress: () => go('/(tabs)/hogar') },
           ],
@@ -665,6 +692,8 @@ export default function HomeScreen() {
           ? (bank?.nombre ?? 'Sin movimientos este mes')
           : `Este mes: +${formatCurrency(entro, 'ARS')} · −${formatCurrency(salio, 'ARS')}`,
       amount: money(b.saldo ?? 0),
+      // Tocar la cuenta abre su historial con el saldo después de cada movimiento.
+      onPress: () => go(`/accounts/${b.payment_method_id}`),
       actionLabel: 'Ajustar',
       onAction: () => setAdjustTarget({ id: b.payment_method_id, nombre: b.nombre, saldo: b.saldo ?? 0 }),
     };
@@ -695,8 +724,19 @@ export default function HomeScreen() {
       case 'reservas':
         return {
           title: 'Tus objetivos',
-          link: { label: 'Ver todos', onPress: () => go('/(tabs)/presupuestos') },
-          rows: goals.map((g) => ({
+          link: { label: 'Ver todos', onPress: () => go('/(tabs)/presupuestos?vista=objetivos') },
+          rows: ([
+            ...(generalSaved > 0
+              ? [{
+                  key: 'ahorro-general',
+                  icon: 'wallet-outline' as const,
+                  title: 'Ahorro general',
+                  detail: 'Guardado en Ahorro sin elegir objetivo',
+                  amount: money(generalSaved),
+                  onPress: () => go('/savings/general'),
+                }]
+              : []),
+            ...goals.map((g) => ({
             key: g.id,
             icon: 'flag-outline',
             color: g.color,
@@ -704,11 +744,27 @@ export default function HomeScreen() {
             detail: `${g.porcentaje}% de ${money(g.monto_objetivo)}${g.fecha_objetivo ? ` · para ${shortDate(g.fecha_objetivo)}` : ''}`,
             amount: money(g.ahorrado),
             progress: g.porcentaje,
-            onPress: () => go('/(tabs)/presupuestos'),
+            onPress: () => go(`/savings/${g.id}`),
           })),
-          emptyRows: { text: 'Poné una meta (vacaciones, auto…) y seguí cuánto te falta.', cta: 'Crear objetivo', onPress: () => go('/(tabs)/presupuestos') },
+          ] as AccountRowItem[]),
+          emptyRows: { text: 'Poné una meta (vacaciones, auto…) y seguí cuánto te falta.', cta: 'Crear objetivo', onPress: () => go('/(tabs)/presupuestos?vista=objetivos&nuevo=1') },
         };
       case 'hogar':
+        // "Este mes": en qué se gastó (antes mostraba lo mismo que "Por persona").
+        return {
+          title: 'En qué se gastó',
+          link: { label: 'Ver hogar', onPress: () => go('/(tabs)/hogar') },
+          rows: categoryBreakdown.map((c) => ({
+            key: c.nombre,
+            icon: resolveCategoryIcon(c.icono),
+            color: c.color,
+            title: c.nombre,
+            detail: summary.totalEgresos > 0 ? `${Math.round((c.total / summary.totalEgresos) * 100)}% del gasto del hogar` : 'Este mes',
+            amount: money(c.total),
+            progress: summary.totalEgresos > 0 ? (c.total / summary.totalEgresos) * 100 : 0,
+          })),
+          emptyRows: { text: `Todavía nadie cargó gastos compartidos en ${monthLabel.toLowerCase()}.`, cta: 'Cargar gasto', onPress: () => go('/transaction/new?tipo=egreso&compartida=true') },
+        };
       case 'personas':
         return {
           title: 'Quién gastó',
@@ -721,7 +777,7 @@ export default function HomeScreen() {
             amount: money(m.total),
             progress: summary.totalEgresos > 0 ? (m.total / summary.totalEgresos) * 100 : 0,
           })),
-          emptyRows: { text: `Todavía nadie cargó gastos compartidos en ${monthLabel.toLowerCase()}.`, cta: 'Cargar gasto', onPress: () => goNew('egreso') },
+          emptyRows: { text: `Todavía nadie cargó gastos compartidos en ${monthLabel.toLowerCase()}.`, cta: 'Cargar gasto', onPress: () => go('/transaction/new?tipo=egreso&compartida=true') },
         };
       case 'total':
       default:
@@ -739,16 +795,15 @@ export default function HomeScreen() {
     return raw;
   })();
 
+  // Categoría con más gasto en el MES (antes salía de los últimos 5
+  // movimientos). Ahorro y los objetivos no cuentan: guardar plata no es "el
+  // gasto mayor", aunque contablemente sea egreso.
   const topCategory = (() => {
-    const counts: Record<string, number> = {};
-    for (const tx of recentTxs) {
-      if (tx.tipo === 'egreso') {
-        const k = tx.categories?.nombre ?? 'Gasto';
-        counts[k] = (counts[k] ?? 0) + Number(tx.monto);
-      }
-    }
-    const entries = Object.entries(counts).sort(([, a], [, b]) => b - a);
-    return entries[0]?.[0] ?? null;
+    const savings = new Set(['Ahorro', ...goals.map((g) => g.nombre)]);
+    const top = [...categoryBreakdown]
+      .filter((c) => !savings.has(c.nombre))
+      .sort((a, b) => b.total - a.total)[0];
+    return top?.nombre ?? null;
   })();
 
   const daysInMonth = new Date(curYear, curMonth, 0).getDate();
@@ -774,7 +829,7 @@ export default function HomeScreen() {
     // de la nada, sobre todo si esos días tuvieron un gasto grande puntual.
     insights.push({
       overline: 'PROYECCIÓN',
-      body: `Gastaste ${formatCurrency(summary.totalEgresos, currency)} en los primeros ${daysElapsed} días. A ese ritmo, terminarías el mes con `,
+      body: `Gastaste ${formatCurrency(summary.totalEgresos, currency)} en los primeros ${daysElapsed} días. A ese ritmo, en el mes vas a gastar `,
       bold: formatCurrency(monthProjection, currency),
     });
   }
@@ -826,6 +881,7 @@ export default function HomeScreen() {
             greeting={getGreeting()}
             menuOpen={sidebarOpen}
             avatarLetter={avatarLetter}
+            avatarPath={user?.avatar_url}
             onAvatar={() => go('/(tabs)/perfil')}
             onMenu={openSidebar}
             onNotifications={() => go('/notifications')}
@@ -1102,7 +1158,7 @@ export default function HomeScreen() {
                       {tx.tipo === 'ingreso' ? '+' : '−'}{formatCurrency(tx.monto, currency)}
                     </Text>
                     <Text style={[s.txDate, { color: colors.textTertiary }]}>
-                      {parseYMD(tx.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}
+                      {recentDateLabel(tx)}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={14} color={colors.border} />

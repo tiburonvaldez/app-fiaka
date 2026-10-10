@@ -15,6 +15,17 @@ export type GoalRow = {
   porcentaje: number;
 };
 
+export type GoalContribution = {
+  id: string;
+  fecha: string;
+  monto: number;
+  descripcion: string | null;
+  metodo: string | null;
+  /** Quién aportó (objetivos del hogar). */
+  persona: string | null;
+  esMio: boolean;
+};
+
 let ahorroCategoryId: string | null = null;
 
 /** La categoría de sistema "Ahorro" es fija — se resuelve una sola vez por sesión. */
@@ -46,6 +57,27 @@ async function enrich(rows: Record<string, unknown>[]): Promise<GoalRow[]> {
 }
 
 export const GoalService = {
+  /** Id de la categoría de sistema "Ahorro" (padre de todos los objetivos). */
+  getAhorroCategoryId,
+
+  /**
+   * "Ahorro general": lo guardado directo en la categoría Ahorro, sin elegir
+   * objetivo. Antes no se contaba en ningún lado (decisión 2026-10-10: se suma
+   * al total de Ahorros como una fila propia). Solo lo personal del usuario.
+   */
+  async getGeneralSaved(userId: string): Promise<number> {
+    const ahorroId = await getAhorroCategoryId();
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('monto')
+      .eq('categoria_id', ahorroId)
+      .eq('user_id', userId)
+      .eq('tipo', 'egreso')
+      .is('deleted_at', null);
+    if (error) throw error;
+    return (data ?? []).reduce((acc, r) => acc + Number(r.monto), 0);
+  },
+
   async getForUser(userId: string): Promise<GoalRow[]> {
     const ahorroId = await getAhorroCategoryId();
     const { data, error } = await supabase
@@ -58,6 +90,47 @@ export const GoalService = {
 
     if (error) throw error;
     return enrich(data ?? []);
+  },
+
+  /** Un objetivo con lo ahorrado y su porcentaje (pantalla de detalle). */
+  async getById(goalId: string): Promise<GoalRow | null> {
+    const { data, error } = await supabase
+      .from('categories')
+      .select('id, nombre, color, icono, household_id, user_id, monto_objetivo, fecha_objetivo')
+      .eq('id', goalId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    const [goal] = await enrich([data]);
+    return goal ?? null;
+  },
+
+  /**
+   * Aportes (gastos) a un objetivo, o al "Ahorro general" (goalId = null:
+   * categoría Ahorro a secas, solo los del usuario). Más nuevos primero.
+   */
+  async getContributions(goalId: string | null, userId: string): Promise<GoalContribution[]> {
+    const categoryId = goalId ?? (await getAhorroCategoryId());
+    let q = supabase
+      .from('transactions')
+      .select('id, fecha, monto, descripcion, created_at, user_id, payment_methods(nombre), users(nombre)')
+      .eq('categoria_id', categoryId)
+      .eq('tipo', 'egreso')
+      .is('deleted_at', null)
+      .order('fecha', { ascending: false })
+      .order('created_at', { ascending: false });
+    if (!goalId) q = q.eq('user_id', userId);
+    const { data, error } = await q;
+    if (error) throw error;
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      fecha: r.fecha,
+      monto: Number(r.monto),
+      descripcion: r.descripcion,
+      metodo: (r.payment_methods as { nombre: string } | null)?.nombre ?? null,
+      persona: (r.users as { nombre: string } | null)?.nombre ?? null,
+      esMio: r.user_id === userId,
+    }));
   },
 
   async getForHousehold(householdId: string): Promise<GoalRow[]> {

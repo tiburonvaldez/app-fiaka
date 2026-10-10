@@ -9,13 +9,13 @@ import {
   TextInput,
   Share,
   Image,
+  Platform,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
 import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
 import { useRouter } from 'expo-router';
-import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -29,6 +29,10 @@ import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
 import { notifyError, notifyInfo } from '@/src/utils/notify';
+import { UserAvatar } from '@/src/components/ui/UserAvatar';
+import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
+import { haptic } from '@/src/utils/haptics';
+import { Toast } from '@/src/components/ui/Toast';
 
 // Tipografía de esta pantalla, un escalón más grande que el resto de la
 // app a pedido — HT en vez de tocar el token compartido, que se usa en
@@ -128,9 +132,10 @@ export default function HogarScreen() {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
+        // Sin recorte en Android: ExpoCropImageActivity queda en blanco con edge-to-edge.
+        allowsEditing: Platform.OS === 'ios',
         aspect: [1, 1],
-        quality: 0.7,
+        quality: 0.6,
       });
       if (result.canceled || !result.assets[0]) return null;
       const asset = result.assets[0];
@@ -208,7 +213,7 @@ export default function HogarScreen() {
         }
       }
       setCreatedHousehold(household);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await haptic.success();
     } catch (e) {
       notifyError(e instanceof Error ? e.message : 'No se pudo crear el hogar');
     } finally {
@@ -253,7 +258,7 @@ export default function HogarScreen() {
     if (!currentHousehold) return;
     try {
       await HouseholdService.approveMember(currentHousehold.id, userId);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await haptic.success();
       await loadData();
     } catch {
       notifyError('No se pudo aprobar el miembro');
@@ -289,7 +294,7 @@ export default function HogarScreen() {
   async function handleMarkDebtPaid(debtId: string) {
     try {
       await HouseholdService.markDebtPaid(debtId);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await haptic.success();
       await loadData();
     } catch {
       notifyError('No se pudo marcar la deuda como saldada');
@@ -328,7 +333,7 @@ export default function HogarScreen() {
 
         {/* Modal crear: foto + nombre + descripción → después, invitar */}
         <Modal visible={showCreate} transparent animationType="slide" onRequestClose={closeCreate}>
-          <View style={s.modalOverlay}>
+          <KeyboardPaddingView style={s.modalOverlay}>
             <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
               {createdHousehold ? (
                 <>
@@ -423,12 +428,14 @@ export default function HogarScreen() {
                 </>
               )}
             </View>
-          </View>
+          </KeyboardPaddingView>
+          {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+          <Toast />
         </Modal>
 
         {/* Modal unirse */}
         <Modal visible={showJoin} transparent animationType="slide" onRequestClose={() => setShowJoin(false)}>
-          <View style={s.modalOverlay}>
+          <KeyboardPaddingView style={s.modalOverlay}>
             <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
               <Text style={[HT.headingMedium, { color: colors.textPrimary, marginBottom: Spacing[2] }]}>
                 Unirme con código
@@ -461,7 +468,9 @@ export default function HogarScreen() {
                 </Pressable>
               </View>
             </View>
-          </View>
+          </KeyboardPaddingView>
+          {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+          <Toast />
         </Modal>
       </View>
     );
@@ -575,11 +584,14 @@ export default function HogarScreen() {
                   !isLast && { borderBottomWidth: 1, borderBottomColor: colors.border },
                 ]}
               >
-                <View style={[s.avatar, { backgroundColor: isAdminMember ? colors.primaryLight : colors.surfaceElevated }]}>
-                  <Text style={[HT.headingSmall, { color: isAdminMember ? colors.primary : colors.textSecondary }]}>
-                    {nombre.charAt(0).toUpperCase()}
-                  </Text>
-                </View>
+                <UserAvatar
+                  path={member.users?.avatar_url}
+                  name={nombre}
+                  size={40}
+                  radius={20}
+                  bg={isAdminMember ? colors.primaryLight : colors.surfaceElevated}
+                  letterColor={isAdminMember ? colors.primary : colors.textSecondary}
+                />
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing[2] }}>
                     <Text style={[HT.bodyMedium, { color: colors.textPrimary }]}>
@@ -667,7 +679,6 @@ export default function HogarScreen() {
               key={t.id}
               style={[s.txRow, { backgroundColor: colors.surface }]}
               onPress={() => router.push(`/transaction/${t.id}` as Parameters<typeof router.push>[0])}
-              activeOpacity={0.7}
             >
               <View style={[s.txIcon, { backgroundColor: t.tipo === 'ingreso' ? colors.incomeLight : colors.expenseLight }]}>
                 <Ionicons name="home-outline" size={18} color={t.tipo === 'ingreso' ? colors.income : colors.expense} />
@@ -681,7 +692,7 @@ export default function HogarScreen() {
                 </Text>
               </View>
               <Text style={[HT.amountSmall, { color: t.tipo === 'ingreso' ? colors.income : colors.expense }]}>
-                {t.tipo === 'egreso' ? '-' : '+'}{formatCurrency(t.monto, t.moneda as Parameters<typeof formatCurrency>[1])}
+                {t.tipo === 'egreso' ? '−' : '+'}{formatCurrency(t.monto, t.moneda as Parameters<typeof formatCurrency>[1])}
               </Text>
             </Pressable>
           ))

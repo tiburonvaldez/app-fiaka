@@ -9,8 +9,10 @@ import { IconPicker } from '@/src/components/ui/IconPicker';
 import { ColorPicker, COLOR_LIST } from '@/src/components/ui/ColorPicker';
 import { GoalService, type GoalRow } from '@/src/services/goal.service';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { Typography, Spacing, BorderRadius, FontFamily } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
+import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
+import { Toast } from '@/src/components/ui/Toast';
 
 const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
@@ -127,11 +129,11 @@ export function GoalModal({ visible, editingGoal, currency, householdId, userId,
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={s.overlay}>
+      <KeyboardPaddingView style={s.overlay}>
         <View style={[s.card, { backgroundColor: colors.surface }]}>
           {/* Cabecera fija — Crear/Guardar siempre alcanzable sin scrollear hasta el final */}
           <View style={[s.header, { borderBottomColor: colors.border }]}>
-            <Pressable onPress={onClose} hitSlop={8}>
+            <Pressable onPress={onClose} hitSlop={8} style={{ width: 90 }}>
               <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
             </Pressable>
             <Text style={[Typography.label, { color: colors.textPrimary }]}>
@@ -141,6 +143,7 @@ export function GoalModal({ visible, editingGoal, currency, householdId, userId,
               onPress={handleSave}
               disabled={!nombre.trim() || !parseAmount(montoObjetivo) || isSaving}
               hitSlop={8}
+              style={{ width: 90, alignItems: 'flex-end' }}
             >
               {isSaving ? (
                 <Spinner color={colors.primary} />
@@ -174,7 +177,7 @@ export function GoalModal({ visible, editingGoal, currency, householdId, userId,
             </View>
 
             {/* Nombre */}
-            <Text style={[Typography.label, { color: colors.textSecondary, marginBottom: Spacing[2] }]}>Nombre</Text>
+            <Text style={[s.overline, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>Nombre</Text>
             <TextInput
               style={[s.input, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
               placeholder="Ej: Viaje a Bariloche"
@@ -186,7 +189,7 @@ export function GoalModal({ visible, editingGoal, currency, householdId, userId,
             />
 
             {/* Monto objetivo */}
-            <Text style={[Typography.label, { color: colors.textSecondary, marginTop: Spacing[4], marginBottom: Spacing[2] }]}>
+            <Text style={[s.overline, { color: colors.textTertiary, marginTop: Spacing[5], marginBottom: Spacing[2] }]}>
               Monto a juntar ({currency})
             </Text>
             <TextInput
@@ -200,7 +203,7 @@ export function GoalModal({ visible, editingGoal, currency, householdId, userId,
             />
 
             {/* Fecha objetivo (opcional) */}
-            <Text style={[Typography.label, { color: colors.textSecondary, marginTop: Spacing[4], marginBottom: Spacing[2] }]}>
+            <Text style={[s.overline, { color: colors.textTertiary, marginTop: Spacing[5], marginBottom: Spacing[2] }]}>
               Fecha límite (opcional)
             </Text>
             <View style={s.dateRow}>
@@ -233,22 +236,25 @@ export function GoalModal({ visible, editingGoal, currency, householdId, userId,
             </View>
 
             {/* Ícono */}
-            <Text style={[Typography.label, { color: colors.textSecondary, marginTop: Spacing[4], marginBottom: Spacing[2] }]}>Ícono</Text>
+            <Text style={[s.overline, { color: colors.textTertiary, marginTop: Spacing[5], marginBottom: Spacing[2] }]}>Ícono</Text>
             <IconPicker selected={icono} onSelect={setIcono} />
 
             {/* Color */}
-            <Text style={[Typography.label, { color: colors.textSecondary, marginTop: Spacing[4], marginBottom: Spacing[2] }]}>Color</Text>
+            <Text style={[s.overline, { color: colors.textTertiary, marginTop: Spacing[5], marginBottom: Spacing[2] }]}>Color</Text>
             <ColorPicker selected={color} onSelect={setColor} />
             <View style={{ height: Spacing[6] }} />
           </ScrollView>
         </View>
-      </View>
+      </KeyboardPaddingView>
+      {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+      <Toast />
     </Modal>
   );
 }
 
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
+    overline: { fontSize: 12, fontFamily: FontFamily.semiBold, letterSpacing: 1.2, textTransform: 'uppercase' },
     overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
     card: {
       borderTopLeftRadius: BorderRadius['2xl'],
@@ -273,7 +279,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       alignItems: 'center',
       gap: Spacing[3],
       borderWidth: 1,
-      borderRadius: BorderRadius.lg,
+      borderRadius: 4,
       padding: Spacing[3],
       marginBottom: Spacing[4],
     },
@@ -286,7 +292,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     input: {
       borderWidth: 1,
-      borderRadius: BorderRadius.md,
+      borderRadius: 4,
       padding: Spacing[4],
       ...Typography.bodyLarge,
     },
@@ -294,14 +300,14 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     dateChip: {
       paddingHorizontal: Spacing[3],
       paddingVertical: Spacing[2],
-      borderRadius: BorderRadius.md,
+      borderRadius: 4,
       borderWidth: 1,
     },
     yearChip: {
       flexBasis: '31%',
       flexGrow: 1,
       paddingVertical: Spacing[2],
-      borderRadius: BorderRadius.md,
+      borderRadius: 4,
       borderWidth: 1,
       alignItems: 'center',
     },

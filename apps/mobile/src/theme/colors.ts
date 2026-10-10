@@ -27,6 +27,8 @@ export const Colors = {
     glassBg: 'rgba(255,255,255,0.6)',
     glassStrong: 'rgba(255,255,255,0.88)',
     glassBorder: 'rgba(255,255,255,0.8)',
+    // Borde claro suave para el botón Guardar (brillo sutil, no un aro marcado).
+    glassBorderSoft: 'rgba(255,255,255,0.18)',
     glassBackdrop: 'rgba(26,26,21,0.18)',
   },
   dark: {
@@ -56,6 +58,7 @@ export const Colors = {
     glassBg: 'rgba(30,28,23,0.55)',
     glassStrong: 'rgba(26,26,22,0.86)',
     glassBorder: 'rgba(255,255,255,0.12)',
+    glassBorderSoft: 'rgba(255,255,255,0.05)',
     glassBackdrop: 'rgba(0,0,0,0.35)',
   },
 } as const;

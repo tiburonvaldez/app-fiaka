@@ -4,10 +4,12 @@ import { Modal, View, Text, Pressable, TextInput, StyleSheet } from 'react-nativ
 import { formatCurrency } from '@fiaka/shared';
 
 import { Spinner } from '@/src/components/ui/Spinner';
-import { PaymentMethodService } from '@/src/services/payment-method.service';
+import { AccountsService } from '@/src/services/accounts.service';
 import { useTheme } from '@/src/hooks/useTheme';
 import { FontFamily } from '@/src/theme';
 import { notifyError, notifySuccess } from '@/src/utils/notify';
+import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
+import { Toast } from '@/src/components/ui/Toast';
 
 function formatAmountInput(raw: string): string {
   const negative = raw.trim().startsWith('-');
@@ -34,7 +36,8 @@ function parseAmount(formatted: string): number | null {
 
 /**
  * "Ajustar saldo": el usuario dice cuánto tiene de verdad en una cuenta y
- * Fiaka corrige la diferencia en el saldo inicial (no crea movimientos).
+ * Fiaka registra la diferencia como un ajuste con fecha de hoy: no es ingreso
+ * ni egreso, pero queda en el historial de la cuenta.
  */
 export function AdjustBalanceModal({
   account,
@@ -64,7 +67,7 @@ export function AdjustBalanceModal({
 
     setIsSaving(true);
     try {
-      await PaymentMethodService.adjustBalance(account.id, account.saldo, real);
+      await AccountsService.adjustBalance(account.id, real);
       notifySuccess(`${account.nombre}: saldo ajustado a ${formatCurrency(real, 'ARS')}`);
       onSaved();
       onClose();
@@ -77,12 +80,13 @@ export function AdjustBalanceModal({
 
   return (
     <Modal visible={!!account} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={[s.backdrop, { backgroundColor: colors.overlay }]} onPress={onClose}>
+      <KeyboardPaddingView style={{ flex: 1, backgroundColor: colors.overlay }}>
+      <Pressable style={s.backdrop} onPress={onClose}>
         <Pressable style={[s.sheet, { backgroundColor: colors.surface }]} onPress={() => {}}>
           <Text style={[s.title, { color: colors.textPrimary }]}>¿Cuánto tenés hoy en {account?.nombre}?</Text>
           <Text style={[s.body, { color: colors.textSecondary }]}>
             Fiaka calcula {formatCurrency(account?.saldo ?? 0, 'ARS')}. Si no coincide, poné el número real y
-            corregimos la diferencia. No se crea ningún movimiento.
+            corregimos la diferencia. Queda como "Ajuste de saldo" en el historial de la cuenta: no cuenta como ingreso ni gasto.
           </Text>
           <View style={[s.inputWrap, { borderColor: colors.border, backgroundColor: colors.background }]}>
             <Text style={[s.currency, { color: colors.textTertiary }]}>$</Text>
@@ -106,6 +110,9 @@ export function AdjustBalanceModal({
           </View>
         </Pressable>
       </Pressable>
+      </KeyboardPaddingView>
+      {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+      <Toast />
     </Modal>
   );
 }

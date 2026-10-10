@@ -5,10 +5,10 @@ import {
   ScrollView,
   StyleSheet,
   Pressable,
-  Switch,
   Modal,
   TextInput,
   Share,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -19,16 +19,21 @@ import { useRouter } from 'expo-router';
 
 import { AuthService } from '@/src/services/auth.service';
 import { useNotifications } from '@/src/hooks/useNotifications';
+import { useBiometricToggle } from '@/src/hooks/useBiometricToggle';
+import { UserAvatar } from '@/src/components/ui/UserAvatar';
+import * as ImagePicker from 'expo-image-picker';
 import { UserService } from '@/src/services/user.service';
 import { HouseholdService } from '@/src/services/household.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useThemeStore } from '@/src/stores/theme.store';
-import { useSyncStore } from '@/src/stores/sync.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
 import { notifyError, notifySuccess } from '@/src/utils/notify';
 import type { Currency, User, NotificationsConfig } from '@fiaka/shared';
+import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
+import { AppSwitch } from '@/src/components/ui/AppSwitch';
+import { Toast } from '@/src/components/ui/Toast';
 
 /** Solo pesos por ahora (ver spec de cuentas en CLAUDE.md). */
 const SHOW_CURRENCY_SETTING = false;
@@ -72,8 +77,6 @@ export default function PerfilScreen() {
   const { user, setUser } = useAuthStore();
   const { currentHousehold, setCurrentHousehold } = useHouseholdStore();
   const { colorScheme: savedScheme, setColorScheme } = useThemeStore();
-  const { isSyncing, lastSyncedAt } = useSyncStore();
-  const sync = async () => {};
 
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
@@ -85,15 +88,15 @@ export default function PerfilScreen() {
   const [showCurrency, setShowCurrency] = useState(false);
   const [isSavingCurrency, setIsSavingCurrency] = useState(false);
 
+  const [showPhoto, setShowPhoto] = useState(false);
+  const [isSavingPhoto, setIsSavingPhoto] = useState(false);
+
   const [showTheme, setShowTheme] = useState(false);
+  const [pendingScheme, setPendingScheme] = useState(savedScheme);
 
   const [showNotif, setShowNotif] = useState(false);
   const { updateNotificationConfig } = useNotifications();
 
-  const [showPassword, setShowPassword] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [isSavingPassword, setIsSavingPassword] = useState(false);
 
   const [showRegenerateConfirm, setShowRegenerateConfirm] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -131,47 +134,56 @@ export default function PerfilScreen() {
     }
   }
 
-  async function handleToggleBiometrics() {
-    if (!user) return;
-    const newValue = !user.biometrico_activo;
+  const { toggle: handleToggleBiometrics } = useBiometricToggle();
 
-    if (newValue) {
-      const ok = await AuthService.authenticateWithBiometrics();
-      if (!ok) {
-        notifyError('Tu dispositivo no soporta autenticación biométrica o no tenés huellas registradas');
+  // ── Foto de perfil ──
+  async function pickPhoto(source: 'library' | 'camera') {
+    if (!user) return;
+    setShowPhoto(false);
+    try {
+      const perm = source === 'camera'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        notifyError(source === 'camera' ? 'Necesitamos permiso para usar la cámara' : 'Necesitamos permiso para ver tus fotos');
         return;
       }
-    }
-
-    try {
-      const updated = await UserService.updateProfile(user.id, { biometrico_activo: newValue });
+      // Sin recorte en Android: la pantalla de recorte de expo-image-picker
+      // (ExpoCropImageActivity) queda en blanco con edge-to-edge. El avatar
+      // igual se muestra recortado al centro (resizeMode cover).
+      const options: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ['images'],
+        allowsEditing: Platform.OS === 'ios',
+        aspect: [1, 1],
+        quality: 0.6,
+      };
+      const result = source === 'camera'
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options);
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+      setIsSavingPhoto(true);
+      const updated = await UserService.uploadAvatar(user.id, asset.uri, asset.mimeType ?? 'image/jpeg');
       setUser(updated as User);
-    } catch {
-      notifyError('No se pudo actualizar la configuración');
+      notifySuccess('Foto de perfil actualizada');
+    } catch (e) {
+      notifyError(e instanceof Error && e.message.startsWith('La imagen') ? e.message : 'No se pudo subir la foto');
+    } finally {
+      setIsSavingPhoto(false);
     }
   }
 
-  async function handleSavePassword() {
-    if (!newPassword || !confirmPassword) return;
-    if (newPassword.length < 8) {
-      notifyError('La contraseña debe tener al menos 8 caracteres');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      notifyError('Las contraseñas no coinciden');
-      return;
-    }
-    setIsSavingPassword(true);
+  async function removePhoto() {
+    if (!user) return;
+    setShowPhoto(false);
+    setIsSavingPhoto(true);
     try {
-      await AuthService.updatePassword(newPassword);
-      setShowPassword(false);
-      setNewPassword('');
-      setConfirmPassword('');
-      notifySuccess('Tu contraseña fue cambiada correctamente');
+      const updated = await UserService.removeAvatar(user.id, user.avatar_url ?? null);
+      setUser(updated as User);
     } catch {
-      notifyError('No se pudo cambiar la contraseña');
+      notifyError('No se pudo quitar la foto');
     } finally {
-      setIsSavingPassword(false);
+      setIsSavingPhoto(false);
     }
   }
 
@@ -242,13 +254,16 @@ export default function PerfilScreen() {
         {/* Tarjeta de perfil */}
         <View style={[s.profileCard, { backgroundColor: colors.primary }]}>
           <Pressable
-            style={s.avatarLarge}
-            onPress={() => {
-              setEditName(user?.nombre ?? '');
-              setShowEditName(true);
-            }}
+            style={({ pressed }) => [s.avatarWrap, pressed && { opacity: 0.85 }]}
+            onPress={() => setShowPhoto(true)}
+            disabled={isSavingPhoto}
+            accessibilityRole="button"
+            accessibilityLabel="Cambiar foto de perfil"
           >
-            <Text style={s.avatarText}>{user?.nombre.charAt(0).toUpperCase() ?? '?'}</Text>
+            <UserAvatar path={user?.avatar_url} name={user?.nombre} size={84} radius={42} bg="rgba(255,255,255,0.25)" letterColor="#FFFFFF" />
+            <View style={[s.cameraBadge, { backgroundColor: colors.surface, borderColor: colors.primary }]}>
+              {isSavingPhoto ? <Spinner size={14} color={colors.primary} /> : <Ionicons name="camera" size={14} color={colors.primary} />}
+            </View>
           </Pressable>
           <Text style={[Typography.headingLarge, { color: '#fff', marginTop: Spacing[3] }]}>
             {user?.nombre}
@@ -288,7 +303,7 @@ export default function PerfilScreen() {
             icon="color-palette-outline"
             label="Apariencia"
             value={THEME_OPTIONS.find((t) => t.value === savedScheme)?.label}
-            onPress={() => setShowTheme(true)}
+            onPress={() => { setPendingScheme(savedScheme); setShowTheme(true); }}
             colors={colors}
           />
           {/* "Moneda preferida" oculta (2026-10-09): por ahora Fiaka funciona
@@ -305,28 +320,16 @@ export default function PerfilScreen() {
           )}
           <SettingRow
             icon="finger-print-outline"
-            label="Autenticación biométrica"
+            label="Bloqueo con huella"
             onPress={handleToggleBiometrics}
             colors={colors}
+            isLast
             right={
-              <Switch
+              <AppSwitch
                 value={user?.biometrico_activo ?? false}
-                trackColor={{ true: colors.primary, false: colors.border }}
-                thumbColor="#fff"
                 onValueChange={handleToggleBiometrics}
               />
             }
-          />
-          <SettingRow
-            icon="key-outline"
-            label="Cambiar contraseña"
-            onPress={() => {
-              setNewPassword('');
-              setConfirmPassword('');
-              setShowPassword(true);
-            }}
-            colors={colors}
-            isLast
           />
         </View>
 
@@ -363,20 +366,8 @@ export default function PerfilScreen() {
         {/* MIS DATOS */}
         <SectionTitle label="MIS DATOS" colors={colors} />
         <View style={[s.group, { backgroundColor: colors.surface }]}>
-          <SettingRow
-            icon="sync-outline"
-            label="Sincronizar ahora"
-            value={
-              isSyncing
-                ? 'Sincronizando...'
-                : lastSyncedAt
-                  ? `Última: ${lastSyncedAt.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}`
-                  : 'Nunca sincronizado'
-            }
-            onPress={sync}
-            colors={colors}
-            right={isSyncing ? <Spinner size={18} color={colors.primary} /> : undefined}
-          />
+          {/* "Sincronizar ahora" oculto: el modo sin conexión (WatermelonDB) quedó a
+              medio hacer y el botón no hacía nada. Vuelve si se retoma el offline. */}
           <SettingRow icon="download-outline" label="Exportar datos" onPress={() => router.push('/export' as Parameters<typeof router.push>[0])} colors={colors} />
           <SettingRow icon="trash-outline" label="Papelera de transacciones" onPress={() => router.push('/(tabs)/papelera' as Parameters<typeof router.push>[0])} colors={colors} isLast />
         </View>
@@ -399,7 +390,7 @@ export default function PerfilScreen() {
 
       {/* Modal editar nombre */}
       <Modal visible={showEditName} transparent animationType="slide" onRequestClose={() => setShowEditName(false)}>
-        <View style={s.modalOverlay}>
+        <KeyboardPaddingView style={s.modalOverlay}>
           <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
             <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Editar nombre</Text>
             <TextInput
@@ -430,12 +421,14 @@ export default function PerfilScreen() {
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardPaddingView>
+        {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+        <Toast />
       </Modal>
 
       {/* Modal moneda */}
       <Modal visible={showCurrency} transparent animationType="slide" onRequestClose={() => setShowCurrency(false)}>
-        <View style={s.modalOverlay}>
+        <KeyboardPaddingView style={s.modalOverlay}>
           <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
             <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Moneda preferida</Text>
             <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
@@ -470,86 +463,66 @@ export default function PerfilScreen() {
                 </Pressable>
               );
             })}
-            <Pressable
-              style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, marginTop: Spacing[2] }, pressed && { opacity: 0.75 }]}
-              onPress={() => setShowCurrency(false)}
-            >
-              <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Modal contraseña */}
-      <Modal visible={showPassword} transparent animationType="slide" onRequestClose={() => setShowPassword(false)}>
-        <View style={s.modalOverlay}>
-          <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
-            <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Nueva contraseña</Text>
-            <TextInput
-              style={[s.modalInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
-              placeholder="Nueva contraseña (mín. 8 caracteres)"
-              placeholderTextColor={colors.textTertiary}
-              value={newPassword}
-              onChangeText={setNewPassword}
-              secureTextEntry
-              autoFocus
-              onBlur={() => {}}
-            />
-            <TextInput
-              style={[s.modalInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
-              placeholder="Confirmar contraseña"
-              placeholderTextColor={colors.textTertiary}
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-              secureTextEntry
-              onBlur={() => {}}
-            />
-            {newPassword.length > 0 && newPassword.length < 8 && (
-              <Text style={[Typography.caption, { color: colors.error }]}>
-                La contraseña debe tener al menos 8 caracteres
-              </Text>
-            )}
-            {confirmPassword.length > 0 && newPassword !== confirmPassword && (
-              <Text style={[Typography.caption, { color: colors.error }]}>
-                Las contraseñas no coinciden
-              </Text>
-            )}
-            <View style={s.modalActions}>
+            <View style={[s.modalActions, { marginTop: Spacing[2] }]}>
               <Pressable
                 style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border }, pressed && { opacity: 0.75 }]}
-                onPress={() => setShowPassword(false)}
+                onPress={() => setShowCurrency(false)}
               >
                 <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
               </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  s.modalBtn,
-                  { backgroundColor: colors.primary },
-                  (newPassword.length < 8 || newPassword !== confirmPassword || isSavingPassword) && { opacity: 0.5 },
-                  pressed && { opacity: 0.85 },
-                ]}
-                onPress={handleSavePassword}
-                disabled={newPassword.length < 8 || newPassword !== confirmPassword || isSavingPassword}
-              >
-                {isSavingPassword
-                  ? <Spinner color="#fff" size={18} />
-                  : <Text style={[Typography.label, { color: '#fff' }]}>Cambiar</Text>}
-              </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardPaddingView>
+        {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+        <Toast />
+      </Modal>
+
+      {/* Modal foto de perfil */}
+      <Modal visible={showPhoto} transparent animationType="slide" onRequestClose={() => setShowPhoto(false)}>
+        <Pressable style={s.modalOverlay} onPress={() => setShowPhoto(false)}>
+          <Pressable style={[s.modalCard, { backgroundColor: colors.surface }]} onPress={() => {}}>
+            <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Foto de perfil</Text>
+            <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
+              La ven vos y los miembros de tu hogar
+            </Text>
+            {([
+              { key: 'library', icon: 'images-outline', label: 'Elegir de la galería', onPress: () => pickPhoto('library') },
+              { key: 'camera', icon: 'camera-outline', label: 'Sacar una foto', onPress: () => pickPhoto('camera') },
+              ...(user?.avatar_url ? [{ key: 'remove', icon: 'trash-outline', label: 'Quitar foto', onPress: removePhoto }] : []),
+            ] as { key: string; icon: IconName; label: string; onPress: () => void }[]).map((opt) => (
+              <Pressable
+                key={opt.key}
+                onPress={opt.onPress}
+                style={({ pressed }) => [s.currencyOption, { backgroundColor: colors.background, borderColor: colors.border }, pressed && { opacity: 0.75 }]}
+              >
+                <Ionicons name={opt.icon} size={20} color={opt.key === 'remove' ? colors.error : colors.textSecondary} style={{ width: 32, textAlign: 'center' }} />
+                <Text style={[Typography.bodyMedium, { color: opt.key === 'remove' ? colors.error : colors.textPrimary, flex: 1 }]}>{opt.label}</Text>
+              </Pressable>
+            ))}
+            <View style={[s.modalActions, { marginTop: Spacing[2] }]}>
+              <Pressable
+                style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border }, pressed && { opacity: 0.75 }]}
+                onPress={() => setShowPhoto(false)}
+              >
+                <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+        {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+        <Toast />
       </Modal>
 
       {/* Modal apariencia */}
       <Modal visible={showTheme} transparent animationType="slide" onRequestClose={() => setShowTheme(false)}>
-        <View style={s.modalOverlay}>
+        <KeyboardPaddingView style={s.modalOverlay}>
           <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
             <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Apariencia</Text>
             <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
               Elegí cómo querés que se vea la app
             </Text>
             {THEME_OPTIONS.map((opt) => {
-              const isSelected = savedScheme === opt.value;
+              const isSelected = pendingScheme === opt.value;
               return (
                 <Pressable
                   key={opt.value}
@@ -561,10 +534,7 @@ export default function PerfilScreen() {
                     },
                     pressed && { opacity: 0.75 },
                   ]}
-                  onPress={() => {
-                    setColorScheme(opt.value);
-                    setShowTheme(false);
-                  }}
+                  onPress={() => setPendingScheme(opt.value)}
                 >
                   <Ionicons name={opt.icon} size={20} color={isSelected ? colors.primary : colors.textSecondary} style={{ width: 32, textAlign: 'center' }} />
                   <View style={{ flex: 1 }}>
@@ -577,19 +547,29 @@ export default function PerfilScreen() {
                 </Pressable>
               );
             })}
-            <Pressable
-              style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, marginTop: Spacing[2] }, pressed && { opacity: 0.75 }]}
-              onPress={() => setShowTheme(false)}
-            >
-              <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
-            </Pressable>
+            <View style={[s.modalActions, { marginTop: Spacing[2] }]}>
+              <Pressable
+                style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border }, pressed && { opacity: 0.75 }]}
+                onPress={() => setShowTheme(false)}
+              >
+                <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.primary }, pressed && { opacity: 0.85 }]}
+                onPress={() => { setColorScheme(pendingScheme); setShowTheme(false); }}
+              >
+                <Text style={[Typography.label, { color: '#fff' }]}>Aceptar</Text>
+              </Pressable>
+            </View>
           </View>
-        </View>
+        </KeyboardPaddingView>
+        {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+        <Toast />
       </Modal>
 
       {/* Modal notificaciones */}
       <Modal visible={showNotif} transparent animationType="slide" onRequestClose={() => setShowNotif(false)}>
-        <View style={s.modalOverlay}>
+        <KeyboardPaddingView style={s.modalOverlay}>
           <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
             <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>Notificaciones</Text>
             <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
@@ -616,24 +596,26 @@ export default function PerfilScreen() {
                     <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>{opt.label}</Text>
                     <Text style={[Typography.caption, { color: colors.textTertiary }]}>{opt.description}</Text>
                   </View>
-                  <Switch
+                  <AppSwitch
                     value={value}
-                    trackColor={{ true: colors.primary, false: colors.border }}
-                    thumbColor="#fff"
                     onValueChange={(v) => updateNotificationConfig(opt.key, v)}
                   />
                 </View>
               );
             })}
 
-            <Pressable
-              style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.primary, marginTop: Spacing[2] }, pressed && { opacity: 0.85 }]}
-              onPress={() => setShowNotif(false)}
-            >
-              <Text style={[Typography.label, { color: '#fff' }]}>Listo</Text>
-            </Pressable>
+            <View style={[s.modalActions, { marginTop: Spacing[2] }]}>
+              <Pressable
+                style={({ pressed }) => [s.modalBtn, { backgroundColor: colors.primary }, pressed && { opacity: 0.85 }]}
+                onPress={() => setShowNotif(false)}
+              >
+                <Text style={[Typography.label, { color: '#fff' }]}>Listo</Text>
+              </Pressable>
+            </View>
           </View>
-        </View>
+        </KeyboardPaddingView>
+        {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+        <Toast />
       </Modal>
 
       <ConfirmDialog
@@ -745,6 +727,11 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       alignItems: 'center',
       ...Shadow.lg,
     },
+    avatarWrap: { width: 84, height: 84 },
+    cameraBadge: {
+      position: 'absolute', right: -2, bottom: -2, width: 28, height: 28, borderRadius: 14,
+      borderWidth: 1.5, alignItems: 'center', justifyContent: 'center',
+    },
     avatarLarge: {
       width: 80,
       height: 80,
@@ -803,6 +790,8 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       ...Typography.bodyMedium,
     },
     modalActions: { flexDirection: 'row', gap: Spacing[3] },
+    // flex: 1 → SIEMPRE dentro de una fila (modalActions). Suelto en la tarjeta
+    // (que es columna y sin alto fijo), en Android queda con alto 0 y desaparece.
     modalBtn: {
       flex: 1,
       padding: Spacing[3],

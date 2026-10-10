@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Pressable,
   TextInput,
+  Platform,
 } from 'react-native';
 import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 
@@ -276,7 +277,7 @@ export default function PersonalScreen() {
               ]}
               onPress={() => setPaymentFilter(pm.id)}
             >
-              <Text style={[s.filterLabel, { color: paymentFilter === pm.id ? (isDark ? '#FFFFFF' : colors.background) : colors.textSecondary }]} numberOfLines={1}>
+              <Text style={[s.filterLabel, { color: paymentFilter === pm.id ? (isDark ? '#FFFFFF' : colors.background) : colors.textSecondary }]}>
                 {pm.nombre}
               </Text>
             </Pressable>
@@ -357,7 +358,7 @@ export default function PersonalScreen() {
               {/* Amount + chevron */}
               <View style={s.rowRight}>
                 <Text style={[s.amount, { color: item.tipo === 'ingreso' ? colors.income : colors.expense }]}>
-                  {item.tipo === 'egreso' ? '-' : '+'}{formatCurrency(item.monto, item.moneda as Parameters<typeof formatCurrency>[1])}
+                  {item.tipo === 'egreso' ? '−' : '+'}{formatCurrency(item.monto, item.moneda as Parameters<typeof formatCurrency>[1])}
                 </Text>
                 <Ionicons name="chevron-forward" size={14} color={colors.textTertiary} />
               </View>
@@ -461,7 +462,12 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       gap: 8,
       marginBottom: 8,
     },
+    // Alto mínimo y lineHeight fijos: en Android (Fabric) el texto con
+    // numberOfLines dentro del ScrollView horizontal se medía con 16px de alto
+    // al redibujar y los chips quedaban vacíos ("se rompe" al tocarlos).
     filterBtn: {
+      minHeight: 32,
+      justifyContent: 'center',
       paddingHorizontal: 14,
       paddingVertical: 7,
       borderRadius: 4,
@@ -469,9 +475,11 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     filterLabel: {
       fontSize: 12,
+      lineHeight: 16,
       fontFamily: FontFamily.medium,
+      ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
     },
-    paymentFilters: { flexGrow: 0 },
+    paymentFilters: { flexGrow: 0, flexShrink: 0 },
 
     // List
     list: { paddingHorizontal: 20, paddingBottom: 24 },

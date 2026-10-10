@@ -93,6 +93,54 @@ export type Database = {
           },
         ]
       }
+      balance_adjustments: {
+        Row: {
+          created_at: string
+          fecha: string
+          id: string
+          monto: number
+          payment_method_id: string
+          saldo_anterior: number
+          saldo_nuevo: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          fecha?: string
+          id?: string
+          monto: number
+          payment_method_id: string
+          saldo_anterior: number
+          saldo_nuevo: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          fecha?: string
+          id?: string
+          monto?: number
+          payment_method_id?: string
+          saldo_anterior?: number
+          saldo_nuevo?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "balance_adjustments_payment_method_id_fkey"
+            columns: ["payment_method_id"]
+            isOneToOne: false
+            referencedRelation: "payment_methods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "balance_adjustments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       budgets: {
         Row: {
           activo: boolean
@@ -1170,6 +1218,10 @@ export type Database = {
       }
     }
     Functions: {
+      adjust_account_balance: {
+        Args: { p_payment_method_id: string; p_saldo_real: number }
+        Returns: number
+      }
       approve_member: {
         Args: { p_household_id: string; p_user_id: string }
         Returns: undefined
@@ -1212,6 +1264,10 @@ export type Database = {
           saldo_inicial: number
           tipo: string
         }[]
+      }
+      get_account_ledger: {
+        Args: { p_from: string; p_payment_method_id: string; p_to: string }
+        Returns: Json
       }
       get_budget_spent: { Args: { p_budget_id: string }; Returns: number }
       get_gmail_connection_status: {
@@ -1284,6 +1340,7 @@ export type Database = {
         Args: { p_household_id: string; p_user_id: string }
         Returns: undefined
       }
+      shares_household_with: { Args: { p_user_id: string }; Returns: boolean }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
       undo_recurring_occurrence: {

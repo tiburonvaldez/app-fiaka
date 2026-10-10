@@ -69,7 +69,7 @@ const ResultRow = memo(function ResultRow({
         </View>
       </View>
       <Text style={[Typography.amountSmall, { color: isIngreso ? colors.income : colors.expense }]}>
-        {isIngreso ? '+' : '-'}{formatCurrency(item.monto, item.moneda as Parameters<typeof formatCurrency>[1])}
+        {isIngreso ? '+' : '−'}{formatCurrency(item.monto, item.moneda as Parameters<typeof formatCurrency>[1])}
       </Text>
     </Pressable>
   );

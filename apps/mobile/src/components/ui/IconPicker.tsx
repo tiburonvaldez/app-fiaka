@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { CATEGORY_ICONS, type CategoryIcon } from '@fiaka/shared';
@@ -10,59 +11,59 @@ type Props = {
   onSelect: (icon: CategoryIcon) => void;
 };
 
-const COLS = 6;
+// Grilla completa, SIN ScrollView propio: antes tenía uno de 220px de alto
+// metido dentro del scroll del formulario (Objetivos, Categorías), y en
+// Android ese scroll anidado dentro de un Modal se rompía al bajar y los
+// íconos desaparecían. Con 8 columnas entran todos sin hacer la hoja eterna;
+// el que scrollea es el formulario.
+const COLS = 8;
 
 export function IconPicker({ selected, onSelect }: Props) {
   const { colors } = useTheme();
+  // Tamaño de celda en píxeles, medido: `width: '12.5%'` + `aspectRatio: 1`
+  // dentro de un flexWrap en Android no respeta el cuadrado (las celdas
+  // salían más bajas que anchas y el ícono quedaba corrido hacia abajo).
+  const [cell, setCell] = useState(0);
 
   return (
-    <ScrollView
-      showsVerticalScrollIndicator={false}
-      style={styles.scroll}
-      nestedScrollEnabled
-    >
-      <View style={styles.grid}>
-        {CATEGORY_ICONS.map((icon) => (
+    <View style={styles.grid} onLayout={(e) => setCell(Math.floor(e.nativeEvent.layout.width / COLS))}>
+      {cell > 0 && CATEGORY_ICONS.map((icon) => {
+        const on = selected === icon;
+        return (
           <Pressable
             key={icon}
             style={[
               styles.cell,
               {
-                backgroundColor:
-                  selected === icon ? colors.primary + '22' : 'transparent',
-                borderColor:
-                  selected === icon ? colors.primary : 'transparent',
+                width: cell,
+                height: cell,
+                backgroundColor: on ? colors.primary + '22' : 'transparent',
+                borderColor: on ? colors.primary : 'transparent',
               },
             ]}
             onPress={() => onSelect(icon)}
-            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={icon}
           >
-            <Ionicons
-              name={icon}
-              size={22}
-              color={selected === icon ? colors.primary : colors.textSecondary}
-            />
+            <Ionicons name={icon} size={20} color={on ? colors.primary : colors.textSecondary} />
           </Pressable>
-        ))}
-      </View>
-    </ScrollView>
+        );
+      })}
+    </View>
   );
 }
 
-const CELL_SIZE = 100 / COLS;
-
 const styles = StyleSheet.create({
-  scroll: { maxHeight: 220 },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'center',
   },
   cell: {
-    width: `${CELL_SIZE}%` as `${number}%`,
-    aspectRatio: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
-    borderWidth: 2,
+    borderRadius: 4,
+    borderWidth: 1.5,
   },
 });

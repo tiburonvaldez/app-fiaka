@@ -58,7 +58,7 @@ export const TABS: TabDef[] = [
 const FAB_OPTIONS: FabOptionDef[] = [
   { label: 'Nuevo ingreso',   icon: 'arrow-up',    type: 'income',  route: '/transaction/new?tipo=ingreso' },
   { label: 'Nuevo egreso',    icon: 'arrow-down',  type: 'expense', route: '/transaction/new?tipo=egreso' },
-  { label: 'Escanear ticket', icon: 'scan-outline',type: 'neutral', route: '/transaction/new?scan=true' },
+  // 'Escanear ticket' se sacó (2026-10-10): el OCR nunca se implementó y abría el formulario común.
 ];
 
 // ─── FabSheet ────────────────────────────────────────────────────────────────

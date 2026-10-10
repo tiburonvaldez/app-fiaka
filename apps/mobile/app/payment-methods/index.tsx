@@ -7,7 +7,6 @@ import {
   StyleSheet,
   TextInput,
   Modal,
-  Switch,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
 import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
@@ -27,6 +26,9 @@ import { Typography, Spacing, BorderRadius } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
 import { BANKS, CARD_BRANDS, bankById } from '@/src/constants/banks';
 import { BackLabel } from '@/src/components/ui/BackLabel';
+import { AppSwitch } from '@/src/components/ui/AppSwitch';
+import { Toast } from '@/src/components/ui/Toast';
+import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -76,7 +78,10 @@ export default function PaymentMethodsScreen() {
   const [marca, setMarca] = useState<string | null>(null);
   const [diaCierre, setDiaCierre] = useState('');
   const [diaVencimiento, setDiaVencimiento] = useState('');
+  // Se prende al intentar guardar con datos faltantes: marca los campos en rojo.
+  const [showErrors, setShowErrors] = useState(false);
   const [limite, setLimite] = useState('');
+  const [saldoInicial, setSaldoInicial] = useState('');
   const [usaAlerta, setUsaAlerta] = useState(true);
   const [alertaPct, setAlertaPct] = useState('80');
 
@@ -115,7 +120,9 @@ export default function PaymentMethodsScreen() {
     setMarca(null);
     setDiaCierre('');
     setDiaVencimiento('');
+    setShowErrors(false);
     setLimite('');
+    setSaldoInicial('');
     setUsaAlerta(true);
     setAlertaPct('80');
     setShowModal(true);
@@ -125,6 +132,7 @@ export default function PaymentMethodsScreen() {
     if (!nombre.trim() || !user) return;
 
     if (esCredito) {
+      if (!banco || !parseDay(diaCierre) || !parseDay(diaVencimiento)) setShowErrors(true);
       if (!banco) { notifyError('Elegí el banco de la tarjeta'); return; }
       if (!parseDay(diaCierre)) { notifyError('El día de cierre debe estar entre 1 y 31'); return; }
       if (!parseDay(diaVencimiento)) { notifyError('El día de vencimiento debe estar entre 1 y 31'); return; }
@@ -132,7 +140,11 @@ export default function PaymentMethodsScreen() {
 
     setIsSaving(true);
     try {
-      const base = { nombre: nombre.trim(), tipo: selectedTipo };
+      const base = {
+        nombre: nombre.trim(),
+        tipo: selectedTipo,
+        ...(!esCredito && parseAmount(saldoInicial) ? { saldo_inicial: parseAmount(saldoInicial)! } : {}),
+      };
       const extra = esCredito
         ? {
             banco,
@@ -250,7 +262,10 @@ export default function PaymentMethodsScreen() {
                         ? [bank?.nombre, method.marca ? method.marca.toUpperCase() : null, method.dia_cierre ? `cierra ${method.dia_cierre}` : null]
                             .filter(Boolean)
                             .join(' · ')
-                        : [info?.label, bank?.nombre].filter(Boolean).join(' · ')}
+                        // Sin repetir el nombre: antes salía "Débito / Débito".
+                        : [info?.label, bank?.nombre]
+                            .filter((x) => x && x.toLowerCase() !== method.nombre.trim().toLowerCase())
+                            .join(' · ')}
                     </Text>
                   </View>
 
@@ -272,7 +287,7 @@ export default function PaymentMethodsScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setShowModal(false)}
       >
-        <View style={[s.modal, { backgroundColor: colors.background }]}>
+        <KeyboardPaddingView style={[s.modal, { backgroundColor: colors.background }]}>
           <View style={[s.modalHeader, { paddingTop: insets.top + 24 }]}>
             <Pressable onPress={() => setShowModal(false)}>
               <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>Cancelar</Text>
@@ -335,6 +350,9 @@ export default function PaymentMethodsScreen() {
                   <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>
                     {esCredito ? 'BANCO' : 'BANCO O BILLETERA (OPCIONAL)'}
                   </Text>
+                  {esCredito && showErrors && !banco && (
+                    <Text style={[Typography.caption, { color: colors.error, marginTop: -Spacing[1], marginBottom: Spacing[2] }]}>Elegí el banco de la tarjeta</Text>
+                  )}
                   <View style={s.chipWrap}>
                     {BANKS.map((b) => {
                       const sel = banco === b.id;
@@ -352,6 +370,27 @@ export default function PaymentMethodsScreen() {
                     })}
                   </View>
                 </View>
+            )}
+
+            {/* ── Cuánto hay hoy (cuentas, no tarjetas) ───────────────────────
+                Sin esto la cuenta arrancaba en $0 y había que "Ajustar saldo"
+                (que además deja un ajuste en el historial desde el día uno). */}
+            {!esCredito && (
+              <View>
+                <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>¿CUÁNTO TENÉS HOY? (OPCIONAL)</Text>
+                <TextInput
+                  style={s.input}
+                  placeholder="Ej: 150.000"
+                  placeholderTextColor={colors.textTertiary}
+                  value={saldoInicial}
+                  onChangeText={(t) => setSaldoInicial(formatAmountInput(t))}
+                  keyboardType="decimal-pad"
+                  onBlur={() => {}}
+                />
+                <Text style={[Typography.caption, { color: colors.textTertiary, marginTop: Spacing[1] }]}>
+                  Es el saldo con el que arranca la cuenta en Fiaka. Si lo dejás vacío, arranca en $0.
+                </Text>
+              </View>
             )}
 
             {/* ── Campos exclusivos de tarjeta de crédito ─────────────────── */}
@@ -379,26 +418,32 @@ export default function PaymentMethodsScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>DÍA DE CIERRE</Text>
                     <TextInput
-                      style={s.input}
-                      placeholder="25"
+                      style={[s.input, showErrors && !parseDay(diaCierre) && { borderColor: colors.error }]}
+                      placeholder="Ej: 25"
                       placeholderTextColor={colors.textTertiary}
                       value={diaCierre}
                       onChangeText={(t) => setDiaCierre(t.replace(/\D/g, '').slice(0, 2))}
                       keyboardType="number-pad"
                       onBlur={() => {}}
                     />
+                    {showErrors && !parseDay(diaCierre) && (
+                      <Text style={[Typography.caption, { color: colors.error, marginTop: 4 }]}>Completá el día (1 a 31)</Text>
+                    )}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[Typography.label, { color: colors.textTertiary, marginBottom: Spacing[2] }]}>VENCIMIENTO</Text>
                     <TextInput
-                      style={s.input}
-                      placeholder="10"
+                      style={[s.input, showErrors && !parseDay(diaVencimiento) && { borderColor: colors.error }]}
+                      placeholder="Ej: 10"
                       placeholderTextColor={colors.textTertiary}
                       value={diaVencimiento}
                       onChangeText={(t) => setDiaVencimiento(t.replace(/\D/g, '').slice(0, 2))}
                       keyboardType="number-pad"
                       onBlur={() => {}}
                     />
+                    {showErrors && !parseDay(diaVencimiento) && (
+                      <Text style={[Typography.caption, { color: colors.error, marginTop: 4 }]}>Completá el día (1 a 31)</Text>
+                    )}
                   </View>
                 </View>
                 <Text style={[Typography.caption, { color: colors.textTertiary, marginTop: -Spacing[2] }]}>
@@ -422,11 +467,9 @@ export default function PaymentMethodsScreen() {
                   <View>
                     <View style={s.switchRow}>
                       <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>Avisarme al acercarme al límite</Text>
-                      <Switch
+                      <AppSwitch
                         value={usaAlerta}
                         onValueChange={setUsaAlerta}
-                        trackColor={{ true: colors.primary, false: colors.border }}
-                        thumbColor="#fff"
                       />
                     </View>
                     {usaAlerta && (
@@ -450,7 +493,9 @@ export default function PaymentMethodsScreen() {
               </>
             )}
           </ScrollView>
-        </View>
+        </KeyboardPaddingView>
+        {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+        <Toast />
       </Modal>
 
       <ConfirmDialog

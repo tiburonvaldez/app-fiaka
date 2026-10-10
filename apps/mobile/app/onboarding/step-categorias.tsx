@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import * as Haptics from 'expo-haptics';
 
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
@@ -19,6 +18,7 @@ import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
 import { DEFAULT_CATEGORY_ICON, resolveCategoryIcon } from '@fiaka/shared';
 import type { Category } from '@fiaka/shared';
+import { haptic } from '@/src/utils/haptics';
 
 type Props = { onNext: () => void; onBack: () => void };
 
@@ -70,7 +70,7 @@ export default function OnboardingStepCategorias({ onNext, onBack }: Props) {
       );
       setCategories((prev) => [...prev, created]);
       setNewCatName('');
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      haptic.light();
     } catch {
       // best effort
     } finally {
@@ -79,7 +79,7 @@ export default function OnboardingStepCategorias({ onNext, onBack }: Props) {
   }
 
   function addBudgetRow() {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    haptic.light();
     setBudgets((prev) => [...prev, { id: `${Date.now()}`, categoryId: null, monto: '' }]);
   }
 

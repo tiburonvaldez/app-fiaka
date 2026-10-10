@@ -7,6 +7,7 @@ import Svg, { Polygon } from 'react-native-svg';
 import { useTheme } from '@/src/hooks/useTheme';
 import { useHaptics } from '@/src/hooks/useHaptics';
 import { FontFamily, Shadow } from '@/src/theme';
+import { UserAvatar } from '@/src/components/ui/UserAvatar';
 
 /**
  * Encabezado de Inicio al estilo Mercado Pago (ver spec "pestañas de cuentas"
@@ -40,6 +41,8 @@ type Props = {
   /** Para animar la hamburguesa → X según el sidebar esté abierto. */
   menuOpen: boolean;
   avatarLetter: string;
+  /** users.avatar_url (ruta en el bucket); si no hay, se muestra la inicial. */
+  avatarPath?: string | null;
   unreadCount?: number;
   onAvatar: () => void;
   onMenu: () => void;
@@ -164,11 +167,11 @@ export function AccountsHeader(props: Props) {
             ) : null}
           </Pressable>
           <Pressable
-            style={({ pressed }) => [s.avatar, { backgroundColor: colors.surface }, pressed && { opacity: 0.7 }]}
+            style={({ pressed }) => [pressed && { opacity: 0.7 }]}
             onPress={() => { haptics.light(); props.onAvatar(); }}
             accessibilityLabel="Perfil"
           >
-            <Text style={[s.avatarLetter, { color: brand }]}>{props.avatarLetter}</Text>
+            <UserAvatar path={props.avatarPath} name={props.avatarLetter} size={38} radius={6} bg={colors.surface} letterColor={brand} />
           </Pressable>
         </View>
       </View>

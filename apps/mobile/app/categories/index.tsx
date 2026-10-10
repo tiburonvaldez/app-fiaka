@@ -34,6 +34,8 @@ import { useToastStore } from '@/src/stores/toast.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
 import { BackLabel } from '@/src/components/ui/BackLabel';
+import { Toast } from '@/src/components/ui/Toast';
+import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -255,7 +257,7 @@ function CategoryModal({
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
-      <View style={[mStyles.root, { backgroundColor: colors.background }]}>
+      <KeyboardPaddingView style={[mStyles.root, { backgroundColor: colors.background }]}>
         {/* Header */}
         <View style={[mStyles.header, { borderBottomColor: colors.border }]}>
           <Pressable onPress={onClose} hitSlop={8}>
@@ -317,10 +319,10 @@ function CategoryModal({
               <Text style={[mStyles.label, { color: colors.textTertiary }]}>TIPO</Text>
               <View style={mStyles.tipoRow}>
                 {([
-                  { value: 'egreso', label: '↓ Egreso' },
-                  { value: 'ingreso', label: '↑ Ingreso' },
-                  { value: 'ambos', label: '↕ Ambos' },
-                ] as { value: CategoryType; label: string }[]).map((t) => (
+                  { value: 'egreso', label: 'Egreso', icon: 'arrow-down' },
+                  { value: 'ingreso', label: 'Ingreso', icon: 'arrow-up' },
+                  { value: 'ambos', label: 'Ambos', icon: 'swap-vertical' },
+                ] as { value: CategoryType; label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[]).map((t) => (
                   <Pressable
                     key={t.value}
                     style={[
@@ -330,9 +332,12 @@ function CategoryModal({
                     ]}
                     onPress={() => setTipo(t.value)}
                   >
-                    <Text style={[mStyles.tipoBtnLabel, { color: tipo === t.value ? '#fff' : colors.textSecondary }]}>
-                      {t.label}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Ionicons name={t.icon} size={14} color={tipo === t.value ? '#fff' : colors.textSecondary} />
+                      <Text style={[mStyles.tipoBtnLabel, { color: tipo === t.value ? '#fff' : colors.textSecondary }]}>
+                        {t.label}
+                      </Text>
+                    </View>
                   </Pressable>
                 ))}
               </View>
@@ -351,7 +356,9 @@ function CategoryModal({
             <ColorPicker selected={color} onSelect={setColor} />
           </View>
         </ScrollView>
-      </View>
+      </KeyboardPaddingView>
+      {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+      <Toast />
     </Modal>
   );
 }
@@ -574,26 +581,29 @@ export default function CategoriesScreen() {
     <View style={[s.root, { backgroundColor: colors.background }]}>
       {/* Header */}
       <View style={[s.header, { paddingTop: insets.top + 48, borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
+        <Pressable onPress={() => router.back()} hitSlop={8} style={s.headerSide}>
           <BackLabel />
         </Pressable>
         <Text style={[s.headerTitle, { color: colors.textPrimary }]}>Categorías</Text>
-        <Pressable
-          style={[s.addFab, { backgroundColor: colors.primary }]}
-          onPress={openAddCategory}
-          hitSlop={4}
-        >
-          <Text style={s.addFabIcon}>+</Text>
-        </Pressable>
+        <View style={[s.headerSide, { alignItems: 'flex-end' }]}>
+          <Pressable
+            style={[s.addFab, { backgroundColor: colors.primary }]}
+            onPress={openAddCategory}
+            hitSlop={4}
+            accessibilityLabel="Nueva categoría"
+          >
+            <Text style={s.addFabIcon}>+</Text>
+          </Pressable>
+        </View>
       </View>
 
       {/* Filter tabs */}
       <View style={[s.tabs, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
         {([
-          { key: 'egreso', label: '↓ Egresos' },
-          { key: 'ingreso', label: '↑ Ingresos' },
-          { key: 'todos', label: '↕ Todos' },
-        ] as { key: FilterTab; label: string }[]).map(tab => (
+          { key: 'egreso', label: 'Egresos', icon: 'arrow-down' },
+          { key: 'ingreso', label: 'Ingresos', icon: 'arrow-up' },
+          { key: 'todos', label: 'Todos', icon: 'swap-vertical' },
+        ] as { key: FilterTab; label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[]).map(tab => (
           <Pressable
             key={tab.key}
             style={[
@@ -603,9 +613,12 @@ export default function CategoriesScreen() {
             ]}
             onPress={() => { haptics.light(); setFilter(tab.key); }}
           >
-            <Text style={[s.tabLabel, { color: filter === tab.key ? '#fff' : colors.textSecondary }]}>
-              {tab.label}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name={tab.icon} size={14} color={filter === tab.key ? '#fff' : colors.textSecondary} />
+              <Text style={[s.tabLabel, { color: filter === tab.key ? '#fff' : colors.textSecondary }]}>
+                {tab.label}
+              </Text>
+            </View>
           </Pressable>
         ))}
       </View>
@@ -719,6 +732,8 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       paddingBottom: 12,
       borderBottomWidth: 1,
     },
+    // Mismo ancho a los dos lados → el título queda centrado.
+    headerSide: { width: 96 },
     back: { fontSize: 15, fontWeight: '600' },
     headerTitle: { fontSize: 17, fontWeight: '700' },
     addFab: {

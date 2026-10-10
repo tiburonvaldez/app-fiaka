@@ -10,7 +10,8 @@ type SettingsState = {
 };
 
 export const useSettingsStore = create<SettingsState>((set) => ({
-  hapticsEnabled: true,
+  // Apagado por defecto: lo activa el usuario en Ajustes (pedido 2026-10-10).
+  hapticsEnabled: false,
 
   setHapticsEnabled: (hapticsEnabled) => {
     set({ hapticsEnabled });

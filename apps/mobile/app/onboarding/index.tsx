@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -26,6 +25,7 @@ import OnboardingStep4 from './step4';
 import OnboardingStepTutorial from './step-tutorial';
 import OnboardingStepCategorias from './step-categorias';
 import OnboardingStepSaldos from './step-saldos';
+import { haptic } from '@/src/utils/haptics';
 
 // Sin paso de moneda: por ahora Fiaka funciona solo en pesos (los dólares
 // van a venir en un paquete aparte), así que preguntarla confundía.
@@ -50,7 +50,7 @@ export default function OnboardingScreen() {
   }));
 
   async function completeAndNavigate() {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    haptic.success();
 
     // Persistir localmente PRIMERO — funciona aunque la DB falle o no haya red
     const userId = user?.id ?? (await supabase.auth.getSession()).data.session?.user?.id;
@@ -82,7 +82,7 @@ export default function OnboardingScreen() {
     isAnimating.current = true;
 
     const direction = newStep > step ? 1 : -1;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    haptic.light();
 
     opacity.value = withTiming(0, { duration: 120 });
     translateX.value = withTiming(-direction * 24, { duration: 120 }, () => {

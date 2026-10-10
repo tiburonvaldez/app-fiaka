@@ -167,7 +167,7 @@ export default function RecurringScreen() {
                     <View style={s.cardTopRow}>
                       <Text style={[Typography.bodyMedium, { color: colors.textPrimary, flex: 1 }]} numberOfLines={1}>{label}</Text>
                       <Text style={[Typography.amountSmall, { color: isIngreso ? colors.income : colors.expense }]}>
-                        {isIngreso ? '+' : '-'}{formatCurrency(tpl.monto, currency)}{tpl.monto_variable ? '*' : ''}
+                        {isIngreso ? '+' : '−'}{formatCurrency(tpl.monto, currency)}{tpl.monto_variable ? '*' : ''}
                       </Text>
                     </View>
                     <Text style={[Typography.caption, { color: colors.textTertiary }]}>

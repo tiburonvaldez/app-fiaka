@@ -8,7 +8,7 @@ import {
   Modal,
   TextInput,
 } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Spinner } from '@/src/components/ui/Spinner';
 import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
@@ -22,12 +22,15 @@ import type { BudgetRow } from '@/src/services/budget.service';
 import { GoalService } from '@/src/services/goal.service';
 import type { GoalRow } from '@/src/services/goal.service';
 import { CategoryService } from '@/src/services/category.service';
+import { QuickCategoryCreate } from '@/src/components/categories/QuickCategoryCreate';
 import { GoalModal } from '@/src/components/goals/GoalModal';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow, FontSize, FontFamily } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
+import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
+import { Toast } from '@/src/components/ui/Toast';
 
 // Auto-inserts "." as a thousands separator while the user types; "," (decimals) stays manual.
 function formatAmountInput(raw: string): string {
@@ -54,11 +57,25 @@ export default function PresupuestosScreen() {
   const { currentHousehold, isHouseholdContext, setHouseholdContext } = useHouseholdStore();
 
   const [view, setView] = useState<'presupuestos' | 'objetivos'>('presupuestos');
+  // Desde Ahorros (Inicio) se entra directo a Objetivos (?vista=objetivos), y
+  // "Nuevo" abre además el alta (&nuevo=1). Se limpian los parámetros después
+  // para que volver a la pestaña por la barra no repita la acción.
+  const router = useRouter();
+  const params = useLocalSearchParams<{ vista?: string; nuevo?: string }>();
+  useEffect(() => {
+    if (params.vista !== 'objetivos') return;
+    setView('objetivos');
+    if (params.nuevo === '1') { setEditingGoal(null); setShowGoalModal(true); }
+    router.setParams({ vista: undefined, nuevo: undefined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.vista, params.nuevo]);
 
   const [budgets, setBudgets] = useState<BudgetRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const [goals, setGoals] = useState<GoalRow[]>([]);
+  // Ahorro general: lo guardado en Ahorro sin objetivo (solo en modo personal).
+  const [generalSaved, setGeneralSaved] = useState(0);
   const [isLoadingGoals, setIsLoadingGoals] = useState(true);
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [editingGoal, setEditingGoal] = useState<GoalRow | null>(null);
@@ -102,10 +119,14 @@ export default function PresupuestosScreen() {
     if (!user) { setIsLoadingGoals(false); return; }
     if (isHouseholdContext && !currentHousehold) { setIsLoadingGoals(false); setGoals([]); return; }
     try {
-      const data = isHouseholdContext
-        ? await GoalService.getForHousehold(currentHousehold!.id)
-        : await GoalService.getForUser(user.id);
+      const [data, general] = await Promise.all([
+        isHouseholdContext
+          ? GoalService.getForHousehold(currentHousehold!.id)
+          : GoalService.getForUser(user.id),
+        isHouseholdContext ? Promise.resolve(0) : GoalService.getGeneralSaved(user.id).catch(() => 0),
+      ]);
       setGoals(data);
+      setGeneralSaved(general);
     } catch {
       notifyError('No se pudieron cargar los objetivos');
     } finally {
@@ -438,7 +459,33 @@ export default function PresupuestosScreen() {
         ) : (
           isLoadingGoals ? (
             <ScreenLoader />
-          ) : goals.length === 0 ? (
+          ) : (<>
+          {generalSaved > 0 && (
+            <Pressable
+              onPress={() => router.push('/savings/general' as Parameters<typeof router.push>[0])}
+              style={({ pressed }) => [s.budgetCard, { backgroundColor: colors.surface }, pressed && { opacity: 0.8 }]}
+            >
+              <View style={s.budgetHeader}>
+                <View style={[s.budgetTitle, { flex: 1 }]}>
+                  <View style={[s.catIcon, { backgroundColor: colors.primaryLight }]}>
+                    <Ionicons name="wallet-outline" size={16} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>Ahorro general</Text>
+                    <Text style={[Typography.label, { color: colors.textSecondary }]}>Guardado en Ahorro sin elegir objetivo</Text>
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+              </View>
+              <View style={s.budgetAmountCol}>
+                <Text style={[Typography.label, { color: colors.textSecondary }]}>Ahorrado</Text>
+                <Text style={[Typography.amountSmall, { color: colors.income }]} numberOfLines={1} adjustsFontSizeToFit>
+                  {formatCurrency(generalSaved, currency)}
+                </Text>
+              </View>
+            </Pressable>
+          )}
+          {goals.length === 0 ? (
             <View style={s.emptyInline}>
               <Ionicons name="flag-outline" size={44} color={colors.textTertiary} />
               <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
@@ -475,7 +522,10 @@ export default function PresupuestosScreen() {
 
               return (
                 <View key={goal.id} style={[s.budgetCard, { backgroundColor: colors.surface }]}>
-                  <View style={s.budgetHeader}>
+                  <Pressable
+                    onPress={() => router.push(`/savings/${goal.id}` as Parameters<typeof router.push>[0])}
+                    style={({ pressed }) => [s.budgetHeader, pressed && { opacity: 0.7 }]}
+                  >
                     <View style={s.budgetTitle}>
                       <View style={[s.catIcon, { backgroundColor: goal.color + '25' }]}>
                         <Ionicons name={resolveCategoryIcon(goal.icono)} size={16} color={iconContrastColor(goal.color)} />
@@ -494,7 +544,7 @@ export default function PresupuestosScreen() {
                     <Text style={[Typography.headingSmall, { color: barColor }]}>
                       {Math.min(goal.porcentaje, 100)}%
                     </Text>
-                  </View>
+                  </Pressable>
 
                   <View style={[s.progressTrack, { backgroundColor: colors.border }]}>
                     <View
@@ -545,7 +595,8 @@ export default function PresupuestosScreen() {
                 </View>
               );
             })
-          )
+          )}
+          </>)
         )}
       </ScrollView>
 
@@ -556,7 +607,7 @@ export default function PresupuestosScreen() {
         animationType="slide"
         onRequestClose={() => setShowModal(false)}
       >
-        <View style={s.modalOverlay}>
+        <KeyboardPaddingView style={s.modalOverlay}>
           <View style={[s.modalCard, { backgroundColor: colors.surface }]}>
             <Text style={[Typography.headingMedium, { color: colors.textPrimary }]}>
               {editingBudget ? 'Editar presupuesto' : 'Nuevo presupuesto'}
@@ -593,6 +644,20 @@ export default function PresupuestosScreen() {
                     </Pressable>
                   );
                 })}
+                {/* Crear una categoría sin salir de acá; queda elegida. */}
+                {!editingBudget && (
+                  <QuickCategoryCreate
+                    tipo="egreso"
+                    onCreated={(cat) => {
+                      setCategories((prev) => {
+                        const others = prev.filter((c) => c.nombre.trim().toUpperCase() === 'OTRO');
+                        const rest = prev.filter((c) => c.nombre.trim().toUpperCase() !== 'OTRO');
+                        return [...rest, cat, ...others];
+                      });
+                      setSelectedCategoryId(cat.id);
+                    }}
+                  />
+                )}
               </View>
             </View>
 
@@ -643,7 +708,9 @@ export default function PresupuestosScreen() {
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardPaddingView>
+        {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+        <Toast />
       </Modal>
 
       <ConfirmDialog

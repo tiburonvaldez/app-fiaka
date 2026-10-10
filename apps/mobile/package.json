@@ -36,8 +36,10 @@
     "expo-linking": "~8.0.12",
     "expo-local-authentication": "~17.0.8",
     "expo-notifications": "~0.32.17",
+    "expo-print": "~15.0.8",
     "expo-router": "~6.0.24",
     "expo-secure-store": "~15.0.8",
+    "expo-sharing": "~14.0.8",
     "expo-splash-screen": "~31.0.13",
     "expo-status-bar": "~3.0.9",
     "expo-web-browser": "~15.0.11",
@@ -49,6 +51,7 @@
     "react-native-screens": "~4.24.0",
     "react-native-svg": "15.12.1",
     "victory-native": "~36.9.2",
+    "xlsx-js-style": "^1.2.0",
     "zod": "^3.24.4",
     "zustand": "^5.0.4"
   },

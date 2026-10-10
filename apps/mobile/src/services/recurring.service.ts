@@ -1,4 +1,4 @@
-import type { CreateRecurringTemplateInput, UpdateRecurringTemplateInput } from '@fiaka/shared';
+import { installmentDates, type CreateRecurringTemplateInput, type UpdateRecurringTemplateInput } from '@fiaka/shared';
 
 import { supabase } from './supabase';
 
@@ -66,6 +66,28 @@ function nextPeriod(period: string, frecuencia: 'mensual' | 'anual'): string {
   const m = Number(parts[1]);
   if (frecuencia === 'anual') return periodDate(y + 1, m);
   return m === 12 ? periodDate(y + 1, 1) : periodDate(y, m + 1);
+}
+
+function todayISO(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Fecha de vencimiento si la plantilla se paga con una tarjeta de crédito propia; si no, undefined (hoy). */
+async function cardDueDateFor(occurrenceId: string): Promise<string | undefined> {
+  const { data: occ } = await supabase
+    .from('recurring_occurrences')
+    .select('template:recurring_templates(payment_method_id)')
+    .eq('id', occurrenceId)
+    .maybeSingle();
+  const pmId = (occ?.template as { payment_method_id: string | null } | null)?.payment_method_id;
+  if (!pmId) return undefined;
+  const [{ data: pm }, { data: auth }] = await Promise.all([
+    supabase.from('payment_methods').select('tipo, user_id, dia_cierre, dia_vencimiento').eq('id', pmId).maybeSingle(),
+    supabase.auth.getUser(),
+  ]);
+  if (!pm || pm.tipo !== 'credito' || pm.user_id !== auth.user?.id) return undefined;
+  return installmentDates(todayISO(), pm.dia_cierre, pm.dia_vencimiento, 1)[0];
 }
 
 export const RecurringService = {
@@ -211,6 +233,11 @@ export const RecurringService = {
   // atómico: si falla el insert de la transacción, la ocurrencia no queda
   // marcada como confirmada sin nada detrás.
   async confirmOccurrence(occurrenceId: string, monto: number, fecha?: string): Promise<string> {
+    // Pagada con TU tarjeta de crédito: se cuenta en el mes en que vence el
+    // resumen, igual que una compra con tarjeta (las compras con tarjeta se
+    // guardan con fecha de vencimiento). Si la tarjeta es de otro miembro,
+    // la base usa tu Efectivo y no se corre la fecha.
+    if (!fecha) fecha = await cardDueDateFor(occurrenceId);
     const { data, error } = await supabase.rpc('confirm_recurring_occurrence', {
       p_occurrence_id: occurrenceId,
       p_monto: monto,

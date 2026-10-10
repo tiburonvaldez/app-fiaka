@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { Spinner } from '@/src/components/ui/Spinner';
 import { TransactionsService } from '@/src/services/transactions.service';
-import { ExportService, EXPORT_COLUMNS, type ExportColumn, type ExportRow } from '@/src/services/export.service';
+import { ExportService, EXPORT_COLUMNS, type ExportColumn, type ExportFormat, type ExportRow } from '@/src/services/export.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { useHaptics } from '@/src/hooks/useHaptics';
@@ -20,6 +20,7 @@ import { BackLabel } from '@/src/components/ui/BackLabel';
 // la opción elegida llena de color. Sin sombras ni brillos.
 
 type TypeFilter = 'todos' | 'ingreso' | 'egreso';
+type Action = 'share' | 'save';
 
 function pad(n: number) {
   return String(n).padStart(2, '0');
@@ -28,7 +29,11 @@ function ymd(d: Date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-const DATE_RANGES: { label: string; description: string; getRange: () => { from: string; to: string; file: string } }[] = [
+const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+type Range = { from: string; to: string; file: string; periodo: string };
+
+const DATE_RANGES: { label: string; description: string; getRange: () => Range }[] = [
   {
     label: 'Este mes',
     description: 'Del 1 al último día de este mes',
@@ -38,7 +43,8 @@ const DATE_RANGES: { label: string; description: string; getRange: () => { from:
       return {
         from: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`,
         to: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${lastDay}`,
-        file: now.toLocaleString('es-AR', { month: 'long', year: 'numeric' }),
+        file: `${MONTHS[now.getMonth()]!.toLowerCase()}-${now.getFullYear()}`,
+        periodo: `${MONTHS[now.getMonth()]} ${now.getFullYear()}`,
       };
     },
   },
@@ -48,7 +54,12 @@ const DATE_RANGES: { label: string; description: string; getRange: () => { from:
     getRange: () => {
       const now = new Date();
       const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      return { from: ymd(new Date(now.getFullYear(), now.getMonth() - 2, 1)), to: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${lastDay}`, file: '3-meses' };
+      return {
+        from: ymd(new Date(now.getFullYear(), now.getMonth() - 2, 1)),
+        to: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${lastDay}`,
+        file: '3-meses',
+        periodo: 'Últimos 3 meses',
+      };
     },
   },
   {
@@ -56,14 +67,19 @@ const DATE_RANGES: { label: string; description: string; getRange: () => { from:
     description: 'De enero a hoy',
     getRange: () => {
       const now = new Date();
-      return { from: `${now.getFullYear()}-01-01`, to: ymd(now), file: String(now.getFullYear()) };
+      return { from: `${now.getFullYear()}-01-01`, to: ymd(now), file: String(now.getFullYear()), periodo: `Año ${now.getFullYear()}` };
     },
   },
   {
     label: 'Todo',
     description: 'Todos tus movimientos desde el primero',
-    getRange: () => ({ from: '2020-01-01', to: ymd(new Date()), file: 'historial-completo' }),
+    getRange: () => ({ from: '2020-01-01', to: ymd(new Date()), file: 'historial-completo', periodo: 'Todo el historial' }),
   },
+];
+
+const FORMAT_OPTIONS: { value: ExportFormat; label: string; description: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
+  { value: 'pdf', label: 'PDF', description: 'Resumen con totales y tabla, ideal para leer o mandar.', icon: 'document-text-outline' },
+  { value: 'xlsx', label: 'Excel', description: 'Planilla con formato para hacer cuentas en Excel o Google Sheets.', icon: 'grid-outline' },
 ];
 
 const TYPE_OPTIONS: { value: TypeFilter; label: string; icon?: React.ComponentProps<typeof Ionicons>['name'] }[] = [
@@ -82,10 +98,11 @@ export default function ExportScreen() {
   const haptics = useHaptics();
   const { user } = useAuthStore();
 
+  const [format, setFormat] = useState<ExportFormat>('pdf');
   const [selectedRange, setSelectedRange] = useState(0);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('todos');
   const [columns, setColumns] = useState<ExportColumn[]>(DEFAULT_COLUMNS);
-  const [isExporting, setIsExporting] = useState(false);
+  const [busy, setBusy] = useState<Action | null>(null);
 
   // Se acuerda de las columnas que elegiste la última vez.
   useEffect(() => {
@@ -114,13 +131,13 @@ export default function ExportScreen() {
     AsyncStorage.setItem(COLUMNS_KEY, JSON.stringify(next)).catch(() => {});
   }
 
-  async function handleExport() {
-    if (!user) return;
+  async function handleExport(action: Action) {
+    if (!user || busy) return;
     if (columns.length === 0) {
       notifyError('Elegí al menos un dato para exportar');
       return;
     }
-    setIsExporting(true);
+    setBusy(action);
     try {
       const range = DATE_RANGES[selectedRange]!.getRange();
       const data = await TransactionsService.getPersonal(user.id, { from: range.from, to: range.to });
@@ -132,21 +149,38 @@ export default function ExportScreen() {
       }
 
       const typeLabel = typeFilter === 'todos' ? 'movimientos' : typeFilter === 'ingreso' ? 'ingresos' : 'egresos';
-      const filename = `fiaka-${typeLabel}-${range.file.replace(/\s+/g, '-')}.csv`;
-      const result = await ExportService.exportCSV(rows, columns, filename);
-      if (result === 'saved') {
-        haptics.success();
-        notifySuccess(`Listo: ${rows.length} movimientos guardados en ${filename}`);
+      const filename = `fiaka-${typeLabel}-${range.file.replace(/\s+/g, '-')}.${format}`;
+      const meta = {
+        periodo: range.periodo,
+        titulo: typeLabel.charAt(0).toUpperCase() + typeLabel.slice(1),
+        nombre: [user.nombre, user.apellido].filter(Boolean).join(' '),
+      };
+
+      if (Platform.OS === 'web') {
+        await ExportService.exportWeb(rows, columns, format, filename, meta);
+        return;
+      }
+
+      const uri = await ExportService.build(rows, columns, format, filename, meta);
+      if (action === 'share') {
+        await ExportService.share(uri, format);
+      } else {
+        const result = await ExportService.save(uri, format, filename);
+        if (result === 'saved') {
+          haptics.success();
+          notifySuccess(Platform.OS === 'android' ? `Guardado en Descargas/Fiaka` : 'Listo');
+        }
       }
     } catch {
       notifyError('No se pudo exportar. Probá de nuevo.');
     } finally {
-      setIsExporting(false);
+      setBusy(null);
     }
   }
 
   const s = styles(colors);
   const allSelected = columns.length === EXPORT_COLUMNS.length;
+  const disabled = busy !== null || columns.length === 0;
 
   return (
     <View style={s.root}>
@@ -161,8 +195,30 @@ export default function ExportScreen() {
 
       <ScrollView contentContainerStyle={[s.content, { paddingBottom: 120 + insets.bottom }]}>
         <Text style={[s.intro, { color: colors.textSecondary }]}>
-          Armá una planilla con tus movimientos para abrirla en Excel o Google Sheets.
+          Armá un resumen de tus movimientos para guardarlo o mandárselo a alguien.
         </Text>
+
+        {/* ── Formato ── */}
+        <View style={s.section}>
+          <Text style={[s.label, { color: colors.textTertiary }]}>FORMATO</Text>
+          <View style={s.chips}>
+            {FORMAT_OPTIONS.map((f) => {
+              const on = format === f.value;
+              return (
+                <Pressable
+                  key={f.value}
+                  onPress={() => { haptics.light(); setFormat(f.value); }}
+                  style={({ pressed }) => [s.chip, s.chipRow, { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : colors.surface }, pressed && { opacity: 0.8 }]}
+                >
+                  <Ionicons name={f.icon} size={14} color={on ? colors.background : colors.textSecondary} />
+                  <Text style={[s.chipLabel, { color: on ? colors.background : colors.textSecondary }]}>{f.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={[s.note, { color: colors.textTertiary }]}>{FORMAT_OPTIONS.find((f) => f.value === format)!.description}</Text>
+        </View>
+        <View style={[s.hairline, { backgroundColor: colors.border }]} />
 
         {/* ── Período ── */}
         <View style={s.section}>
@@ -241,30 +297,37 @@ export default function ExportScreen() {
               );
             })}
           </View>
-          <Text style={[s.note, { color: colors.textTertiary }]}>
-            Las columnas salen en este orden. En Android elegís la carpeta donde guardarlo (por ejemplo, Descargas).
-          </Text>
+          <Text style={[s.note, { color: colors.textTertiary }]}>Las columnas salen en este orden.</Text>
         </View>
       </ScrollView>
 
       <View style={[s.footer, { backgroundColor: colors.background, borderTopColor: colors.border, paddingBottom: 16 + insets.bottom }]}>
-        <Pressable
-          style={({ pressed }) => [s.exportBtn, { backgroundColor: colors.primary }, (isExporting || columns.length === 0) && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}
-          onPress={handleExport}
-          disabled={isExporting}
-        >
-          {isExporting ? (
+        <View style={s.btnPair}>
+          <Pressable
+            style={({ pressed }) => [s.exportBtn, s.secondaryBtn, { borderColor: colors.primary }, disabled && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}
+            onPress={() => handleExport('save')}
+            disabled={busy !== null}
+            accessibilityRole="button"
+            accessibilityLabel="Guardar en el celular"
+          >
             <View style={s.btnRow}>
-              <Spinner color={colors.background} />
-              <Text style={[s.exportLabel, { color: colors.background }]}>Generando planilla…</Text>
+              {busy === 'save' ? <Spinner color={colors.primary} /> : <Ionicons name="download-outline" size={18} color={colors.primary} />}
+              <Text style={[s.exportLabel, { color: colors.primary }]}>Guardar</Text>
             </View>
-          ) : (
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [s.exportBtn, { backgroundColor: colors.primary, borderColor: colors.primary }, disabled && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}
+            onPress={() => handleExport('share')}
+            disabled={busy !== null}
+            accessibilityRole="button"
+            accessibilityLabel="Enviar a alguien"
+          >
             <View style={s.btnRow}>
-              <Ionicons name="download-outline" size={18} color={colors.background} />
-              <Text style={[s.exportLabel, { color: colors.background }]}>Exportar CSV</Text>
+              {busy === 'share' ? <Spinner color={colors.background} /> : <Ionicons name="paper-plane-outline" size={18} color={colors.background} />}
+              <Text style={[s.exportLabel, { color: colors.background }]}>Enviar</Text>
             </View>
-          )}
-        </Pressable>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -275,7 +338,6 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     root: { flex: 1, backgroundColor: colors.background },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 14 },
     backBtn: { width: 90 },
-    backLabel: { fontSize: 16 },
     hairline: { height: 0.5 },
     content: { paddingTop: 8 },
     intro: { fontSize: 14, fontFamily: FontFamily.regular, lineHeight: 20, paddingHorizontal: 20, paddingVertical: 12 },
@@ -294,7 +356,9 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     checkLabel: { flex: 1, fontSize: 15, fontFamily: FontFamily.medium },
     example: { fontSize: 12, fontFamily: FontFamily.regular },
     footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 0.5 },
-    exportBtn: { paddingVertical: 16, borderRadius: 4, alignItems: 'center' },
+    btnPair: { flexDirection: 'row', gap: 10 },
+    exportBtn: { flex: 1, paddingVertical: 16, borderRadius: 4, borderWidth: 1, alignItems: 'center' },
+    secondaryBtn: { backgroundColor: 'transparent' },
     btnRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     exportLabel: { fontSize: 16, fontFamily: FontFamily.semiBold },
   });

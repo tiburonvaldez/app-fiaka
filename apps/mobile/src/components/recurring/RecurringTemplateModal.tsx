@@ -1,16 +1,24 @@
 import { useEffect, useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, Modal, ScrollView, Switch } from 'react-native';
+import { View, Text, TextInput, Pressable, StyleSheet, Modal, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { CreateRecurringTemplateSchema, resolveCategoryIcon, iconContrastColor } from '@fiaka/shared';
-import type { Category } from '@fiaka/shared';
+import type { Category, PaymentMethod } from '@fiaka/shared';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { Spinner } from '@/src/components/ui/Spinner';
 import { RecurringService, type RecurringTemplateRow } from '@/src/services/recurring.service';
 import { CategoryService } from '@/src/services/category.service';
+import { PaymentMethodService } from '@/src/services/payment-method.service';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { Typography, Spacing, BorderRadius, FontFamily } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
+import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
+import { AppSwitch } from '@/src/components/ui/AppSwitch';
+import { Toast } from '@/src/components/ui/Toast';
+
+// Misma clave que el formulario de movimientos: el último medio que usaste.
+const LAST_PAYMENT_METHOD_KEY = 'fiaka_last_payment_method';
 
 const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
@@ -51,6 +59,8 @@ export function RecurringTemplateModal({ visible, editingTemplate, currency, hou
   const [diaDelMes, setDiaDelMes] = useState('1');
   const [mesDelAnio, setMesDelAnio] = useState<number | null>(null);
   const [montoVariable, setMontoVariable] = useState(false);
+  const [methods, setMethods] = useState<PaymentMethod[]>([]);
+  const [paymentMethodId, setPaymentMethodId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -59,6 +69,30 @@ export function RecurringTemplateModal({ visible, editingTemplate, currency, hou
       .then(setCategories)
       .catch(() => notifyError('No se pudieron cargar las categorías'));
   }, [visible, tipo, userId]);
+
+  // Medio de pago (obligatorio, como todo movimiento): el de la plantilla al
+  // editar; si no, el último usado; si no, Efectivo.
+  useEffect(() => {
+    if (!visible || !userId) return;
+    let alive = true;
+    (async () => {
+      try {
+        const list = await PaymentMethodService.getForUser(userId);
+        if (!alive) return;
+        setMethods(list);
+        const last = await AsyncStorage.getItem(LAST_PAYMENT_METHOD_KEY).catch(() => null);
+        const pick =
+          list.find((m) => m.id === editingTemplate?.payment_method_id) ??
+          list.find((m) => m.id === last) ??
+          list.find((m) => m.tipo === 'efectivo') ??
+          list[0];
+        setPaymentMethodId(pick?.id ?? null);
+      } catch {
+        notifyError('No se pudieron cargar los medios de pago');
+      }
+    })();
+    return () => { alive = false; };
+  }, [visible, userId, editingTemplate]);
 
   useEffect(() => {
     if (!visible) return;
@@ -85,17 +119,20 @@ export function RecurringTemplateModal({ visible, editingTemplate, currency, hou
 
   const montoNum = parseAmount(monto);
   const diaNum = Number(diaDelMes);
-  const isValid = !!montoNum && !!categoriaId && diaNum >= 1 && diaNum <= 31 && (frecuencia === 'mensual' || !!mesDelAnio);
+  const isValid = !!montoNum && !!categoriaId && !!paymentMethodId && diaNum >= 1 && diaNum <= 31 && (frecuencia === 'mensual' || !!mesDelAnio);
 
   async function handleSave() {
     if (!isValid || !montoNum || !categoriaId) return;
 
+    // Defensa extra: un ingreso nunca va al hogar.
+    const toHousehold = tipo === 'egreso' ? householdId : null;
     const input = {
-      household_id: householdId,
-      user_id: householdId ? null : userId,
+      household_id: toHousehold,
+      user_id: toHousehold ? null : userId,
       tipo,
       monto: montoNum,
       categoria_id: categoriaId,
+      payment_method_id: paymentMethodId,
       descripcion: descripcion.trim() || null,
       frecuencia,
       dia_del_mes: diaNum,
@@ -116,6 +153,7 @@ export function RecurringTemplateModal({ visible, editingTemplate, currency, hou
           tipo: input.tipo,
           monto: input.monto,
           categoria_id: input.categoria_id,
+          payment_method_id: input.payment_method_id,
           descripcion: input.descripcion,
           frecuencia: input.frecuencia,
           dia_del_mes: input.dia_del_mes,
@@ -138,16 +176,16 @@ export function RecurringTemplateModal({ visible, editingTemplate, currency, hou
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={s.overlay}>
+      <KeyboardPaddingView style={s.overlay}>
         <View style={[s.card, { backgroundColor: colors.surface }]}>
           <View style={[s.header, { borderBottomColor: colors.border }]}>
-            <Pressable onPress={onClose} hitSlop={8}>
+            <Pressable onPress={onClose} hitSlop={8} style={{ width: 90 }}>
               <Text style={[Typography.label, { color: colors.textSecondary }]}>Cancelar</Text>
             </Pressable>
             <Text style={[Typography.label, { color: colors.textPrimary }]}>
               {editingTemplate ? 'Editar recurrente' : 'Nueva recurrente'}
             </Text>
-            <Pressable onPress={handleSave} disabled={!isValid || isSaving} hitSlop={8}>
+            <Pressable onPress={handleSave} disabled={!isValid || isSaving} hitSlop={8} style={{ width: 90, alignItems: 'flex-end' }}>
               {isSaving ? (
                 <Spinner color={colors.primary} />
               ) : (
@@ -167,16 +205,19 @@ export function RecurringTemplateModal({ visible, editingTemplate, currency, hou
               >
                 <Text style={[Typography.label, { color: tipo === 'egreso' ? colors.expense : colors.textSecondary }]}>Egreso</Text>
               </Pressable>
-              <Pressable
-                style={[s.typeBtn, { borderColor: colors.border }, tipo === 'ingreso' && { backgroundColor: colors.incomeLight, borderColor: colors.income }]}
-                onPress={() => { setTipo('ingreso'); setCategoriaId(null); }}
-              >
-                <Text style={[Typography.label, { color: tipo === 'ingreso' ? colors.income : colors.textSecondary }]}>Ingreso</Text>
-              </Pressable>
+              {/* El hogar no tiene ingresos: en contexto Hogar solo se cargan egresos. */}
+              {!householdId && (
+                <Pressable
+                  style={[s.typeBtn, { borderColor: colors.border }, tipo === 'ingreso' && { backgroundColor: colors.incomeLight, borderColor: colors.income }]}
+                  onPress={() => { setTipo('ingreso'); setCategoriaId(null); }}
+                >
+                  <Text style={[Typography.label, { color: tipo === 'ingreso' ? colors.income : colors.textSecondary }]}>Ingreso</Text>
+                </Pressable>
+              )}
             </View>
 
             {/* Descripción */}
-            <Text style={[Typography.label, { color: colors.textSecondary, marginTop: Spacing[4], marginBottom: Spacing[2] }]}>Descripción</Text>
+            <Text style={[s.overline, { color: colors.textTertiary, marginTop: Spacing[5], marginBottom: Spacing[2] }]}>Descripción</Text>
             <TextInput
               style={[s.input, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
               placeholder="Ej: Netflix, Alquiler"
@@ -188,7 +229,7 @@ export function RecurringTemplateModal({ visible, editingTemplate, currency, hou
             />
 
             {/* Monto */}
-            <Text style={[Typography.label, { color: colors.textSecondary, marginTop: Spacing[4], marginBottom: Spacing[2] }]}>
+            <Text style={[s.overline, { color: colors.textTertiary, marginTop: Spacing[5], marginBottom: Spacing[2] }]}>
               {montoVariable ? `Monto estimado (${currency})` : `Monto (${currency})`}
             </Text>
             <TextInput
@@ -207,11 +248,11 @@ export function RecurringTemplateModal({ visible, editingTemplate, currency, hou
                 <Text style={[Typography.bodySmall, { color: colors.textPrimary }]}>El monto varía cada mes</Text>
                 <Text style={[Typography.caption, { color: colors.textTertiary }]}>Como luz o gas — cada mes confirmás el monto real, y te sugerimos el último que confirmaste</Text>
               </View>
-              <Switch value={montoVariable} onValueChange={setMontoVariable} trackColor={{ true: colors.primary }} />
+              <AppSwitch value={montoVariable} onValueChange={setMontoVariable} />
             </View>
 
             {/* Categoría */}
-            <Text style={[Typography.label, { color: colors.textSecondary, marginTop: Spacing[4], marginBottom: Spacing[2] }]}>Categoría</Text>
+            <Text style={[s.overline, { color: colors.textTertiary, marginTop: Spacing[5], marginBottom: Spacing[2] }]}>Categoría</Text>
             <View style={s.catGrid}>
               {categories.map((item) => {
                 const isSelected = categoriaId === item.id;
@@ -228,8 +269,40 @@ export function RecurringTemplateModal({ visible, editingTemplate, currency, hou
               })}
             </View>
 
+            {/* Medio de pago */}
+            <Text style={[s.overline, { color: colors.textTertiary, marginTop: Spacing[5], marginBottom: Spacing[2] }]}>Medio de pago</Text>
+            <View style={s.catGrid}>
+              {methods.map((m) => {
+                const isSelected = paymentMethodId === m.id;
+                return (
+                  <Pressable
+                    key={m.id}
+                    style={[s.catChip, { backgroundColor: isSelected ? colors.primaryLight : colors.surface, borderColor: isSelected ? colors.primary : colors.border }]}
+                    onPress={() => setPaymentMethodId(m.id)}
+                  >
+                    <Ionicons
+                      name={m.tipo === 'efectivo' ? 'cash-outline' : m.tipo === 'credito' ? 'card-outline' : 'wallet-outline'}
+                      size={14}
+                      color={isSelected ? colors.primary : colors.textSecondary}
+                    />
+                    <Text style={[Typography.label, { color: isSelected ? colors.primary : colors.textSecondary }]}>{m.nombre}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {methods.find((m) => m.id === paymentMethodId)?.tipo === 'credito' && (
+              <Text style={[Typography.caption, { color: colors.textTertiary, marginTop: Spacing[2] }]}>
+                Con tarjeta, cada mes se cuenta cuando vence el resumen (igual que una compra con tarjeta).
+              </Text>
+            )}
+            {householdId && (
+              <Text style={[Typography.caption, { color: colors.textTertiary, marginTop: Spacing[2] }]}>
+                Si la confirma otro miembro del hogar, se usa su Efectivo (los medios de pago son de cada uno).
+              </Text>
+            )}
+
             {/* Frecuencia */}
-            <Text style={[Typography.label, { color: colors.textSecondary, marginTop: Spacing[4], marginBottom: Spacing[2] }]}>Frecuencia</Text>
+            <Text style={[s.overline, { color: colors.textTertiary, marginTop: Spacing[5], marginBottom: Spacing[2] }]}>Frecuencia</Text>
             <View style={s.typeRow}>
               <Pressable
                 style={[s.typeBtn, { borderColor: frecuencia === 'mensual' ? colors.primary : colors.border, backgroundColor: frecuencia === 'mensual' ? colors.primaryLight : colors.background }]}
@@ -248,7 +321,7 @@ export function RecurringTemplateModal({ visible, editingTemplate, currency, hou
             {/* Mes (solo anual) */}
             {frecuencia === 'anual' && (
               <>
-                <Text style={[Typography.label, { color: colors.textSecondary, marginTop: Spacing[4], marginBottom: Spacing[2] }]}>Mes</Text>
+                <Text style={[s.overline, { color: colors.textTertiary, marginTop: Spacing[5], marginBottom: Spacing[2] }]}>Mes</Text>
                 <View style={s.dateRow}>
                   {MONTHS.map((label, i) => (
                     <Pressable
@@ -264,7 +337,7 @@ export function RecurringTemplateModal({ visible, editingTemplate, currency, hou
             )}
 
             {/* Día del mes */}
-            <Text style={[Typography.label, { color: colors.textSecondary, marginTop: Spacing[4], marginBottom: Spacing[2] }]}>Día del mes</Text>
+            <Text style={[s.overline, { color: colors.textTertiary, marginTop: Spacing[5], marginBottom: Spacing[2] }]}>Día del mes</Text>
             <TextInput
               style={[s.input, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background, width: 90 }]}
               placeholder="1"
@@ -277,13 +350,16 @@ export function RecurringTemplateModal({ visible, editingTemplate, currency, hou
             <View style={{ height: Spacing[6] }} />
           </ScrollView>
         </View>
-      </View>
+      </KeyboardPaddingView>
+      {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+      <Toast />
     </Modal>
   );
 }
 
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
+    overline: { fontSize: 12, fontFamily: FontFamily.semiBold, letterSpacing: 1.2, textTransform: 'uppercase' },
     overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
     card: {
       borderTopLeftRadius: BorderRadius['2xl'],
@@ -305,7 +381,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     input: {
       borderWidth: 1,
-      borderRadius: BorderRadius.md,
+      borderRadius: 4,
       padding: Spacing[4],
       ...Typography.bodyLarge,
     },
@@ -314,7 +390,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       flex: 1,
       alignItems: 'center',
       paddingVertical: Spacing[3],
-      borderRadius: BorderRadius.md,
+      borderRadius: 4,
       borderWidth: 1,
     },
     switchRow: {
@@ -323,7 +399,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       gap: Spacing[3],
       marginTop: Spacing[4],
       padding: Spacing[3],
-      borderRadius: BorderRadius.md,
+      borderRadius: 4,
     },
     catGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing[2] },
     catChip: {
@@ -332,14 +408,14 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       gap: Spacing[1],
       paddingHorizontal: Spacing[3],
       paddingVertical: Spacing[2],
-      borderRadius: BorderRadius.md,
+      borderRadius: 4,
       borderWidth: 1,
     },
     dateRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing[2] },
     dateChip: {
       paddingHorizontal: Spacing[3],
       paddingVertical: Spacing[2],
-      borderRadius: BorderRadius.md,
+      borderRadius: 4,
       borderWidth: 1,
     },
   });

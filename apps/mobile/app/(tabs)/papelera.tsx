@@ -10,7 +10,6 @@ import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
 import { useRouter } from 'expo-router';
-import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 
 import { formatCurrency, resolveCategoryIcon } from '@fiaka/shared';
@@ -21,6 +20,7 @@ import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
 import { BackLabel } from '@/src/components/ui/BackLabel';
+import { haptic } from '@/src/utils/haptics';
 
 type TrashItem = {
   id: string;
@@ -66,7 +66,7 @@ export default function PapeleraScreen() {
   async function handleRestore(id: string) {
     try {
       await TransactionsService.restore(id);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await haptic.success();
       setItems((prev) => prev.filter((t) => t.id !== id));
     } catch {
       notifyError('No se pudo restaurar la transacción');
@@ -86,7 +86,7 @@ export default function PapeleraScreen() {
     setIsConfirmBusy(true);
     try {
       await TransactionsService.permanentDelete(deleteTarget.id);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      await haptic.warning();
       setItems((prev) => prev.filter((t) => t.id !== deleteTarget.id));
       setDeleteTarget(null);
     } catch {
@@ -105,7 +105,7 @@ export default function PapeleraScreen() {
     setIsConfirmBusy(true);
     try {
       await TransactionsService.emptyTrash(user!.id);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      await haptic.warning();
       setItems([]);
       setShowEmptyConfirm(false);
     } catch {
@@ -203,7 +203,7 @@ export default function PapeleraScreen() {
                 {/* Monto + acciones */}
                 <View style={s.right}>
                   <Text style={[Typography.amountSmall, { color: isIngreso ? colors.income : colors.expense }]}>
-                    {isIngreso ? '+' : '-'}{formatCurrency(item.monto, item.moneda as Parameters<typeof formatCurrency>[1])}
+                    {isIngreso ? '+' : '−'}{formatCurrency(item.monto, item.moneda as Parameters<typeof formatCurrency>[1])}
                   </Text>
                   <View style={{ flexDirection: 'row', gap: Spacing[1] }}>
                     <Pressable

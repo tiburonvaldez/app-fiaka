@@ -16,6 +16,7 @@ import { useHouseholdStore } from '@/src/stores/household.store';
 import { useThemeStore } from '@/src/stores/theme.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { FontFamily, Spacing } from '@/src/theme';
+import { UserAvatar } from '@/src/components/ui/UserAvatar';
 
 export const SIDEBAR_WIDTH = 280;
 
@@ -108,11 +109,15 @@ export function Sidebar({ isOpen, onClose }: Props) {
 
         {/* ── User header ──────────────────────────────────────────────── */}
         <View style={s.header}>
-          <View style={[s.avatar, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-            <Text style={[s.avatarInitial, { color: colors.textPrimary }]}>
-              {user?.nombre.charAt(0).toUpperCase() ?? '?'}
-            </Text>
-          </View>
+          <UserAvatar
+            path={user?.avatar_url}
+            name={user?.nombre}
+            size={36}
+            radius={4}
+            bg={colors.surface}
+            letterColor={colors.textPrimary}
+            style={[s.avatar, { borderColor: colors.border }]}
+          />
           <View style={{ flex: 1 }}>
             <Text style={[s.userName, { color: colors.textPrimary }]} numberOfLines={1}>
               {user?.nombre ?? 'Usuario'}

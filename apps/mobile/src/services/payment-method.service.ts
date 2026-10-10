@@ -79,25 +79,6 @@ export const PaymentMethodService = {
 
     if (error) throw error;
   },
-
-  /**
-   * "Ajustar saldo": el usuario dice cuánto tiene de verdad y movemos el saldo
-   * inicial por la diferencia. No se crea ningún movimiento, así el ajuste no
-   * aparece como gasto ni ingreso en gráficos ni presupuestos.
-   */
-  async adjustBalance(id: string, saldoActual: number, saldoReal: number): Promise<void> {
-    const { data, error } = await supabase
-      .from('payment_methods')
-      .select('saldo_inicial')
-      .eq('id', id)
-      .single();
-    if (error) throw error;
-
-    const nuevoInicial = Number(data.saldo_inicial) + (saldoReal - saldoActual);
-    const { error: updateError } = await supabase
-      .from('payment_methods')
-      .update({ saldo_inicial: nuevoInicial })
-      .eq('id', id);
-    if (updateError) throw updateError;
-  },
+  // "Ajustar saldo" vive en AccountsService.adjustBalance: ahora queda
+  // registrado como ajuste con fecha, en vez de mover el saldo inicial.
 };

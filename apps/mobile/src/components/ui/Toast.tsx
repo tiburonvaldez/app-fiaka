@@ -12,9 +12,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToastStore } from '@/src/stores/toast.store';
 
 const CONFIG = {
-  success: { emoji: '✓', bg: '#22c55e', border: '#16a34a' },
-  error:   { emoji: '✗', bg: '#ef4444', border: '#dc2626' },
-  info:    { emoji: 'ℹ', bg: '#3b82f6', border: '#2563eb' },
+  // Paleta de Fiaka: verde (primary), bordó (expense) y tinta (textPrimary).
+  success: { emoji: '✓', bg: '#1F5B3A', border: '#174A2F' },
+  error:   { emoji: '✗', bg: '#7A1F1F', border: '#5E1717' },
+  info:    { emoji: 'ℹ', bg: '#1A1A15', border: '#33332B' },
 };
 
 export function Toast() {

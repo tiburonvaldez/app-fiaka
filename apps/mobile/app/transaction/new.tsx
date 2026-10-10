@@ -6,7 +6,6 @@ import {
   Pressable,
   StyleSheet,
   ScrollView,
-  Switch,
   Platform,
   Modal,
   FlatList,
@@ -17,7 +16,6 @@ import { Spinner } from '@/src/components/ui/Spinner';
 import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 import { SaveConfirmation, type SaveConfirmationData } from '@/src/components/transaction/SaveConfirmation';
 
-import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,12 +29,16 @@ import { CategoryService } from '@/src/services/category.service';
 import { PaymentMethodService } from '@/src/services/payment-method.service';
 import { InstallmentsService } from '@/src/services/installments.service';
 import { HouseholdService } from '@/src/services/household.service';
+import { GoalService } from '@/src/services/goal.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { FontFamily, Spacing } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
 import type { Category, PaymentMethod } from '@fiaka/shared';
+import { haptic } from '@/src/utils/haptics';
+import { AppSwitch } from '@/src/components/ui/AppSwitch';
+import { Toast } from '@/src/components/ui/Toast';
 
 const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
@@ -81,7 +83,11 @@ export default function NewTransactionScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ tipo?: string; id?: string; metodo?: string }>();
+  const params = useLocalSearchParams<{ tipo?: string; id?: string; metodo?: string; ahorro?: string; objetivo?: string; compartida?: string }>();
+  // Modo ahorro ("Aportar" en la pestaña Ahorros): siempre egreso y la
+  // categoría queda fijada en Ahorro; solo se elige a qué objetivo va.
+  const ahorroMode = params.ahorro === '1';
+  const [ahorroId, setAhorroId] = useState<string | null>(null);
   const editId = params.id;
   const { user } = useAuthStore();
   const { currentHousehold } = useHouseholdStore();
@@ -94,7 +100,14 @@ export default function NewTransactionScreen() {
   const [month, setMonth] = useState(today.getMonth());
   const [year, setYear] = useState(today.getFullYear());
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [esCompartida, setEsCompartida] = useState(false);
+  // "+ Agregar" desde la pantalla Hogar llega con ?compartida=true: arranca como gasto del hogar.
+  const [esCompartida, setEsCompartida] = useState(params.compartida === 'true');
+  // El hogar no tiene ingresos (decisión del usuario, 2026-10-09): la opción
+  // Personal/Hogar solo existe para gastos, y un ingreso nunca se guarda compartido.
+  const compartida = tipo === 'egreso' && esCompartida && !!currentHousehold;
+  useEffect(() => {
+    if (tipo === 'ingreso') setEsCompartida(false);
+  }, [tipo]);
   const [esRecurrente, setEsRecurrente] = useState(false);
   const [frecuencia, setFrecuencia] = useState<'mensual' | 'anual'>('mensual');
   const [montoVariable, setMontoVariable] = useState(false);
@@ -102,6 +115,9 @@ export default function NewTransactionScreen() {
   const [categoriaId, setCategoriaId] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedParentId, setSelectedParentId] = useState<string | null>(null);
+  // Para leerlo al volver a la pantalla sin que elegir una categoría re-dispare la recarga.
+  const selectedParentRef = useRef<string | null>(null);
+  selectedParentRef.current = selectedParentId;
   const [subcategories, setSubcategories] = useState<Category[]>([]);
   const [subcatId, setSubcatId] = useState<string | null>(null);
   const [paymentMethodId, setPaymentMethodId] = useState<string | null>(null);
@@ -199,7 +215,21 @@ export default function NewTransactionScreen() {
   useFocusEffect(
     useCallback(() => {
       if (user) PaymentMethodService.getForUser(user.id).then(setPaymentMethods).catch(() => {});
-    }, [user])
+      // Al volver de "+ Nueva" (pantalla Categorías) la categoría recién creada
+      // tiene que aparecer sin salir y volver a entrar al formulario.
+      loadCategories();
+      // Lo mismo con las subcategorías de la categoría que ya estaba elegida.
+      const parentId = selectedParentRef.current;
+      if (parentId) {
+        CategoryService.getSubcategories(parentId)
+          .then((subs) => {
+            setSubcategories(subs);
+            if (subs.length > 0) subRowOpacity.value = withTiming(1, { duration: 200 });
+          })
+          .catch(() => {});
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user, tipo])
   );
 
   // Método preseleccionado (es obligatorio): el que viene por parámetro (los
@@ -287,6 +317,29 @@ export default function NewTransactionScreen() {
     return () => { cancelled = true; };
   }, [esCompartida, currentHousehold]);
 
+  useEffect(() => {
+    if (!ahorroMode) return;
+    GoalService.getAhorroCategoryId().then(setAhorroId).catch(() => {});
+  }, [ahorroMode]);
+
+  useEffect(() => {
+    if (!ahorroMode || !ahorroId || selectedParentId === ahorroId) return;
+    const cat = categories.find((c) => c.id === ahorroId);
+    if (cat) handleCategorySelect(cat);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ahorroMode, ahorroId, categories]);
+
+  // Desde el detalle de un objetivo: queda elegido ese objetivo (una sola vez).
+  const objetivoApplied = useRef(false);
+  useEffect(() => {
+    if (!ahorroMode || !params.objetivo || objetivoApplied.current) return;
+    const sub = subcategories.find((c) => c.id === params.objetivo);
+    if (!sub) return;
+    objetivoApplied.current = true;
+    handleSubcatSelect(sub);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ahorroMode, params.objetivo, subcategories]);
+
   async function loadCategories() {
     if (!user) return;
     try {
@@ -301,6 +354,7 @@ export default function NewTransactionScreen() {
   }));
 
   async function handleCategorySelect(cat: Category) {
+    if (ahorroMode && selectedParentId === cat.id) return;
     if (selectedParentId === cat.id) {
       setSelectedParentId(null);
       setCategoriaId(null);
@@ -369,8 +423,8 @@ export default function NewTransactionScreen() {
         return;
       }
       const templateResult = CreateRecurringTemplateSchema.safeParse({
-        household_id: esCompartida ? (currentHousehold?.id ?? null) : null,
-        user_id: esCompartida ? null : (user?.id ?? null),
+        household_id: compartida ? (currentHousehold?.id ?? null) : null,
+        user_id: compartida ? null : (user?.id ?? null),
         tipo,
         monto: montoNum,
         moneda: user?.moneda_preferida ?? 'ARS',
@@ -390,7 +444,7 @@ export default function NewTransactionScreen() {
       setIsLoading(true);
       try {
         await RecurringService.createTemplate(templateResult.data);
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        await haptic.success();
         showConfirmation(
           {
             title: 'Recurrente creada',
@@ -437,7 +491,7 @@ export default function NewTransactionScreen() {
           },
           user.id,
         );
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        await haptic.success();
         const montoCadaCuota = sinInteres ? montoNum / cuotas : cuotaNum!;
         let primeraCuota: string | null = null;
         try {
@@ -482,8 +536,8 @@ export default function NewTransactionScreen() {
       descripcion: descripcion || null,
       es_recurrente: false,
       recurrencia_config: null,
-      es_compartida: esCompartida,
-      household_id: esCompartida ? (currentHousehold?.id ?? null) : null,
+      es_compartida: compartida,
+      household_id: compartida ? (currentHousehold?.id ?? null) : null,
     };
 
     const result = CreateTransactionSchema.safeParse(input);
@@ -500,7 +554,7 @@ export default function NewTransactionScreen() {
       } else {
         await TransactionsService.create(result.data, user.id);
       }
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await haptic.success();
 
       const detail = [categoryName(categoriaId), methodName()].filter(Boolean).join(' · ');
       const signed = `${isIngreso ? '+' : '−'}${money(montoNum)}`;
@@ -539,7 +593,8 @@ export default function NewTransactionScreen() {
   }
 
   function toggleTipo() {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (ahorroMode) return;
+    haptic.light();
     setTipo((prev) => (prev === 'egreso' ? 'ingreso' : 'egreso'));
   }
 
@@ -554,6 +609,9 @@ export default function NewTransactionScreen() {
 
   return (
     <View style={s.container}>
+      {/* Bloques (pedido 2026-10-10): fondo liso (crema) y cada sección del
+          formulario es una tarjeta casi sólida encima. Sin manchas de color
+          ni desenfoque de fondo: hacían un brillo/aura que no gustó. */}
       <GestureDetector gesture={swipeGesture}>
         <View style={{ flex: 1 }}>
           {/* ── Header ─────────────────────────────────────────────────── */}
@@ -567,14 +625,14 @@ export default function NewTransactionScreen() {
             </Pressable>
 
             <View style={s.typeRow}>
-              {(['egreso', 'ingreso'] as const).map((t) => (
+              {(ahorroMode ? (['egreso'] as const) : (['egreso', 'ingreso'] as const)).map((t) => (
                 <Pressable
                   key={t}
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setTipo(t); }}
+                  onPress={() => { haptic.light(); setTipo(t); }}
                   style={[s.typeTab, tipo === t && { borderBottomColor: accentColor, borderBottomWidth: 2 }]}
                 >
                   <Text style={[s.typeLabel, { color: tipo === t ? accentColor : colors.textTertiary }]}>
-                    {t === 'ingreso' ? 'Ingreso' : 'Egreso'}
+                    {ahorroMode ? 'Aporte a ahorro' : t === 'ingreso' ? 'Ingreso' : 'Egreso'}
                   </Text>
                 </Pressable>
               ))}
@@ -619,7 +677,7 @@ export default function NewTransactionScreen() {
         <View style={s.section}>
           <Text style={[s.fieldLabel, { color: colors.textTertiary }]}>CATEGORÍA</Text>
           <View style={s.categoryGrid}>
-            {categories.map((cat) => {
+            {(ahorroMode ? categories.filter((c) => c.id === ahorroId) : categories).map((cat) => {
               const active = selectedParentId === cat.id;
               return (
                 <Pressable
@@ -638,19 +696,19 @@ export default function NewTransactionScreen() {
               );
             })}
 
-            {/* (+) Nueva categoría */}
-            <Pressable
+            {/* (+) Nueva categoría — no en modo ahorro: la categoría es fija */}
+            {!ahorroMode && <Pressable
               style={[s.categoryChip, s.categoryChipNew, { borderColor: colors.border }]}
               onPress={() => router.push('/categories' as Parameters<typeof router.push>[0])}
             >
               <Ionicons name="add" size={14} color={colors.textTertiary} />
               <Text style={[s.categoryLabel, { color: colors.textTertiary }]}>Nueva</Text>
-            </Pressable>
+            </Pressable>}
           </View>
 
           {subcategories.length > 0 && (
             <Animated.View style={[{ marginTop: 12 }, subRowStyle]}>
-              <Text style={[s.fieldLabel, { color: colors.textTertiary, marginBottom: 8 }]}>SUBCATEGORÍA</Text>
+              <Text style={[s.fieldLabel, { color: colors.textTertiary, marginBottom: 8 }]}>{ahorroMode ? 'OBJETIVO' : 'SUBCATEGORÍA'}</Text>
               <View style={s.categoryGrid}>
                 {subcategories.map((sub) => {
                   const active = subcatId === sub.id;
@@ -774,10 +832,9 @@ export default function NewTransactionScreen() {
                 <>
                   <View style={[s.switchRow, { marginTop: 14 }]}>
                     <Text style={[s.switchLabel, { color: colors.textPrimary }]}>Sin interés</Text>
-                    <Switch
+                    <AppSwitch activeColor={accentColor}
                       value={sinInteres}
                       onValueChange={setSinInteres}
-                      trackColor={{ false: colors.border, true: accentColor }}
                       ios_backgroundColor={colors.border}
                     />
                   </View>
@@ -823,14 +880,14 @@ export default function NewTransactionScreen() {
         <View style={[s.hairline, { backgroundColor: colors.border }]} />
 
         {/* ── Personal / Hogar ─────────────────────────────────────────── */}
-        {currentHousehold && (
+        {currentHousehold && tipo === 'egreso' && (
           <>
             <View style={s.section}>
               <Text style={[s.fieldLabel, { color: colors.textTertiary }]}>TIPO</Text>
               <View style={[s.pillToggle, { borderColor: colors.border }]}>
                 <Pressable
                   style={[s.pillOption, !esCompartida && { backgroundColor: colors.surfaceElevated }]}
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEsCompartida(false); }}
+                  onPress={() => { haptic.light(); setEsCompartida(false); }}
                 >
                   <Text style={[s.pillOptionLabel, { color: !esCompartida ? colors.textPrimary : colors.textSecondary }]}>
                     Personal
@@ -838,7 +895,7 @@ export default function NewTransactionScreen() {
                 </Pressable>
                 <Pressable
                   style={[s.pillOption, esCompartida && { backgroundColor: colors.surfaceElevated }]}
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEsCompartida(true); }}
+                  onPress={() => { haptic.light(); setEsCompartida(true); }}
                 >
                   <Text style={[s.pillOptionLabel, { color: esCompartida ? colors.textPrimary : colors.textSecondary }]}>
                     {householdName}
@@ -866,10 +923,9 @@ export default function NewTransactionScreen() {
           <View style={s.section}>
             <View style={s.switchRow}>
               <Text style={[s.switchLabel, { color: colors.textPrimary }]}>Recurrente</Text>
-              <Switch
+              <AppSwitch activeColor={accentColor}
                 value={esRecurrente}
                 onValueChange={setEsRecurrente}
-                trackColor={{ false: colors.border, true: accentColor }}
                 ios_backgroundColor={colors.border}
               />
             </View>
@@ -914,10 +970,9 @@ export default function NewTransactionScreen() {
 
                 <View style={[s.switchRow, { marginTop: 12 }]}>
                   <Text style={[s.switchLabel, { color: colors.textPrimary, fontSize: 14 }]}>El monto varía cada mes</Text>
-                  <Switch
+                  <AppSwitch activeColor={accentColor}
                     value={montoVariable}
                     onValueChange={setMontoVariable}
-                    trackColor={{ false: colors.border, true: accentColor }}
                     ios_backgroundColor={colors.border}
                   />
                 </View>
@@ -935,14 +990,14 @@ export default function NewTransactionScreen() {
 
         {/* ── Guardar ──────────────────────────────────────────────────── */}
         <Pressable
-          style={({ pressed }) => [s.saveBtn, { backgroundColor: accentColor }, pressed && { opacity: 0.85 }]}
+          style={({ pressed }) => [s.saveBtn, { backgroundColor: accentColor, borderColor: colors.glassBorderSoft }, pressed && { opacity: 0.85 }]}
           onPress={handleSave}
           disabled={isLoading}
         >
           {isLoading
             ? <Spinner color="#FAF7F2" />
             : <Text style={s.saveBtnLabel}>
-                {editId ? 'Guardar cambios' : esRecurrente ? 'Crear recurrente' : isIngreso ? 'Guardar ingreso' : 'Guardar egreso'}
+                {editId ? 'Guardar cambios' : esRecurrente ? 'Crear recurrente' : ahorroMode ? 'Guardar aporte' : isIngreso ? 'Guardar ingreso' : 'Guardar egreso'}
               </Text>
           }
         </Pressable>
@@ -1011,6 +1066,8 @@ function DatePickerModal({
           </View>
         </View>
       </View>
+      {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+      <Toast />
     </Modal>
   );
 }
@@ -1086,13 +1143,27 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     typeLabel: { fontSize: 15, fontFamily: FontFamily.semiBold },
 
-    hairline: { height: 0.5 },
+    // Con las tarjetas, las líneas separadoras no hacen falta.
+    hairline: { height: 0 },
 
     // Scroll content
-    content: { paddingTop: 12, paddingBottom: 24, gap: 0 },
+    content: { paddingTop: 12, paddingBottom: 24, paddingHorizontal: 16, gap: 0 },
 
     // Each section has its own padding
-    section: { paddingHorizontal: 20, paddingVertical: 16, gap: 10 },
+    // Tarjeta casi sólida sobre el fondo desenfocado. paddingHorizontal 20 a
+    // propósito: las filas de chips que se desplazan usan marginHorizontal -20
+    // y así llegan justo al borde de la tarjeta.
+    section: {
+      paddingHorizontal: 20,
+      paddingVertical: 16,
+      gap: 10,
+      marginBottom: 12,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.glassStrong,
+      overflow: 'hidden',
+    },
 
     // Amount hero
     amountSection: {
@@ -1100,8 +1171,14 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       alignItems: 'flex-end',
       gap: 8,
       paddingHorizontal: 20,
-      paddingTop: 48,
-      paddingBottom: 20,
+      paddingTop: 28,
+      paddingBottom: 16,
+      marginTop: 20,
+      marginBottom: 12,
+      borderRadius: 26,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.glassStrong,
     },
     currencySymbol: { fontSize: 22, fontFamily: FontFamily.medium, paddingBottom: 22 },
     amountInput: {
@@ -1220,11 +1297,13 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     frecuenciaLabel: { fontSize: 13, fontFamily: FontFamily.medium },
 
     // Save
+    // Botón de la versión de vidrio (pedido 2026-10-10, "con el brillo"):
+    // color del tipo apenas translúcido + borde claro, alineado con las tarjetas.
     saveBtn: {
-      marginHorizontal: 20,
-      marginTop: 20,
+      marginTop: 8,
       paddingVertical: 16,
-      borderRadius: 4,
+      borderRadius: 16,
+      borderWidth: 1,
       alignItems: 'center',
     },
     saveBtnLabel: { fontSize: 16, fontFamily: FontFamily.semiBold, color: '#FAF7F2' },

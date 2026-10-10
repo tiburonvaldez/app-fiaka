@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 
 import { useRouter } from 'expo-router';
-import * as LocalAuthentication from 'expo-local-authentication';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Spinner } from '@/src/components/ui/Spinner';
@@ -23,17 +22,12 @@ import { Typography, Spacing, BorderRadius, Shadow, FontFamily } from '@/src/the
 export default function LoginScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { user, registrationSuccess, setRegistrationSuccess } = useAuthStore();
+  const { registrationSuccess, setRegistrationSuccess } = useAuthStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
-  const [biometricAvailable, setBiometricAvailable] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-
-  useEffect(() => {
-    checkBiometric();
-  }, []);
 
   useEffect(() => {
     if (!registrationSuccess) return;
@@ -46,12 +40,6 @@ export default function LoginScreen() {
     const t = setTimeout(() => setAuthError(null), 5000);
     return () => clearTimeout(t);
   }, [authError]);
-
-  async function checkBiometric() {
-    const hasHardware = await LocalAuthentication.hasHardwareAsync();
-    const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-    setBiometricAvailable(hasHardware && isEnrolled && (user?.biometrico_activo ?? false));
-  }
 
   async function handleLogin() {
     const result = LoginSchema.safeParse({ email, password });
@@ -82,12 +70,7 @@ export default function LoginScreen() {
     }
   }
 
-  async function handleBiometric() {
-    const success = await AuthService.authenticateWithBiometrics();
-    if (!success) {
-      setAuthError('No se pudo verificar tu identidad');
-    }
-  }
+
 
   const s = styles(colors);
 
@@ -204,18 +187,8 @@ export default function LoginScreen() {
         )}
       </Pressable>
 
-      {/* Biométrico */}
-      {biometricAvailable && (
-        <Pressable
-          style={({ pressed }) => [s.btnSocial, { borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.85 }]}
-          onPress={handleBiometric}
-        >
-          <Ionicons name="finger-print" size={22} color={colors.textPrimary} />
-          <Text style={s.socialText}>
-            Usar huella / Face ID
-          </Text>
-        </Pressable>
-      )}
+      {/* La huella ya no va acá: desbloquea la app con la sesión abierta
+          (BiometricLock en el layout raíz), no reemplaza la contraseña. */}
 
       {/* Footer */}
       <View style={s.footer}>

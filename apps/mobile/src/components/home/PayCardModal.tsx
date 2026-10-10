@@ -9,6 +9,8 @@ import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { FontFamily } from '@/src/theme';
 import { notifyError, notifySuccess } from '@/src/utils/notify';
+import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
+import { Toast } from '@/src/components/ui/Toast';
 
 function todayISO() {
   const d = new Date();
@@ -89,7 +91,8 @@ export function PayCardModal({
 
   return (
     <Modal visible={!!card} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={[s.backdrop, { backgroundColor: colors.overlay }]} onPress={onClose}>
+      <KeyboardPaddingView style={{ flex: 1, backgroundColor: colors.overlay }}>
+      <Pressable style={s.backdrop} onPress={onClose}>
         <Pressable style={[s.sheet, { backgroundColor: colors.surface }]} onPress={() => {}}>
           <Text style={[s.title, { color: colors.textPrimary }]}>Resumen de {card?.nombre}</Text>
           <Text style={[s.body, { color: colors.textSecondary }]}>
@@ -143,6 +146,9 @@ export function PayCardModal({
           ) : null}
         </Pressable>
       </Pressable>
+      </KeyboardPaddingView>
+      {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+      <Toast />
     </Modal>
   );
 }

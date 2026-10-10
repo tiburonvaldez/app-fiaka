@@ -42,6 +42,8 @@ export default function CardDetailScreen() {
   const [card, setCard] = useState<PaymentMethod | null>(null);
   const [plans, setPlans] = useState<InstallmentPlanRow[]>([]);
   const [monthTotal, setMonthTotal] = useState(0);
+  // Fecha de vencimiento del próximo resumen con algo a pagar (null = nada pendiente).
+  const [nextDue, setNextDue] = useState<string | null>(null);
   const [pendingDebt, setPendingDebt] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<InstallmentPlanRow | null>(null);
@@ -59,11 +61,12 @@ export default function CardDetailScreen() {
 
       const [planes, total, deuda] = await Promise.all([
         InstallmentsService.getForCard(id),
-        InstallmentsService.getMonthTotalForCard(id, now.getFullYear(), now.getMonth() + 1),
+        InstallmentsService.getNextStatementTotal(id, todayISO()),
         InstallmentsService.getPendingDebt(id, todayISO()),
       ]);
       setPlans(planes);
-      setMonthTotal(total);
+      setMonthTotal(total.total);
+      setNextDue(total.fecha);
       setPendingDebt(deuda);
     } catch {
       notifyError('No se pudo cargar la tarjeta');
@@ -137,10 +140,14 @@ export default function CardDetailScreen() {
 
         {/* Resumen del mes */}
         <View style={[s.box, { borderColor: colors.border }]}>
-          <Text style={[s.boxLabel, { color: colors.textTertiary }]}>A PAGAR EN {MONTHS[now.getMonth()]!.toUpperCase()}</Text>
+          <Text style={[s.boxLabel, { color: colors.textTertiary }]}>
+            PRÓXIMO RESUMEN{nextDue ? ` · ${MONTHS[Number(nextDue.slice(5, 7)) - 1]!.toUpperCase()}` : ''}
+          </Text>
           <Text style={[s.boxAmount, { color: colors.textPrimary }]}>{formatCurrency(monthTotal, currency)}</Text>
           <Text style={[Typography.caption, { color: colors.textTertiary, marginTop: 4 }]}>
-            Suma de las cuotas y consumos que caen en este resumen
+            {nextDue
+              ? `Vence el ${Number(nextDue.slice(8, 10))} de ${MONTHS[Number(nextDue.slice(5, 7)) - 1]!.toLowerCase()} · cuotas y consumos de ese resumen`
+              : 'No tenés nada por pagar con esta tarjeta'}
           </Text>
         </View>
 
@@ -232,7 +239,7 @@ export default function CardDetailScreen() {
                 </View>
 
                 <Text style={[Typography.caption, { color: colors.textTertiary }]}>
-                  {`Total ${formatCurrency(totalPagado, currency)} · desde ${plan.primera_cuota_fecha.slice(0, 7)}`}
+                  {`Total ${formatCurrency(totalPagado, currency)} · desde ${MONTHS[Number(plan.primera_cuota_fecha.slice(5, 7)) - 1]!.slice(0, 3)} ${plan.primera_cuota_fecha.slice(0, 4)}`}
                 </Text>
               </Pressable>
             );

@@ -376,7 +376,7 @@ export const TransactionsService = {
   async getHouseholdRecent(householdId: string, limit = 5) {
     const { data, error } = await supabase
       .from('transactions')
-      .select('id, tipo, monto, moneda, descripcion, fecha, installment_plan_id, cuota_numero, categories(nombre, icono, color)')
+      .select('id, tipo, monto, moneda, descripcion, fecha, created_at, installment_plan_id, cuota_numero, categories(nombre, icono, color), installment_plans(cantidad_cuotas)')
       .eq('household_id', householdId)
       .is('deleted_at', null)
       .order('created_at', { ascending: false })

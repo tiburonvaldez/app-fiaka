@@ -10,7 +10,7 @@ import type { PaymentMethod } from '@fiaka/shared';
 
 import { supabase } from '@/src/services/supabase';
 import { InstallmentsService, type InstallmentPlanRow } from '@/src/services/installments.service';
-import { Spinner } from '@/src/components/ui/Spinner';
+import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 import { CreditCardFace, CARD_ASPECT_RATIO } from '@/src/components/ui/CreditCardFace';
 import { useAuthStore } from '@/src/stores/auth.store';
@@ -18,6 +18,7 @@ import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, FontFamily, Shadow } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
 import { bankById } from '@/src/constants/banks';
+import { BackLabel } from '@/src/components/ui/BackLabel';
 
 const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 
@@ -41,6 +42,8 @@ export default function CardDetailScreen() {
   const [card, setCard] = useState<PaymentMethod | null>(null);
   const [plans, setPlans] = useState<InstallmentPlanRow[]>([]);
   const [monthTotal, setMonthTotal] = useState(0);
+  // Fecha de vencimiento del próximo resumen con algo a pagar (null = nada pendiente).
+  const [nextDue, setNextDue] = useState<string | null>(null);
   const [pendingDebt, setPendingDebt] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<InstallmentPlanRow | null>(null);
@@ -58,11 +61,12 @@ export default function CardDetailScreen() {
 
       const [planes, total, deuda] = await Promise.all([
         InstallmentsService.getForCard(id),
-        InstallmentsService.getMonthTotalForCard(id, now.getFullYear(), now.getMonth() + 1),
+        InstallmentsService.getNextStatementTotal(id, todayISO()),
         InstallmentsService.getPendingDebt(id, todayISO()),
       ]);
       setPlans(planes);
-      setMonthTotal(total);
+      setMonthTotal(total.total);
+      setNextDue(total.fecha);
       setPendingDebt(deuda);
     } catch {
       notifyError('No se pudo cargar la tarjeta');
@@ -92,7 +96,7 @@ export default function CardDetailScreen() {
   if (isLoading) {
     return (
       <View style={[s.container, { alignItems: 'center', justifyContent: 'center' }]}>
-        <Spinner color={colors.primary} />
+        <ScreenLoader />
       </View>
     );
   }
@@ -109,7 +113,7 @@ export default function CardDetailScreen() {
     <View style={s.container}>
       <View style={[s.header, { paddingTop: insets.top + 48 }]}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Text style={{ fontSize: 16, color: colors.primary }}>← Volver</Text>
+          <BackLabel />
         </Pressable>
         <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>Tarjeta</Text>
         <View style={{ width: 70 }} />
@@ -117,7 +121,7 @@ export default function CardDetailScreen() {
 
       <ScrollView contentContainerStyle={s.content}>
         {/* Tarjeta con el color del banco */}
-        <CreditCardFace bank={bank} marca={card.marca} accent={accent} nombre={card.nombre} style={s.card}>
+        <CreditCardFace bank={bank} marca={card.marca} accent={accent} nombre={card.nombre} style={s.card} showDigits>
           <View style={s.cardFooter}>
             {card.dia_cierre != null && (
               <View>
@@ -136,10 +140,14 @@ export default function CardDetailScreen() {
 
         {/* Resumen del mes */}
         <View style={[s.box, { borderColor: colors.border }]}>
-          <Text style={[s.boxLabel, { color: colors.textTertiary }]}>A PAGAR EN {MONTHS[now.getMonth()]!.toUpperCase()}</Text>
+          <Text style={[s.boxLabel, { color: colors.textTertiary }]}>
+            PRÓXIMO RESUMEN{nextDue ? ` · ${MONTHS[Number(nextDue.slice(5, 7)) - 1]!.toUpperCase()}` : ''}
+          </Text>
           <Text style={[s.boxAmount, { color: colors.textPrimary }]}>{formatCurrency(monthTotal, currency)}</Text>
           <Text style={[Typography.caption, { color: colors.textTertiary, marginTop: 4 }]}>
-            Suma de las cuotas y consumos que caen en este resumen
+            {nextDue
+              ? `Vence el ${Number(nextDue.slice(8, 10))} de ${MONTHS[Number(nextDue.slice(5, 7)) - 1]!.toLowerCase()} · cuotas y consumos de ese resumen`
+              : 'No tenés nada por pagar con esta tarjeta'}
           </Text>
         </View>
 
@@ -165,9 +173,12 @@ export default function CardDetailScreen() {
                 </Text>
               </View>
               {enAlerta && (
-                <Text style={[Typography.caption, { color: colors.error, marginTop: 4 }]}>
-                  ⚠️ Superaste el {alertaPct}% que configuraste
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
+                  <Ionicons name="warning-outline" size={13} color={colors.error} />
+                  <Text style={[Typography.caption, { color: colors.error }]}>
+                    Superaste el {alertaPct}% que configuraste
+                  </Text>
+                </View>
               )}
             </View>
           )}
@@ -189,8 +200,6 @@ export default function CardDetailScreen() {
               Number(plan.monto_total),
               plan.sin_interes,
               plan.monto_final != null ? Number(plan.monto_final) : null,
-              plan.tasa_cft != null ? Number(plan.tasa_cft) : null,
-              plan.cantidad_cuotas,
             );
             const totalPagado = plan.sin_interes || plan.monto_final == null
               ? Number(plan.monto_total)
@@ -227,15 +236,10 @@ export default function CardDetailScreen() {
                       +{recargo.toFixed(0)}% sobre el precio de lista
                     </Text>
                   )}
-                  {plan.tasa_cft != null && (
-                    <Text style={[Typography.caption, { color: colors.textTertiary }]}>
-                      CFT {Number(plan.tasa_cft).toFixed(1)}%
-                    </Text>
-                  )}
                 </View>
 
                 <Text style={[Typography.caption, { color: colors.textTertiary }]}>
-                  {`Total ${formatCurrency(totalPagado, currency)} · desde ${plan.primera_cuota_fecha.slice(0, 7)}`}
+                  {`Total ${formatCurrency(totalPagado, currency)} · desde ${MONTHS[Number(plan.primera_cuota_fecha.slice(5, 7)) - 1]!.slice(0, 3)} ${plan.primera_cuota_fecha.slice(0, 4)}`}
                 </Text>
               </Pressable>
             );
@@ -272,25 +276,25 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     content: { padding: Spacing[4], gap: Spacing[4], paddingBottom: 60 },
 
     card: {
-      borderRadius: BorderRadius['2xl'],
+      borderRadius: 22,
       padding: Spacing[5],
       minHeight: HERO_CARD_HEIGHT,
       justifyContent: 'space-between',
       ...Shadow.lg,
     },
     cardFooter: { flexDirection: 'row', gap: Spacing[6], marginTop: Spacing[4] },
-    cardLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 10, fontFamily: FontFamily.medium, letterSpacing: 0.8 },
-    cardValue: { color: '#fff', fontSize: 15, fontFamily: FontFamily.semiBold },
+    cardLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 13, fontFamily: FontFamily.semiBold, letterSpacing: 0.8 },
+    cardValue: { color: '#fff', fontSize: 17, fontFamily: FontFamily.bold },
 
     box: { borderWidth: 0.5, borderRadius: BorderRadius.lg, padding: Spacing[4], backgroundColor: colors.surface },
-    boxLabel: { fontSize: 10, fontFamily: FontFamily.semiBold, letterSpacing: 1.1 },
+    boxLabel: { fontSize: 12, fontFamily: FontFamily.semiBold, letterSpacing: 1.1 },
     boxAmount: { fontSize: 28, fontFamily: FontFamily.bold, letterSpacing: -0.5, marginTop: 4 },
 
     track: { height: 6, borderRadius: 3, overflow: 'hidden' },
     fill: { height: '100%', borderRadius: 3 },
     limitRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
 
-    sectionTitle: { fontSize: 10, fontFamily: FontFamily.semiBold, letterSpacing: 1.2, marginTop: Spacing[2] },
+    sectionTitle: { fontSize: 12, fontFamily: FontFamily.semiBold, letterSpacing: 1.2, marginTop: Spacing[2] },
 
     empty: { borderWidth: 0.5, borderRadius: BorderRadius.lg, padding: Spacing[6], alignItems: 'center', gap: Spacing[2] },
 

@@ -22,6 +22,8 @@ import { useTheme } from '@/src/hooks/useTheme';
 import { useSettingsStore } from '@/src/stores/settings.store';
 import { SplashAnimation } from '@/src/components/ui/SplashAnimation';
 import { Toast } from '@/src/components/ui/Toast';
+import { BiometricLock } from '@/src/components/ui/BiometricLock';
+import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
 
 try { LogBox.ignoreAllLogs(true); } catch (_e) {}
 
@@ -87,6 +89,9 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
+      {/* Con edge-to-edge Android ya no achica la ventana con el teclado:
+          esto lo hace a mano para todas las pantallas (ver KeyboardPaddingView). */}
+      <KeyboardPaddingView style={styles.root}>
       <Stack
         screenOptions={{
           headerShown: false,
@@ -107,6 +112,11 @@ export default function RootLayout() {
           options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
         />
       </Stack>
+      </KeyboardPaddingView>
+
+      {/* Bloqueo con huella (si está activada en Perfil) — debajo del splash,
+          así la animación de entrada termina mostrando el bloqueo. */}
+      <BiometricLock />
 
       {/* Custom animated splash — renders on top until dismissed */}
       {showCustomSplash && appReady && (

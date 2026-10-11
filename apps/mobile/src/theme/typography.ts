@@ -11,10 +11,10 @@ export const FontFamily = {
 } as const;
 
 export const FontSize = {
-  xs: 12,
-  sm: 14,
-  md: 15,
-  lg: 17,
+  xs: 13,
+  sm: 15,
+  md: 16,
+  lg: 18,
   xl: 20,
   '2xl': 24,
   '3xl': 30,

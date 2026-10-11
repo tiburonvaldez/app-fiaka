@@ -6,6 +6,10 @@ export type Household = {
   admin_user_id: string;
   codigo_invitacion: string;
   link_invitacion: string;
+  /** Opcional, hasta 280 caracteres. */
+  descripcion: string | null;
+  /** Ruta en el bucket privado `household-photos` (no una URL: se firma al mostrarla). */
+  foto_path: string | null;
   created_at: string;
 };
 

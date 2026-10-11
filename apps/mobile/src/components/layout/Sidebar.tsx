@@ -16,6 +16,7 @@ import { useHouseholdStore } from '@/src/stores/household.store';
 import { useThemeStore } from '@/src/stores/theme.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { FontFamily, Spacing } from '@/src/theme';
+import { UserAvatar } from '@/src/components/ui/UserAvatar';
 
 export const SIDEBAR_WIDTH = 280;
 
@@ -47,12 +48,8 @@ const NAV_SECTIONS: NavSection[] = [
       { route: '/(tabs)/papelera', label: 'Papelera', icon: 'trash-outline'  },
     ],
   },
-  {
-    title: 'HERRAMIENTAS',
-    items: [
-      { route: '/(tabs)/historial', label: 'Búsqueda IA', icon: 'color-wand-outline' },
-    ],
-  },
+  // "Búsqueda IA" (/(tabs)/historial) se sacó del menú a pedido del usuario
+  // (2026-10-09). La pantalla sigue existiendo pero no tiene acceso.
 ];
 
 type Props = {
@@ -112,11 +109,15 @@ export function Sidebar({ isOpen, onClose }: Props) {
 
         {/* ── User header ──────────────────────────────────────────────── */}
         <View style={s.header}>
-          <View style={[s.avatar, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-            <Text style={[s.avatarInitial, { color: colors.textPrimary }]}>
-              {user?.nombre.charAt(0).toUpperCase() ?? '?'}
-            </Text>
-          </View>
+          <UserAvatar
+            path={user?.avatar_url}
+            name={user?.nombre}
+            size={36}
+            radius={4}
+            bg={colors.surface}
+            letterColor={colors.textPrimary}
+            style={[s.avatar, { borderColor: colors.border }]}
+          />
           <View style={{ flex: 1 }}>
             <Text style={[s.userName, { color: colors.textPrimary }]} numberOfLines={1}>
               {user?.nombre ?? 'Usuario'}
@@ -249,7 +250,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors'], topInset: number)
 
     // Overline
     overline: {
-      fontSize: 10,
+      fontSize: 12,
       fontFamily: FontFamily.semiBold,
       letterSpacing: 1.2,
       marginBottom: Spacing[2],

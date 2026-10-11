@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Dimensions,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,9 +11,11 @@ import {
 
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { setStatusBarStyle } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
-  interpolate,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
@@ -25,27 +26,119 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
-import { formatCurrency, parseYMD } from '@fiaka/shared';
+import { formatCurrency, parseYMD, resolveCategoryIcon, iconContrastColor } from '@fiaka/shared';
 
-import { TransactionsService, type LocalTransaction } from '@/src/services/transactions.service';
+import { TransactionsService } from '@/src/services/transactions.service';
 import { BudgetService, type BudgetRow } from '@/src/services/budget.service';
 import { PaymentMethodService } from '@/src/services/payment-method.service';
+import { AccountsService, type AccountBalance } from '@/src/services/accounts.service';
 import { InstallmentsService } from '@/src/services/installments.service';
+import { GoalService, type GoalRow } from '@/src/services/goal.service';
+import { HouseholdService } from '@/src/services/household.service';
+import { AccountsHeader, type AccountHero, type AccountTab } from '@/src/components/home/AccountsHeader';
+import { AccountRows, SectionTitle, type AccountRowItem } from '@/src/components/home/HomeSections';
+import { AdjustBalanceModal } from '@/src/components/home/AdjustBalanceModal';
+import { PayCardModal } from '@/src/components/home/PayCardModal';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useSidebarStore } from '@/src/stores/sidebar.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { useHaptics } from '@/src/hooks/useHaptics';
-import { FontFamily, Shadow } from '@/src/theme';
+import { FontFamily, Shadow, Spacing } from '@/src/theme';
 import { registerSwipeExclusionZone, unregisterSwipeExclusionZone } from '@/src/utils/swipeExclusionZones';
 import { DonutChart, DONUT_COLORS } from '@/src/components/ui/DonutChart';
 import { CreditCardFace, CARD_ASPECT_RATIO } from '@/src/components/ui/CreditCardFace';
+import { PendingRecurrentsSection } from '@/src/components/recurring/PendingRecurrentsSection';
 import { bankById } from '@/src/constants/banks';
 import type { PaymentMethod } from '@fiaka/shared';
 
 function todayISO() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// ─── Pestañas de cuentas (ver spec en CLAUDE.md) ─────────────────────────────
+
+// 'bancos' junta cuentas (débito, transferencia, billeteras) y tarjetas de crédito:
+// tenerlas en dos pestañas separadas resultaba repetitivo. 'reservas' se muestra como "Ahorros".
+type TabId = 'total' | 'efectivo' | 'bancos' | 'reservas' | 'hogar' | 'personas';
+
+const PERSONAL_TABS: AccountTab[] = [
+  { id: 'total', label: 'Total' },
+  { id: 'efectivo', label: 'Efectivo' },
+  { id: 'bancos', label: 'Bancos' },
+  { id: 'reservas', label: 'Ahorros' },
+];
+
+// El hogar no tiene cuentas propias (los métodos de pago son de cada persona),
+// así que en modo Hogar se muestra lo gastado en el mes en vez de saldos.
+const HOUSEHOLD_TABS: AccountTab[] = [
+  { id: 'hogar', label: 'Este mes' },
+  { id: 'personas', label: 'Por persona' },
+];
+
+/** Tipos de método que son "cuentas" dentro de la pestaña Bancos (las tarjetas también van ahí). */
+const CUENTA_TIPOS = new Set(['debito', 'transferencia', 'billetera_virtual', 'otro']);
+
+const CONSEJOS = [
+  'Registrá cada movimiento para ver tus patrones de gasto.',
+  'Cargá los gastos en el momento: a fin de mes nadie se acuerda del café de la semana pasada.',
+  'Ponele un presupuesto a la categoría donde más gastás y mirá cómo cambia el mes.',
+  'Si comprás en cuotas, mirá cuánto vas a pagar el mes que viene antes de sumar otra.',
+  'Revisá tus recurrentes una vez por mes: suscripciones que ya no usás suman.',
+  'Separá un monto apenas cobrás y mandalo a un objetivo de ahorro.',
+  'Compará este mes con el anterior: los cambios chicos se notan rápido.',
+  'Si compartís gastos, cargalos en el Hogar y evitás las cuentas al final.',
+];
+
+const HIDE_BALANCES_KEY = 'fiaka_hide_balances';
+const HIDDEN = '••••';
+
+type RecentTx = {
+  id: string;
+  tipo: 'ingreso' | 'egreso';
+  monto: number;
+  fecha: string;
+  created_at: string;
+  descripcion: string | null;
+  categoria_id: string;
+  payment_method_id: string;
+  cuota_numero: number | null;
+  categories: { nombre: string; icono: string; color: string } | null;
+  payment_methods: { nombre: string } | null;
+  installment_plans: { cantidad_cuotas: number } | null;
+};
+
+function sumBy<T>(rows: T[], f: (r: T) => number | null | undefined): number {
+  return rows.reduce((t, r) => t + (f(r) ?? 0), 0);
+}
+
+function longDate(iso: string) {
+  return parseYMD(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
+}
+
+function shortDate(iso: string) {
+  return parseYMD(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+}
+
+/**
+ * Fecha de un movimiento en "Últimos movimientos". Una compra en cuotas
+ * aparece una sola vez (su primera cuota), pero esa cuota tiene fecha de
+ * VENCIMIENTO (ej. "5 nov"): se veía como un movimiento del futuro. Se muestra
+ * el día en que se cargó la compra y "cuota 1/6".
+ */
+function recentDateLabel(tx: {
+  fecha: string;
+  created_at?: string | null;
+  cuota_numero?: number | null;
+  installment_plans?: { cantidad_cuotas: number } | { cantidad_cuotas: number }[] | null;
+}): string {
+  const plan = Array.isArray(tx.installment_plans) ? tx.installment_plans[0] : tx.installment_plans;
+  if (plan && tx.cuota_numero && tx.created_at) {
+    const loaded = new Date(tx.created_at).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+    return `${loaded} · cuota ${tx.cuota_numero}/${plan.cantidad_cuotas}`;
+  }
+  return shortDate(tx.fecha);
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -123,6 +216,28 @@ function InsightDot({ active, activeColor, inactiveColor }: { active: boolean; a
   return <Animated.View style={[{ height: 5, borderRadius: 2.5 }, style]} />;
 }
 
+// Indicador de la última posición del carrusel de tarjetas (la de "agregar")
+// — un "+" chiquito en vez de un puntito, así se distingue de las tarjetas reales.
+// Indicador de la última posición del carrusel de tarjetas (la de "agregar")
+// — un "+" chiquito en vez de un puntito, así se distingue de las tarjetas reales.
+function AddCardDot({ active, activeColor, inactiveColor }: { active: boolean; activeColor: string; inactiveColor: string }) {
+  const scale = useSharedValue(active ? 1 : 0.8);
+
+  useEffect(() => {
+    scale.value = withTiming(active ? 1 : 0.8, { duration: 150 });
+  }, [active]);
+
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
+  return (
+    // Tamaño de ícono siempre fijo: si cambia entre estados, empuja el resto
+    // de la fila de puntos (el layout se corre). Solo cambian ícono y color.
+    <Animated.View style={style}>
+      <Ionicons name={active ? 'add-circle' : 'add-outline'} size={13} color={active ? activeColor : inactiveColor} />
+    </Animated.View>
+  );
+}
+
 const DONUT_SIZE = 132;
 
 function DonutCard({ title, data, progress, colors, s, emptyMessage, statLabel, statValue, style }: {
@@ -159,8 +274,13 @@ function DonutCard({ title, data, progress, colors, s, emptyMessage, statLabel, 
                 return (
                   <View key={c.nombre + i} style={s.donutLegendRow}>
                     <View style={[s.legendDot, { backgroundColor: c.color ?? DONUT_COLORS[i % DONUT_COLORS.length] }]} />
+                    <Ionicons
+                      name={resolveCategoryIcon(c.icono)}
+                      size={13}
+                      color={iconContrastColor(c.color ?? DONUT_COLORS[i % DONUT_COLORS.length])}
+                    />
                     <Text style={[s.donutLegendLabel, { color: colors.textPrimary }]} numberOfLines={1}>
-                      {c.icono} {c.nombre}
+                      {c.nombre}
                     </Text>
                     <Text style={[s.donutLegendPct, { color: colors.textTertiary }]}>{pct}%</Text>
                   </View>
@@ -184,66 +304,70 @@ function DonutCard({ title, data, progress, colors, s, emptyMessage, statLabel, 
 // ─── Screen ──────────────────────────────────────────────────────────────────
 
 export default function HomeScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const router = useRouter();
   const haptics = useHaptics();
+  const insets = useSafeAreaInsets();
   const { user } = useAuthStore();
   const { currentHousehold, isHouseholdContext, setHouseholdContext } = useHouseholdStore();
   const openSidebar = useSidebarStore(s => s.open);
   const sidebarOpen = useSidebarStore(s => s.isOpen);
 
-  // Progreso 0→1 de la animación hamburguesa → X, según el sidebar esté
-  // cerrado o abierto (el sidebar puede cerrarse desde su propio overlay,
-  // no solo desde este botón, así que reacciona al store en vez de a un
-  // toggle local).
-  const menuProgress = useSharedValue(0);
-  useEffect(() => {
-    menuProgress.value = withTiming(sidebarOpen ? 1 : 0, { duration: 220 });
-  }, [sidebarOpen]);
-
-  const menuLineTopStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: interpolate(menuProgress.value, [0, 1], [0, 8]) },
-      { rotate: `${interpolate(menuProgress.value, [0, 1], [0, 45])}deg` },
-    ],
-  }));
-  const menuLineMiddleStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(menuProgress.value, [0, 1], [1, 0]),
-    width: interpolate(menuProgress.value, [0, 1], [17, 0]),
-  }));
-  const menuLineBottomStyle = useAnimatedStyle(() => ({
-    width: interpolate(menuProgress.value, [0, 1], [12, 24]),
-    transform: [
-      { translateY: interpolate(menuProgress.value, [0, 1], [0, -8]) },
-      { rotate: `${interpolate(menuProgress.value, [0, 1], [0, -45])}deg` },
-    ],
-  }));
-
   const [summary, setSummary] = useState<MonthSummary>({ totalIngresos: 0, totalEgresos: 0, balance: 0 });
   const [prevSummary, setPrevSummary] = useState<MonthSummary>({ totalIngresos: 0, totalEgresos: 0, balance: 0 });
   const [categoryBreakdown, setCategoryBreakdown] = useState<CategorySlice[]>([]);
   const [incomeCategoryBreakdown, setIncomeCategoryBreakdown] = useState<CategorySlice[]>([]);
-  const [recentTxs, setRecentTxs] = useState<LocalTransaction[]>([]);
   const [budgets, setBudgets] = useState<BudgetRow[]>([]);
-  const [cards, setCards] = useState<{ card: PaymentMethod; total: number; fecha: string | null }[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [displayBalance, setDisplayBalance] = useState(0);
   const [insightIndex, setInsightIndex] = useState(0);
   const [chartIndex, setChartIndex] = useState(0);
-  const [cardIndex, setCardIndex] = useState(0);
 
-  const prevBalanceRef = useRef(0);
+  // ── Cuentas ───────────────────────────────────────────────────────────────
+  const [balances, setBalances] = useState<AccountBalance[]>([]);
+  const [cards, setCards] = useState<{ card: PaymentMethod; total: number; fecha: string | null }[]>([]);
+  const [cardIndex, setCardIndex] = useState(0);
+  const [goals, setGoals] = useState<GoalRow[]>([]);
+  // Ahorro sin objetivo (gastos en la categoría Ahorro a secas).
+  const [generalSaved, setGeneralSaved] = useState(0);
+  const [memberSpend, setMemberSpend] = useState<{ user_id: string; nombre: string; total: number }[]>([]);
+  const [recentTxs, setRecentTxs] = useState<RecentTx[]>([]);
+  const [activeTab, setActiveTab] = useState<TabId>(isHouseholdContext ? 'hogar' : 'total');
+  const [hidden, setHidden] = useState(false);
+  const [adjustTarget, setAdjustTarget] = useState<{ id: string; nombre: string; saldo: number } | null>(null);
+  const [payCard, setPayCard] = useState<AccountBalance | null>(null);
+
+  const scrollRef = useRef<ScrollView>(null);
   const insightZoneRef = useRef<View>(null);
   const chartZoneRef = useRef<View>(null);
+  const tabsZoneRef = useRef<View>(null);
   const cardZoneRef = useRef<View>(null);
+  const cardScrollRef = useRef<ScrollView>(null);
   const donutProgress = useSharedValue(0);
   const incomeDonutProgress = useSharedValue(0);
   const contextSwitchOpacity = useSharedValue(1);
+
+  // El encabezado es verde de borde a borde, así que la barra de estado va en blanco.
+  useFocusEffect(useCallback(() => {
+    setStatusBarStyle('light');
+    return () => setStatusBarStyle(isDark ? 'light' : 'dark');
+  }, [isDark]));
+
+  useEffect(() => {
+    AsyncStorage.getItem(HIDE_BALANCES_KEY).then((v) => setHidden(v === '1')).catch(() => {});
+  }, []);
+
+  function toggleHidden() {
+    setHidden((h) => {
+      AsyncStorage.setItem(HIDE_BALANCES_KEY, h ? '0' : '1').catch(() => {});
+      return !h;
+    });
+  }
 
   useEffect(() => {
     return () => {
       unregisterSwipeExclusionZone('home-insights');
       unregisterSwipeExclusionZone('home-chart-slider');
+      unregisterSwipeExclusionZone('home-account-tabs');
       unregisterSwipeExclusionZone('home-cards-slider');
     };
   }, []);
@@ -260,6 +384,9 @@ export default function HomeScreen() {
     chartZoneRef.current?.measureInWindow((x, y, width, height) => {
       registerSwipeExclusionZone('home-chart-slider', { x, y, width, height });
     });
+    tabsZoneRef.current?.measureInWindow((x, y, width, height) => {
+      registerSwipeExclusionZone('home-account-tabs', { x, y, width, height });
+    });
     cardZoneRef.current?.measureInWindow((x, y, width, height) => {
       registerSwipeExclusionZone('home-cards-slider', { x, y, width, height });
     });
@@ -274,6 +401,8 @@ export default function HomeScreen() {
 
   const isFirstContextRender = useRef(true);
   useEffect(() => {
+    // Al cambiar Personal ↔ Hogar cambian las pestañas: arrancar por la primera.
+    setActiveTab(isHouseholdContext ? 'hogar' : 'total');
     if (isFirstContextRender.current) { isFirstContextRender.current = false; return; }
     contextSwitchOpacity.value = withSequence(
       withTiming(0.35, { duration: 130 }),
@@ -289,14 +418,14 @@ export default function HomeScreen() {
   const prevMonthYear = curMonth === 1 ? curYear - 1 : curYear;
   const prevMonthNum = curMonth === 1 ? 12 : curMonth - 1;
   const monthLabel = MONTHS[now.getMonth()] ?? '';
+  const useHousehold = isHouseholdContext && !!currentHousehold?.id;
 
   async function loadData() {
     if (!user) return;
     const householdId = currentHousehold?.id;
-    const useHousehold = isHouseholdContext && !!householdId;
     try {
-      const [[cur, prev], recent, breakdown, incomeBreakdown] = await Promise.all([
-        useHousehold
+      const [[cur, prev], breakdown, incomeBreakdown] = await Promise.all([
+        useHousehold && householdId
           ? Promise.all([
               TransactionsService.getHouseholdMonthSummary(householdId, curYear, curMonth),
               TransactionsService.getHouseholdMonthSummary(householdId, prevMonthYear, prevMonthNum),
@@ -305,20 +434,16 @@ export default function HomeScreen() {
               TransactionsService.getMonthSummary(user.id, curYear, curMonth),
               TransactionsService.getMonthSummary(user.id, prevMonthYear, prevMonthNum),
             ]),
-        useHousehold
-          ? TransactionsService.getHouseholdRecent(householdId, 5)
-          : TransactionsService.getRecent(user.id, 5),
-        useHousehold
+        useHousehold && householdId
           ? TransactionsService.getHouseholdCategoryBreakdown(householdId, curYear, curMonth, 'egreso')
           : TransactionsService.getCategoryBreakdown(user.id, curYear, curMonth, 'egreso'),
-        useHousehold
+        useHousehold && householdId
           ? TransactionsService.getHouseholdCategoryBreakdown(householdId, curYear, curMonth, 'ingreso')
           : TransactionsService.getCategoryBreakdown(user.id, curYear, curMonth, 'ingreso'),
       ]);
 
       setSummary(cur);
       setPrevSummary(prev);
-      setRecentTxs(recent as LocalTransaction[]);
       setCategoryBreakdown(breakdown);
       setIncomeCategoryBreakdown(incomeBreakdown);
 
@@ -328,15 +453,27 @@ export default function HomeScreen() {
       incomeDonutProgress.value = withDelay(200, withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) }));
     } catch { /* silent */ }
 
-    // Budget bars — household-level, independent fetch
-    if (currentHousehold?.id) {
-      try {
-        const bs = await BudgetService.getForHousehold(currentHousehold.id);
-        setBudgets(bs.sort((a, b) => b.porcentaje - a.porcentaje).slice(0, 3));
-      } catch { /* silent — section just hides */ }
-    } else {
-      setBudgets([]);
-    }
+    // Saldos, tarjetas y objetivos — siempre personales (los métodos de pago
+    // son de cada persona), así que no dependen del contexto Hogar.
+    try {
+      const [rows, userGoals, general] = await Promise.all([
+        AccountsService.getBalances(),
+        GoalService.getForUser(user.id).catch(() => [] as GoalRow[]),
+        GoalService.getGeneralSaved(user.id).catch(() => 0),
+      ]);
+      setBalances(rows);
+      setGoals(userGoals);
+      setGeneralSaved(general);
+    } catch { /* silent — la tarjeta muestra $0 */ }
+
+    // Últimos movimientos — como antes del rediseño: los 5 más recientes del
+    // contexto (Personal u Hogar), sin filtrar por pestaña.
+    try {
+      const recent = useHousehold && householdId
+        ? await TransactionsService.getHouseholdRecent(householdId, 5)
+        : await TransactionsService.getRecent(user.id, 5);
+      setRecentTxs(recent as unknown as RecentTx[]);
+    } catch { /* silent */ }
 
     // Tarjetas de crédito — siempre personales, independiente del contexto Hogar
     try {
@@ -358,25 +495,32 @@ export default function HomeScreen() {
         setCards(withTotals);
       }
     } catch { /* silent — la sección simplemente se oculta */ }
-  }
 
-  // Counter animation for balance
-  useEffect(() => {
-    const target = summary.balance;
-    if (target === prevBalanceRef.current) return;
-    const start = prevBalanceRef.current;
-    prevBalanceRef.current = target;
-    const steps = 28;
-    let step = 0;
-    const timer = setInterval(() => {
-      step++;
-      const t = step / steps;
-      const eased = 1 - Math.pow(1 - t, 3);
-      setDisplayBalance(Math.round(start + (target - start) * eased));
-      if (step >= steps) { clearInterval(timer); setDisplayBalance(target); }
-    }, 14);
-    return () => clearInterval(timer);
-  }, [summary.balance]);
+    // Presupuestos — del hogar
+    if (householdId) {
+      try {
+        const bs = await BudgetService.getForHousehold(householdId);
+        setBudgets(bs.sort((a, b) => b.porcentaje - a.porcentaje).slice(0, 3));
+      } catch { /* silent — section just hides */ }
+    } else {
+      setBudgets([]);
+    }
+
+    // Gasto por persona — solo en modo Hogar
+    if (useHousehold && householdId) {
+      try {
+        const [spend, members] = await Promise.all([
+          TransactionsService.getHouseholdSpendByMember(householdId, curYear, curMonth),
+          HouseholdService.getMembers(householdId),
+        ]);
+        const names = new Map<string, string>();
+        for (const m of members as { user_id: string; users: { nombre: string } | null }[]) {
+          names.set(m.user_id, m.user_id === user.id ? 'Vos' : (m.users?.nombre?.split(' ')[0] ?? 'Miembro'));
+        }
+        setMemberSpend(spend.map((r) => ({ ...r, nombre: names.get(r.user_id) ?? 'Miembro' })));
+      } catch { setMemberSpend([]); }
+    }
+  }
 
   useEffect(() => { loadData(); }, [user, isHouseholdContext]);
   useFocusEffect(useCallback(() => { loadData(); }, [user, currentHousehold?.id, isHouseholdContext]));
@@ -387,7 +531,262 @@ export default function HomeScreen() {
     setRefreshing(false);
   }, [user, currentHousehold?.id, isHouseholdContext]);
 
+  // ── Cuentas por pestaña ───────────────────────────────────────────────────
+
+  const efectivoAccts = balances.filter((b) => b.tipo === 'efectivo');
+  const cuentaAccts = balances.filter((b) => CUENTA_TIPOS.has(b.tipo));
+  const cardAccts = balances.filter((b) => b.tipo === 'credito');
+  const liquidAccts = [...efectivoAccts, ...cuentaAccts];
+
   // ── Derived values ────────────────────────────────────────────────────────
+
+  const currency = user?.moneda_preferida ?? 'ARS';
+  const money = (n: number) => (hidden ? HIDDEN : formatCurrency(n, 'ARS'));
+
+  function goNew(tipo: 'ingreso' | 'egreso', metodo?: string) {
+    router.push(`/transaction/new?tipo=${tipo}${metodo ? `&metodo=${metodo}` : ''}` as Parameters<typeof router.push>[0]);
+  }
+  function go(path: string) {
+    router.push(path as Parameters<typeof router.push>[0]);
+  }
+  function showTab(tab: TabId) {
+    setActiveTab(tab);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }
+
+  const nextCardDue = [...cardAccts]
+    .filter((c) => (c.a_pagar_proximo ?? 0) > 0 && c.proximo_vencimiento)
+    .sort((a, b) => (a.proximo_vencimiento! < b.proximo_vencimiento! ? -1 : 1))[0] ?? null;
+
+  const entroSalio = (rows: AccountBalance[]) => ({
+    entro: sumBy(rows, (r) => r.mes_ingresos + r.mes_transfer_in),
+    salio: sumBy(rows, (r) => r.mes_egresos + r.mes_transfer_out),
+  });
+
+  function heroFor(tab: TabId): AccountHero {
+    const mes = monthLabel.toLowerCase();
+    switch (tab) {
+      case 'efectivo': {
+        const { entro, salio } = entroSalio(efectivoAccts);
+        const first = efectivoAccts[0];
+        return {
+          amount: sumBy(efectivoAccts, (r) => r.saldo),
+          subline: [{ text: `En ${mes} entró ` }, { text: money(entro), tone: 'in' }, { text: ' y salió ' }, { text: money(salio), tone: 'out' }],
+          actions: [
+            { icon: 'arrow-up', label: 'Ingreso', onPress: () => goNew('ingreso', first?.payment_method_id) },
+            { icon: 'arrow-down', label: 'Gasto', onPress: () => goNew('egreso', first?.payment_method_id) },
+            {
+              icon: 'options-outline',
+              label: 'Ajustar saldo',
+              onPress: () => first && setAdjustTarget({ id: first.payment_method_id, nombre: first.nombre, saldo: first.saldo ?? 0 }),
+            },
+          ],
+        };
+      }
+      case 'bancos': {
+        // Grande: el saldo de las cuentas. Las tarjetas no tienen saldo sino
+        // deuda, así que van en la línea de abajo ("Tarjetas: $X a pagar el…").
+        const { entro, salio } = entroSalio(cuentaAccts);
+        const aPagar = sumBy(cardAccts, (r) => r.a_pagar_proximo);
+        const subline: AccountHero['subline'] = [
+          { text: `En ${mes} entró ` }, { text: money(entro), tone: 'in' }, { text: ' y salió ' }, { text: money(salio), tone: 'out' },
+        ];
+        if (cardAccts.length > 0) {
+          subline.push({ text: '. Tarjetas: ' }, { text: money(aPagar), tone: 'strong' });
+          subline.push({ text: nextCardDue ? ` a pagar el ${longDate(nextCardDue.proximo_vencimiento!)}` : ' a pagar' });
+        }
+        const firstCuenta = cuentaAccts[0];
+        return {
+          amount: sumBy(cuentaAccts, (r) => r.saldo),
+          subline,
+          actions: [
+            { icon: 'arrow-up', label: 'Ingreso', onPress: () => goNew('ingreso', firstCuenta?.payment_method_id) },
+            { icon: 'arrow-down', label: 'Gasto', onPress: () => goNew('egreso', firstCuenta?.payment_method_id) },
+            nextCardDue
+              ? { icon: 'checkmark-done-outline', label: 'Ya pagué', onPress: () => setPayCard(nextCardDue) }
+              : {
+                  icon: 'options-outline',
+                  label: 'Ajustar saldo',
+                  onPress: () => {
+                    if (firstCuenta) setAdjustTarget({ id: firstCuenta.payment_method_id, nombre: firstCuenta.nombre, saldo: firstCuenta.saldo ?? 0 });
+                    else go('/payment-methods');
+                  },
+                },
+          ],
+        };
+      }
+      case 'reservas': {
+        const ahorrado = sumBy(goals, (g) => g.ahorrado) + generalSaved;
+        const faltan = sumBy(goals, (g) => Math.max(0, g.monto_objetivo - g.ahorrado));
+        return {
+          caption: 'Ahorrado',
+          amount: ahorrado,
+          subline: goals.length === 0
+            ? [{ text: generalSaved > 0 ? 'Creá un objetivo para juntar plata para algo concreto.' : 'Creá un objetivo para empezar a juntar plata para algo.' }]
+            : faltan > 0
+              ? [{ text: 'Te faltan ' }, { text: money(faltan), tone: 'strong' }, { text: ` para completar ${goals.length === 1 ? 'tu objetivo' : `tus ${goals.length} objetivos`}.` }]
+              : [{ text: '¡Completaste todos tus objetivos!' }],
+          actions: [
+            // Modo ahorro: el formulario queda fijado en la categoría Ahorro (solo se elige el objetivo).
+            { icon: 'arrow-down-circle-outline', label: 'Aportar', onPress: () => go('/transaction/new?tipo=egreso&ahorro=1') },
+            { icon: 'flag-outline', label: 'Objetivos', onPress: () => go('/(tabs)/presupuestos?vista=objetivos') },
+            { icon: 'add-circle-outline', label: 'Nuevo', onPress: () => go('/(tabs)/presupuestos?vista=objetivos&nuevo=1') },
+          ],
+        };
+      }
+      case 'hogar':
+      case 'personas': {
+        const top = memberSpend[0];
+        return {
+          caption: `Gastado por ${currentHousehold?.nombre ?? 'el hogar'} en ${mes}`,
+          amount: summary.totalEgresos,
+          subline: tab === 'personas' && top
+            ? [{ text: 'El que más gastó este mes: ' }, { text: top.nombre, tone: 'strong' }]
+            // El hogar no tiene ingresos (regla del 2026-10-09): en vez de
+            // "Entraron $0", el promedio de gasto por día del mes.
+            : [{ text: 'Van ' }, { text: money(summary.totalEgresos / Math.max(new Date().getDate(), 1)), tone: 'strong' }, { text: ' de gasto por día en promedio' }],
+          actions: [
+            { icon: 'arrow-down', label: 'Gasto', onPress: () => go('/transaction/new?tipo=egreso&compartida=true') },
+            { icon: 'pie-chart-outline', label: 'Presupuestos', onPress: () => go('/(tabs)/presupuestos') },
+            { icon: 'home-outline', label: 'Hogar', onPress: () => go('/(tabs)/hogar') },
+          ],
+        };
+      }
+      case 'total':
+      default: {
+        // Total = Disponible (efectivo + cuentas). Entre cuentas propias las
+        // transferencias se netean; lo único que "sale" hacia afuera por
+        // transferencia es el pago de una tarjeta.
+        return {
+          amount: sumBy(liquidAccts, (r) => r.saldo),
+          subline: [
+            { text: `En ${mes} entró ` },
+            { text: money(sumBy(liquidAccts, (r) => r.mes_ingresos)), tone: 'in' },
+            { text: ' y salió ' },
+            { text: money(sumBy(liquidAccts, (r) => r.mes_egresos) + sumBy(cardAccts, (r) => r.mes_transfer_in)), tone: 'out' },
+          ],
+          onDetail: () => go('/(tabs)/personal'),
+          actions: [
+            { icon: 'arrow-up', label: 'Ingreso', onPress: () => goNew('ingreso') },
+            { icon: 'arrow-down', label: 'Gasto', onPress: () => goNew('egreso') },
+            { icon: 'list-outline', label: 'Movimientos', onPress: () => go('/(tabs)/personal') },
+          ],
+        };
+      }
+    }
+  }
+
+  function accountRow(b: AccountBalance): AccountRowItem {
+    const bank = bankById(b.banco);
+    const entro = b.mes_ingresos + b.mes_transfer_in;
+    const salio = b.mes_egresos + b.mes_transfer_out;
+    return {
+      key: b.payment_method_id,
+      icon: b.tipo === 'efectivo' ? 'cash-outline' : undefined,
+      initial: (bank?.nombre ?? b.nombre)[0]?.toUpperCase(),
+      color: b.color ?? bank?.color ?? undefined,
+      title: b.nombre,
+      detail: hidden
+        ? 'Este mes: ••••'
+        : entro === 0 && salio === 0
+          ? (bank?.nombre ?? 'Sin movimientos este mes')
+          : `Este mes: +${formatCurrency(entro, 'ARS')} · −${formatCurrency(salio, 'ARS')}`,
+      amount: money(b.saldo ?? 0),
+      // Tocar la cuenta abre su historial con el saldo después de cada movimiento.
+      onPress: () => go(`/accounts/${b.payment_method_id}`),
+      actionLabel: 'Ajustar',
+      onAction: () => setAdjustTarget({ id: b.payment_method_id, nombre: b.nombre, saldo: b.saldo ?? 0 }),
+    };
+  }
+
+  /**
+   * Qué va debajo de la tarjeta de saldo en cada pestaña: una lista de cuentas
+   * (u objetivos, o personas) y/o el carrusel de tarjetas de crédito.
+   * En Total no hay lista: las pestañas ya resumen cada grupo, así que ahí
+   * solo van las tarjetas de crédito, con su diseño de tarjeta.
+   */
+  function sectionFor(tab: TabId): {
+    title: string;
+    link?: { label: string; onPress: () => void };
+    rows?: AccountRowItem[];
+    emptyRows?: { text: string; cta: string; onPress: () => void };
+  } {
+    switch (tab) {
+      case 'efectivo':
+        return { title: 'Tu efectivo', link: { label: 'Administrar', onPress: () => go('/payment-methods') }, rows: efectivoAccts.map(accountRow) };
+      case 'bancos':
+        return {
+          title: 'Tus cuentas',
+          link: { label: 'Administrar', onPress: () => go('/payment-methods') },
+          rows: cuentaAccts.map(accountRow),
+          emptyRows: { text: 'Sumá tu cuenta del banco o tu billetera virtual.', cta: 'Agregar cuenta', onPress: () => go('/payment-methods') },
+        };
+      case 'reservas':
+        return {
+          title: 'Tus objetivos',
+          link: { label: 'Ver todos', onPress: () => go('/(tabs)/presupuestos?vista=objetivos') },
+          rows: ([
+            ...(generalSaved > 0
+              ? [{
+                  key: 'ahorro-general',
+                  icon: 'wallet-outline' as const,
+                  title: 'Ahorro general',
+                  detail: 'Guardado en Ahorro sin elegir objetivo',
+                  amount: money(generalSaved),
+                  onPress: () => go('/savings/general'),
+                }]
+              : []),
+            ...goals.map((g) => ({
+            key: g.id,
+            icon: 'flag-outline',
+            color: g.color,
+            title: g.nombre,
+            detail: `${g.porcentaje}% de ${money(g.monto_objetivo)}${g.fecha_objetivo ? ` · para ${shortDate(g.fecha_objetivo)}` : ''}`,
+            amount: money(g.ahorrado),
+            progress: g.porcentaje,
+            onPress: () => go(`/savings/${g.id}`),
+          })),
+          ] as AccountRowItem[]),
+          emptyRows: { text: 'Poné una meta (vacaciones, auto…) y seguí cuánto te falta.', cta: 'Crear objetivo', onPress: () => go('/(tabs)/presupuestos?vista=objetivos&nuevo=1') },
+        };
+      case 'hogar':
+        // "Este mes": en qué se gastó (antes mostraba lo mismo que "Por persona").
+        return {
+          title: 'En qué se gastó',
+          link: { label: 'Ver hogar', onPress: () => go('/(tabs)/hogar') },
+          rows: categoryBreakdown.map((c) => ({
+            key: c.nombre,
+            icon: resolveCategoryIcon(c.icono),
+            color: c.color,
+            title: c.nombre,
+            detail: summary.totalEgresos > 0 ? `${Math.round((c.total / summary.totalEgresos) * 100)}% del gasto del hogar` : 'Este mes',
+            amount: money(c.total),
+            progress: summary.totalEgresos > 0 ? (c.total / summary.totalEgresos) * 100 : 0,
+          })),
+          emptyRows: { text: `Todavía nadie cargó gastos compartidos en ${monthLabel.toLowerCase()}.`, cta: 'Cargar gasto', onPress: () => go('/transaction/new?tipo=egreso&compartida=true') },
+        };
+      case 'personas':
+        return {
+          title: 'Quién gastó',
+          link: { label: 'Ver hogar', onPress: () => go('/(tabs)/hogar') },
+          rows: memberSpend.map((m) => ({
+            key: m.user_id,
+            initial: m.nombre[0]?.toUpperCase(),
+            title: m.nombre,
+            detail: summary.totalEgresos > 0 ? `${Math.round((m.total / summary.totalEgresos) * 100)}% del gasto del hogar` : 'Este mes',
+            amount: money(m.total),
+            progress: summary.totalEgresos > 0 ? (m.total / summary.totalEgresos) * 100 : 0,
+          })),
+          emptyRows: { text: `Todavía nadie cargó gastos compartidos en ${monthLabel.toLowerCase()}.`, cta: 'Cargar gasto', onPress: () => go('/transaction/new?tipo=egreso&compartida=true') },
+        };
+      case 'total':
+      default:
+        // Total: nada extra; las pestañas ya resumen cada grupo.
+        return { title: '' };
+    }
+  }
+
+  // ── Insights (sobre el resumen del mes del contexto actual) ───────────────
 
   const balanceTrend = (() => {
     if (prevSummary.balance === 0) return null;
@@ -396,23 +795,21 @@ export default function HomeScreen() {
     return raw;
   })();
 
+  // Categoría con más gasto en el MES (antes salía de los últimos 5
+  // movimientos). Ahorro y los objetivos no cuentan: guardar plata no es "el
+  // gasto mayor", aunque contablemente sea egreso.
   const topCategory = (() => {
-    const counts: Record<string, number> = {};
-    for (const tx of recentTxs) {
-      if (tx.tipo === 'egreso') {
-        const k = tx.categories?.nombre ?? 'Gasto';
-        counts[k] = (counts[k] ?? 0) + tx.monto;
-      }
-    }
-    const entries = Object.entries(counts).sort(([, a], [, b]) => b - a);
-    return entries[0]?.[0] ?? null;
+    const savings = new Set(['Ahorro', ...goals.map((g) => g.nombre)]);
+    const top = [...categoryBreakdown]
+      .filter((c) => !savings.has(c.nombre))
+      .sort((a, b) => b.total - a.total)[0];
+    return top?.nombre ?? null;
   })();
 
   const daysInMonth = new Date(curYear, curMonth, 0).getDate();
   const daysElapsed = now.getDate();
   const avgDailySpend = summary.totalEgresos > 0 ? summary.totalEgresos / daysElapsed : 0;
   const monthProjection = avgDailySpend > 0 ? Math.round(avgDailySpend * daysInMonth) : null;
-  const currency = user?.moneda_preferida ?? 'ARS';
 
   const insights: Array<{ overline: string; body: string; bold?: string }> = [];
   if (topCategory) {
@@ -432,256 +829,209 @@ export default function HomeScreen() {
     // de la nada, sobre todo si esos días tuvieron un gasto grande puntual.
     insights.push({
       overline: 'PROYECCIÓN',
-      body: `Gastaste ${formatCurrency(summary.totalEgresos, currency)} en los primeros ${daysElapsed} días. A ese ritmo, terminarías el mes con `,
+      body: `Gastaste ${formatCurrency(summary.totalEgresos, currency)} en los primeros ${daysElapsed} días. A ese ritmo, en el mes vas a gastar `,
       bold: formatCurrency(monthProjection, currency),
     });
   }
-  insights.push({ overline: 'CONSEJO', body: 'Registrá cada movimiento para ver tus patrones de gasto.' });
+  // Dos consejos por día, rotando: así el carrusel nunca queda con uno solo
+  // aunque todavía no haya datos para los insights de arriba.
+  const dayOfYear = Math.floor((now.getTime() - new Date(curYear, 0, 0).getTime()) / 86400000);
+  for (let k = 0; k < 2; k++) {
+    insights.push({ overline: 'CONSEJO', body: CONSEJOS[(dayOfYear * 2 + k) % CONSEJOS.length]! });
+  }
 
   const firstName = user?.apodo ?? user?.nombre?.split(' ')[0] ?? '';
   const avatarLetter = firstName[0]?.toUpperCase() ?? 'U';
-  const householdName = currentHousehold?.nombre ?? 'Hogar';
-  const balancePositive = displayBalance >= 0;
-  const balanceColor = balancePositive ? colors.income : colors.expense;
+  const brand = isDark ? '#1B4A30' : colors.primary;
 
+  // `s` tiene que existir antes de armar las secciones: las tarjetas de crédito
+  // del carrusel usan s.cardTile, y con el orden invertido la app se caía al
+  // abrir la pestaña Tarjetas.
   const s = styles(colors);
+  const section = sectionFor(activeTab);
 
   return (
-    <ScrollView
-      style={s.container}
-      contentContainerStyle={s.content}
-      showsVerticalScrollIndicator={false}
-      scrollEventThrottle={16}
-      onScroll={handleOuterScroll}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />
-      }
-    >
-      {/* ── Header ────────────────────────────────────────────────────── */}
-      <FadeUp delay={0}>
-        <View style={s.header}>
-          <Pressable
-            style={({ pressed }) => [s.menuBtn, pressed && { opacity: 0.5 }]}
-            onPress={() => { haptics.light(); openSidebar(); }}
-            hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
-          >
-            <Animated.View style={[s.hamburgerLine, menuLineTopStyle]} />
-            <Animated.View style={[s.hamburgerLine, menuLineMiddleStyle]} />
-            <Animated.View style={[s.hamburgerLine, menuLineBottomStyle]} />
-          </Pressable>
+    <View style={{ flex: 1 }}>
+      {/* La barra de estado queda fuera del ScrollView (el layout de tabs la
+          reserva con padding): se pinta del color del encabezado para que el
+          verde arranque desde el borde superior, como en MP. */}
+      {/* Arranca 40px más arriba de la pantalla: el layout de tabs anima la
+          entrada bajando el contenido unos px, y sin ese margen se veía una
+          franja crema arriba de todo durante el rebote. Baja 1px dentro del
+          ScrollView para que no quede una costura entre los dos verdes. */}
+      <View style={{ position: 'absolute', top: -insets.top - 40, left: -2, right: -2, height: insets.top + 41, backgroundColor: brand }} />
 
-          <View style={s.headerRight}>
-            <Pressable
-              style={s.notifBtn}
-              hitSlop={8}
-              onPress={() => { haptics.light(); router.push('/notifications' as Parameters<typeof router.push>[0]); }}
-              accessibilityLabel="Notificaciones"
+      <ScrollView
+        ref={scrollRef}
+        style={[s.container, { backgroundColor: 'transparent' }]}
+        // Sin el estiramiento de Android 12+: deformaba el encabezado verde.
+        overScrollMode="never"
+        contentContainerStyle={s.content}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={handleOuterScroll}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />
+        }
+      >
+        {/* ── Encabezado + pestañas de cuentas ────────────────────────────── */}
+        <View style={{ marginHorizontal: -CONTENT_PAD }}>
+          <AccountsHeader
+            firstName={firstName}
+            greeting={getGreeting()}
+            menuOpen={sidebarOpen}
+            avatarLetter={avatarLetter}
+            avatarPath={user?.avatar_url}
+            onAvatar={() => go('/(tabs)/perfil')}
+            onMenu={openSidebar}
+            onNotifications={() => go('/notifications')}
+            tabs={useHousehold ? HOUSEHOLD_TABS : PERSONAL_TABS}
+            activeTab={activeTab}
+            onTabChange={(id) => setActiveTab(id as TabId)}
+            hero={heroFor(activeTab)}
+            hidden={hidden}
+            onToggleHidden={toggleHidden}
+            household={currentHousehold ? { active: isHouseholdContext, onToggle: () => setHouseholdContext(!isHouseholdContext) } : null}
+            tabsZoneRef={tabsZoneRef}
+            onTabsLayout={measureSwipeZones}
+          />
+        </View>
+
+        {/* Este wrapper agrupa todo lo que depende del contexto Personal/Hogar para
+            poder animarlo junto. Necesita repetir el `gap` del contentContainer:
+            al ser un único hijo directo del ScrollView, el gap de `content` ya no
+            separa las secciones que quedaron adentro. */}
+        <Animated.View style={[{ gap: 20 }, contextSwitchStyle]}>
+        {/* ── Cuentas / objetivos / personas de la pestaña ─────────────────── */}
+        {section.rows !== undefined && section.title !== '' && (
+          <FadeUp delay={100}>
+            <View style={{ gap: 14 }}>
+              <SectionTitle title={section.title} linkLabel={section.link?.label} onLink={section.link?.onPress} />
+              {section.rows.length > 0 ? (
+                <AccountRows items={section.rows} />
+              ) : section.emptyRows ? (
+                <Pressable
+                  onPress={() => { haptics.light(); section.emptyRows?.onPress(); }}
+                  style={({ pressed }) => [s.emptyCta, { borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.8 }]}
+                >
+                  <Text style={[s.emptyCtaText, { color: colors.textSecondary }]}>{section.emptyRows.text}</Text>
+                  <Text style={[s.emptyCtaLink, { color: colors.primary }]}>{section.emptyRows.cta}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </FadeUp>
+        )}
+
+        {/* ── Insight Carrusel ──────────────────────────────────────────── */}
+        <FadeUp delay={170}>
+          <View
+            ref={insightZoneRef}
+            onLayout={measureSwipeZones}
+          >
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              style={{ width: CARD_WIDTH }}
+              decelerationRate="fast"
+              scrollEventThrottle={16}
+              onScroll={(e) => {
+                const idx = Math.round(e.nativeEvent.contentOffset.x / CARD_WIDTH);
+                const clamped = Math.max(0, Math.min(idx, insights.length - 1));
+                setInsightIndex((prev) => (prev === clamped ? prev : clamped));
+              }}
             >
-              <Ionicons name="notifications-outline" size={26} color={colors.textPrimary} />
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [s.avatar, { backgroundColor: colors.primary }, pressed && { opacity: 0.7 }]}
-              onPress={() => { haptics.light(); router.push('/(tabs)/perfil' as Parameters<typeof router.push>[0]); }}
-            >
-              <Text style={s.avatarLetter}>{avatarLetter}</Text>
-            </Pressable>
-          </View>
-        </View>
-      </FadeUp>
-
-      {/* ── Greeting ──────────────────────────────────────────────────── */}
-      <FadeUp delay={30}>
-        <View style={s.greeting}>
-          <Text style={[s.greetingOverline, { color: colors.textTertiary }]}>
-            {getGreeting().toUpperCase()}
-          </Text>
-          <Text style={[s.greetingName, { color: colors.textPrimary }]}>
-            {firstName || 'Bienvenido'}
-          </Text>
-        </View>
-      </FadeUp>
-
-      {/* ── Context Switcher ──────────────────────────────────────────── */}
-      {currentHousehold && (
-        <FadeUp delay={60}>
-          <View style={s.switcherWrap}>
-            <View style={[s.switcher, { borderColor: colors.textTertiary }]}>
-              <Pressable
-                style={[s.switcherBtn, !isHouseholdContext && { backgroundColor: colors.primary }]}
-                onPress={() => { haptics.light(); setHouseholdContext(false); }}
-              >
-                <Text style={[s.switcherLabel, { color: !isHouseholdContext ? '#fff' : colors.textPrimary }]}>
-                  Personal
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[s.switcherBtn, isHouseholdContext && { backgroundColor: colors.primary }]}
-                onPress={() => { haptics.light(); setHouseholdContext(true); }}
-              >
-                <Text style={[s.switcherLabel, { color: isHouseholdContext ? '#fff' : colors.textPrimary }]}>
-                  {householdName}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </FadeUp>
-      )}
-
-      {/* Este wrapper agrupa todo lo que depende del contexto Personal/Hogar para
-          poder animarlo junto. Necesita repetir el `gap` del contentContainer:
-          al ser un único hijo directo del ScrollView, el gap de `content` ya no
-          separa las secciones que quedaron adentro. */}
-      <Animated.View style={[{ gap: 20 }, contextSwitchStyle]}>
-      {/* ── Balance Hero ──────────────────────────────────────────────── */}
-      <FadeUp delay={90}>
-        <View style={s.balanceSection}>
-          <Text style={[s.balancePeriod, { color: colors.textTertiary }]}>
-            BALANCE · {monthLabel.toUpperCase()} {curYear}
-          </Text>
-          <Text style={[s.balanceAmount, { color: balanceColor }]}>
-            {balancePositive ? '' : '−'}{formatCurrency(Math.abs(displayBalance), currency)}
-          </Text>
-        </View>
-      </FadeUp>
-
-      {/* ── Cards Ingresos / Egresos ───────────────────────────────────── */}
-      <FadeUp delay={130}>
-        <View style={s.cardsRow}>
-          <Pressable
-            style={({ pressed }) => [s.summaryCard, { borderColor: colors.border }, pressed && { opacity: 0.8 }]}
-            onPress={() => { haptics.medium(); router.push('/transaction/new?tipo=ingreso' as Parameters<typeof router.push>[0]); }}
-          >
-            <View style={s.summaryCardHeader}>
-              <Text style={[s.summaryCardLabel, { color: colors.textTertiary }]}>INGRESOS</Text>
-              <Ionicons name="add-circle-outline" size={14} color={colors.income} />
-            </View>
-            <Text style={[s.summaryCardValue, { color: colors.income }]}>
-              {formatCurrency(summary.totalIngresos, currency)}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [s.summaryCard, { borderColor: colors.border }, pressed && { opacity: 0.8 }]}
-            onPress={() => { haptics.medium(); router.push('/transaction/new?tipo=egreso' as Parameters<typeof router.push>[0]); }}
-          >
-            <View style={s.summaryCardHeader}>
-              <Text style={[s.summaryCardLabel, { color: colors.textTertiary }]}>EGRESOS</Text>
-              <Ionicons name="remove-circle-outline" size={14} color={colors.expense} />
-            </View>
-            <Text style={[s.summaryCardValue, { color: colors.expense }]}>
-              {formatCurrency(summary.totalEgresos, currency)}
-            </Text>
-          </Pressable>
-        </View>
-      </FadeUp>
-
-      {/* ── Insight Carrusel ──────────────────────────────────────────── */}
-      <FadeUp delay={170}>
-        <View
-          ref={insightZoneRef}
-          onLayout={measureSwipeZones}
-        >
-          <ScrollView
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            style={{ width: CARD_WIDTH }}
-            decelerationRate="fast"
-            scrollEventThrottle={16}
-            onScroll={(e) => {
-              const idx = Math.round(e.nativeEvent.contentOffset.x / CARD_WIDTH);
-              const clamped = Math.max(0, Math.min(idx, insights.length - 1));
-              setInsightIndex((prev) => (prev === clamped ? prev : clamped));
-            }}
-          >
-            {insights.map((insight, i) => (
-              <View
-                key={i}
-                style={[
-                  s.insightCard,
-                  { width: CARD_WIDTH, backgroundColor: colors.insightBg },
-                  i < insights.length - 1 && {
-                    borderRightWidth: 1.5,
-                    borderStyle: 'dashed',
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                <Text style={[s.insightOverline, { color: colors.textTertiary }]}>{insight.overline}</Text>
-                <Text style={[s.insightBody, { color: colors.textPrimary }]}>
-                  {insight.body}
-                  {insight.bold && (
-                    <Text style={[s.insightBold, { color: colors.textPrimary }]}>{insight.bold}</Text>
-                  )}
-                </Text>
-              </View>
-            ))}
-          </ScrollView>
-
-          {insights.length > 1 && (
-            <View style={s.insightDots}>
-              {insights.map((_, i) => (
-                <InsightDot
+              {insights.map((insight, i) => (
+                <View
                   key={i}
-                  active={i === insightIndex}
-                  activeColor={colors.primary}
-                  inactiveColor={colors.border}
-                />
-              ))}
-            </View>
-          )}
-        </View>
-      </FadeUp>
-
-      {/* ── Presupuestos Monarch ──────────────────────────────────────── */}
-      {budgets.length > 0 && (
-        <FadeUp delay={210}>
-          <View style={[s.card, { borderColor: colors.border }]}>
-            <View style={s.cardHeader}>
-              <Text style={[s.cardTitle, { color: colors.textPrimary }]}>Presupuestos</Text>
-              <Pressable onPress={() => router.push('/(tabs)/presupuestos' as Parameters<typeof router.push>[0])}>
-                <Text style={[s.seeAll, { color: colors.primary }]}>Ver todos</Text>
-              </Pressable>
-            </View>
-
-            {budgets.map((b, i) => {
-              const barColor = b.porcentaje >= 100 ? colors.expense : b.porcentaje >= 80 ? colors.warning : colors.income;
-              return (
-                <View key={b.id} style={[s.budgetRow, i < budgets.length - 1 && { marginBottom: 14 }]}>
-                  <View style={s.budgetTop}>
-                    <Text style={[s.budgetName, { color: colors.textPrimary }]}>
-                      {b.category.icono}{'  '}{b.category.nombre}
-                    </Text>
-                    <Text style={[s.budgetValues, { color: colors.textSecondary }]}>
-                      {formatCurrency(b.gastado, currency)} / {formatCurrency(b.monto_limite, currency)}
-                    </Text>
-                  </View>
-                  <View style={[s.budgetTrack, { backgroundColor: colors.border }]}>
-                    <View
-                      style={[
-                        s.budgetFill,
-                        {
-                          width: `${Math.min(b.porcentaje, 100)}%` as `${number}%`,
-                          backgroundColor: barColor,
-                        },
-                      ]}
-                    />
-                  </View>
+                  style={[
+                    s.insightCard,
+                    { width: CARD_WIDTH, backgroundColor: colors.insightBg },
+                    i < insights.length - 1 && {
+                      borderRightWidth: 1.5,
+                      borderStyle: 'dashed',
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={[s.insightOverline, { color: colors.textTertiary }]}>{insight.overline}</Text>
+                  <Text style={[s.insightBody, { color: colors.textPrimary }]}>
+                    {insight.body}
+                    {insight.bold && (
+                      <Text style={[s.insightBold, { color: colors.textPrimary }]}>{insight.bold}</Text>
+                    )}
+                  </Text>
                 </View>
-              );
-            })}
+              ))}
+            </ScrollView>
+
+            {insights.length > 1 && (
+              <View style={s.insightDots}>
+                {insights.map((_, i) => (
+                  <InsightDot
+                    key={i}
+                    active={i === insightIndex}
+                    activeColor={colors.primary}
+                    inactiveColor={colors.border}
+                  />
+                ))}
+              </View>
+            )}
           </View>
         </FadeUp>
-      )}
 
-      {/* ── Tarjetas de crédito ───────────────────────────────────────── */}
-      {cards.length > 0 && (
+        {/* ── Presupuestos Monarch ──────────────────────────────────────── */}
+        {budgets.length > 0 && (
+          <FadeUp delay={210}>
+            <View style={[s.card, { borderColor: colors.border }]}>
+              <View style={s.cardHeader}>
+                <Text style={[s.cardTitle, { color: colors.textPrimary }]}>Presupuestos</Text>
+                <Pressable onPress={() => go('/(tabs)/presupuestos')}>
+                  <Text style={[s.seeAll, { color: colors.primary }]}>Ver todos</Text>
+                </Pressable>
+              </View>
+
+              {budgets.map((b, i) => {
+                const barColor = b.porcentaje >= 100 ? colors.expense : b.porcentaje >= 80 ? colors.warning : colors.income;
+                return (
+                  <View key={b.id} style={[s.budgetRow, i < budgets.length - 1 && { marginBottom: 14 }]}>
+                    <View style={s.budgetTop}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Ionicons name={resolveCategoryIcon(b.category.icono)} size={14} color={b.category.color ? iconContrastColor(b.category.color) : colors.textPrimary} />
+                        <Text style={[s.budgetName, { color: colors.textPrimary }]}>
+                          {b.category.nombre}
+                        </Text>
+                      </View>
+                      <Text style={[s.budgetValues, { color: colors.textSecondary }]}>
+                        {formatCurrency(b.gastado, currency)} / {formatCurrency(b.monto_limite, currency)}
+                      </Text>
+                    </View>
+                    <View style={[s.budgetTrack, { backgroundColor: colors.border }]}>
+                      <View
+                        style={[
+                          s.budgetFill,
+                          {
+                            width: `${Math.min(b.porcentaje, 100)}%` as `${number}%`,
+                            backgroundColor: barColor,
+                          },
+                        ]}
+                      />
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </FadeUp>
+        )}
+
+        {/* ── Tarjetas de crédito ───────────────────────────────────────── */}
         <FadeUp delay={230}>
           <View
             ref={cardZoneRef}
             onLayout={measureSwipeZones}
           >
             <ScrollView
+              ref={cardScrollRef}
               horizontal
               showsHorizontalScrollIndicator={false}
               style={{ width: CARD_WIDTH }}
@@ -690,8 +1040,17 @@ export default function HomeScreen() {
               snapToAlignment="start"
               scrollEventThrottle={16}
               onScroll={(e) => {
-                const idx = Math.round(e.nativeEvent.contentOffset.x / CARD_SNAP_INTERVAL);
-                const clamped = Math.max(0, Math.min(idx, cards.length - 1));
+                const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+                const maxScrollX = Math.max(0, contentSize.width - layoutMeasurement.width);
+                // La tarjeta de "agregar" es angosta, así que el scroll nunca llega
+                // a cards.length*CARD_SNAP_INTERVAL — dividir por el intervalo
+                // subestima el índice en esa última posición. Si ya estamos al
+                // final del scroll disponible, es esa tarjeta, sin importar la
+                // división.
+                const idx = contentOffset.x >= maxScrollX - 2
+                  ? cards.length
+                  : Math.round(contentOffset.x / CARD_SNAP_INTERVAL);
+                const clamped = Math.max(0, Math.min(idx, cards.length));
                 setCardIndex((prev) => (prev === clamped ? prev : clamped));
               }}
             >
@@ -702,7 +1061,7 @@ export default function HomeScreen() {
                 return (
                   <Pressable
                     key={card.id}
-                    style={{ width: CARD_ITEM_WIDTH, marginRight: i < cards.length - 1 ? CARD_GAP : 0 }}
+                    style={{ width: CARD_ITEM_WIDTH, marginRight: CARD_GAP }}
                     onPress={() => { haptics.light(); router.push(`/cards/${card.id}` as Parameters<typeof router.push>[0]); }}
                   >
                     <CreditCardFace bank={bank} marca={card.marca} accent={accent} nombre={card.nombre} style={s.cardTile}>
@@ -716,142 +1075,171 @@ export default function HomeScreen() {
                   </Pressable>
                 );
               })}
+
+              {/* Agregar tarjeta — siempre al final del carrusel, incluso sin ninguna cargada.
+                  Mitad de ancho de una tarjeta real, misma altura. */}
+              <Pressable
+                style={{ width: CARD_ITEM_WIDTH / 2 }}
+                onPress={() => { haptics.light(); router.push('/payment-methods?tipo=credito' as Parameters<typeof router.push>[0]); }}
+              >
+                <View style={[s.cardTile, s.addCardTile, { borderColor: colors.border }]}>
+                  <View style={[s.addCardIcon, { backgroundColor: colors.primary + '18' }]}>
+                    <Ionicons name="add" size={22} color={colors.primary} />
+                  </View>
+                  <Text style={[s.addCardLabel, { color: colors.textSecondary }]}>Agregar tarjeta</Text>
+                </View>
+              </Pressable>
             </ScrollView>
 
-            {cards.length > 1 && (
-              <View style={s.insightDots}>
-                {cards.map((_, i) => (
-                  <InsightDot
-                    key={i}
-                    active={i === cardIndex}
-                    activeColor={colors.primary}
-                    inactiveColor={colors.border}
-                  />
-                ))}
-              </View>
-            )}
+            <View style={s.insightDots}>
+              {cards.map((_, i) => (
+                <InsightDot
+                  key={i}
+                  active={i === cardIndex}
+                  activeColor={colors.primary}
+                  inactiveColor={colors.border}
+                />
+              ))}
+              <AddCardDot
+                active={cardIndex === cards.length}
+                activeColor={colors.primary}
+                inactiveColor={colors.border}
+              />
+            </View>
           </View>
         </FadeUp>
-      )}
 
-      {/* ── Movimientos Recientes ─────────────────────────────────────── */}
-      <FadeUp delay={250}>
-        <View style={s.sectionHeader}>
-          <Text style={[s.sectionLabel, { color: colors.textTertiary }]}>ÚLTIMOS MOVIMIENTOS</Text>
-          <Pressable onPress={() => { haptics.light(); router.push('/(tabs)/personal'); }}>
-            <Text style={[s.seeAll, { color: colors.primary }]}>Ver todos</Text>
-          </Pressable>
-        </View>
-      </FadeUp>
+        {/* ── Pendientes de confirmar (recurrentes) ────────────────────────
+            Debajo de Tarjetas a propósito. Se oculta sola cuando no hay nada
+            pendiente (ver PendingRecurrentsSection), así que va siempre montada. */}
+        <FadeUp delay={240}>
+          <PendingRecurrentsSection
+            userId={user?.id ?? null}
+            householdId={currentHousehold?.id ?? null}
+            isHouseholdContext={isHouseholdContext}
+            currency={currency}
+          />
+        </FadeUp>
 
-      {recentTxs.length > 0 ? (
-        <View style={[s.txList, { borderColor: colors.border }]}>
-          {recentTxs.map((tx, i) => (
-            <FadeUp key={tx.id} delay={290 + i * 40}>
-              <Pressable
-                style={({ pressed }) => [
-                  s.txRow,
-                  i < recentTxs.length - 1 && { borderBottomWidth: 0.5, borderBottomColor: colors.border },
-                  pressed && { backgroundColor: colors.surfaceElevated },
-                ]}
-                onPress={() => { haptics.light(); router.push(`/transaction/${tx.id}` as Parameters<typeof router.push>[0]); }}
-              >
-                <View style={s.txInfo}>
-                  <Text style={[s.txCategory, { color: colors.textPrimary }]} numberOfLines={1}>
-                    {tx.categories?.nombre ?? (tx.tipo === 'ingreso' ? 'Ingreso' : 'Gasto')}
-                  </Text>
-                  {tx.descripcion ? (
-                    <Text style={[s.txDesc, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {tx.descripcion}
+        {/* ── Movimientos Recientes ─────────────────────────────────────── */}
+        <FadeUp delay={250}>
+          <View style={s.sectionHeader}>
+            <Text style={[s.sectionLabel, { color: colors.textTertiary }]}>ÚLTIMOS MOVIMIENTOS</Text>
+            <Pressable onPress={() => { haptics.light(); router.push('/(tabs)/personal'); }}>
+              <Text style={[s.seeAll, { color: colors.primary }]}>Ver todos</Text>
+            </Pressable>
+          </View>
+        </FadeUp>
+
+        {recentTxs.length > 0 ? (
+          <View style={[s.txList, { borderColor: colors.border }]}>
+            {recentTxs.map((tx, i) => (
+              <FadeUp key={tx.id} delay={290 + i * 40}>
+                <Pressable
+                  style={({ pressed }) => [
+                    s.txRow,
+                    i < recentTxs.length - 1 && { borderBottomWidth: 0.5, borderBottomColor: colors.border },
+                    pressed && { backgroundColor: colors.surfaceElevated },
+                  ]}
+                  onPress={() => { haptics.light(); router.push(`/transaction/${tx.id}` as Parameters<typeof router.push>[0]); }}
+                >
+                  <View style={s.txInfo}>
+                    <Text style={[s.txCategory, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {tx.categories?.nombre ?? (tx.tipo === 'ingreso' ? 'Ingreso' : 'Gasto')}
                     </Text>
-                  ) : null}
-                </View>
-                <View style={s.txRight}>
-                  <Text style={[s.txAmount, { color: tx.tipo === 'ingreso' ? colors.income : colors.expense }]}>
-                    {tx.tipo === 'ingreso' ? '+' : '−'}{formatCurrency(tx.monto, currency)}
-                  </Text>
-                  <Text style={[s.txDate, { color: colors.textTertiary }]}>
-                    {parseYMD(tx.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={14} color={colors.border} />
-              </Pressable>
-            </FadeUp>
-          ))}
-        </View>
-      ) : (
-        <FadeUp delay={290}>
-          <View style={[s.txEmpty, { borderColor: colors.border }]}>
-            <Ionicons name="receipt-outline" size={32} color={colors.textTertiary} />
-            <Text style={[s.txEmptyTitle, { color: colors.textPrimary }]}>Sin movimientos este mes</Text>
-            <Text style={[s.txEmptyText, { color: colors.textSecondary }]}>
-              Usá el botón central para registrar tu primer movimiento
-            </Text>
+                    {tx.descripcion ? (
+                      <Text style={[s.txDesc, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {tx.descripcion}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <View style={s.txRight}>
+                    <Text style={[s.txAmount, { color: tx.tipo === 'ingreso' ? colors.income : colors.expense }]}>
+                      {tx.tipo === 'ingreso' ? '+' : '−'}{formatCurrency(tx.monto, currency)}
+                    </Text>
+                    <Text style={[s.txDate, { color: colors.textTertiary }]}>
+                      {recentDateLabel(tx)}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={14} color={colors.border} />
+                </Pressable>
+              </FadeUp>
+            ))}
+          </View>
+        ) : (
+          <FadeUp delay={290}>
+            <View style={[s.txEmpty, { borderColor: colors.border }]}>
+              <Ionicons name="receipt-outline" size={32} color={colors.textTertiary} />
+              <Text style={[s.txEmptyTitle, { color: colors.textPrimary }]}>Sin movimientos este mes</Text>
+              <Text style={[s.txEmptyText, { color: colors.textSecondary }]}>
+                Usá el botón central para registrar tu primer movimiento
+              </Text>
+            </View>
+          </FadeUp>
+        )}
+
+        {/* ── Gráficos: antes vivían en su propia tab, ahora acá ──────────── */}
+        <FadeUp delay={250}>
+          <View
+            ref={chartZoneRef}
+            onLayout={measureSwipeZones}
+          >
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ width: CARD_WIDTH }}
+              decelerationRate="fast"
+              snapToInterval={CARD_SNAP_INTERVAL}
+              snapToAlignment="start"
+              scrollEventThrottle={16}
+              onScroll={(e) => {
+                const idx = Math.round(e.nativeEvent.contentOffset.x / CARD_SNAP_INTERVAL);
+                const clamped = Math.max(0, Math.min(idx, 1));
+                setChartIndex((prev) => (prev === clamped ? prev : clamped));
+              }}
+            >
+              <View style={{ width: CARD_ITEM_WIDTH, marginRight: CARD_GAP }}>
+                <DonutCard
+                  title={`Egresos por categoría — ${monthLabel}`}
+                  data={categoryBreakdown}
+                  progress={donutProgress}
+                  colors={colors}
+                  s={s}
+                  emptyMessage="Todavía no registraste gastos este mes"
+                  statLabel={avgDailySpend > 0 ? 'Promedio diario' : undefined}
+                  statValue={avgDailySpend > 0 ? formatCurrency(Math.round(avgDailySpend), currency) : undefined}
+                  style={{ minHeight: CHART_PAGE_HEIGHT }}
+                />
+              </View>
+              <View style={{ width: CARD_ITEM_WIDTH }}>
+                <DonutCard
+                  title={`Ingresos por categoría — ${monthLabel}`}
+                  data={incomeCategoryBreakdown}
+                  progress={incomeDonutProgress}
+                  colors={colors}
+                  s={s}
+                  emptyMessage="Todavía no registraste ingresos este mes"
+                  style={{ minHeight: CHART_PAGE_HEIGHT }}
+                />
+              </View>
+            </ScrollView>
+
+            <View style={s.insightDots}>
+              <InsightDot active={chartIndex === 0} activeColor={colors.primary} inactiveColor={colors.border} />
+              <InsightDot active={chartIndex === 1} activeColor={colors.primary} inactiveColor={colors.border} />
+            </View>
           </View>
         </FadeUp>
-      )}
+        </Animated.View>
 
-      {/* ── Gráficos: antes vivían en su propia tab, ahora acá ──────────── */}
-      {/* Egresos, Ingresos y evolución del balance en un carrusel de 3
-          páginas con puntos — mismo patrón que el slider de tarjetas de
-          crédito de más abajo, en vez del toggle que ocultaba uno u otro. */}
-      <FadeUp delay={420}>
-        <View
-          ref={chartZoneRef}
-          onLayout={measureSwipeZones}
-        >
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ width: CARD_WIDTH }}
-            decelerationRate="fast"
-            snapToInterval={CARD_SNAP_INTERVAL}
-            snapToAlignment="start"
-            scrollEventThrottle={16}
-            onScroll={(e) => {
-              const idx = Math.round(e.nativeEvent.contentOffset.x / CARD_SNAP_INTERVAL);
-              const clamped = Math.max(0, Math.min(idx, 1));
-              setChartIndex((prev) => (prev === clamped ? prev : clamped));
-            }}
-          >
-            <View style={{ width: CARD_ITEM_WIDTH, marginRight: CARD_GAP }}>
-              <DonutCard
-                title={`Egresos por categoría — ${monthLabel}`}
-                data={categoryBreakdown}
-                progress={donutProgress}
-                colors={colors}
-                s={s}
-                emptyMessage="Todavía no registraste gastos este mes"
-                statLabel={avgDailySpend > 0 ? 'Promedio diario' : undefined}
-                statValue={avgDailySpend > 0 ? formatCurrency(Math.round(avgDailySpend), currency) : undefined}
-                style={{ minHeight: CHART_PAGE_HEIGHT }}
-              />
-            </View>
-            <View style={{ width: CARD_ITEM_WIDTH }}>
-              <DonutCard
-                title={`Ingresos por categoría — ${monthLabel}`}
-                data={incomeCategoryBreakdown}
-                progress={incomeDonutProgress}
-                colors={colors}
-                s={s}
-                emptyMessage="Todavía no registraste ingresos este mes"
-                style={{ minHeight: CHART_PAGE_HEIGHT }}
-              />
-            </View>
-          </ScrollView>
+        {/* Espacio para que el final del scroll (los dots del carrusel de
+            gráficos) no quede tapado por la tab bar flotante (68px + margen). */}
+        <View style={{ height: 100 }} />
+      </ScrollView>
 
-          <View style={s.insightDots}>
-            <InsightDot active={chartIndex === 0} activeColor={colors.primary} inactiveColor={colors.border} />
-            <InsightDot active={chartIndex === 1} activeColor={colors.primary} inactiveColor={colors.border} />
-          </View>
-        </View>
-      </FadeUp>
-      </Animated.View>
-
-      {/* Espacio para que el final del scroll (los dots del carrusel de
-          gráficos) no quede tapado por la tab bar flotante (68px + margen). */}
-      <View style={{ height: 100 }} />
-    </ScrollView>
+      <AdjustBalanceModal account={adjustTarget} onClose={() => setAdjustTarget(null)} onSaved={loadData} />
+      <PayCardModal card={payCard} sources={liquidAccts} onClose={() => setPayCard(null)} onPaid={loadData} />
+    </View>
   );
 }
 
@@ -862,73 +1250,6 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     container: { flex: 1, backgroundColor: colors.background },
     content: { paddingHorizontal: CONTENT_PAD, paddingBottom: 32, gap: 20 },
 
-    // Header
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingTop: 16,
-    },
-    menuBtn: { width: 38, height: 38, gap: 6, justifyContent: 'center' },
-    hamburgerLine: { width: 24, height: 2, backgroundColor: colors.textPrimary, borderRadius: 1 },
-    headerRight: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-    notifBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-    avatar: {
-      width: 38, height: 38, borderRadius: 6,
-      alignItems: 'center', justifyContent: 'center',
-    },
-    avatarLetter: { fontSize: 15, fontFamily: FontFamily.bold, color: '#FAF7F2' },
-
-    // Greeting
-    greeting: { gap: 2, paddingTop: 4 },
-    greetingOverline: {
-      fontSize: 10,
-      fontFamily: FontFamily.semiBold,
-      letterSpacing: 1.2,
-      textTransform: 'uppercase',
-    },
-    greetingName: {
-      fontSize: 30,
-      fontFamily: FontFamily.bold,
-      letterSpacing: -0.5,
-      lineHeight: 34,
-    },
-
-    // Switcher
-    switcherWrap: { alignItems: 'flex-start' },
-    switcher: { flexDirection: 'row', borderWidth: 1, borderRadius: 6, overflow: 'hidden' },
-    switcherBtn: { paddingHorizontal: 12, paddingVertical: 6 },
-    switcherLabel: { fontSize: 12, fontFamily: FontFamily.semiBold },
-
-    // Balance
-    balanceSection: { gap: 2 },
-    balancePeriod: {
-      fontSize: 10,
-      fontFamily: FontFamily.semiBold,
-      letterSpacing: 1.2,
-    },
-    balanceAmount: {
-      fontSize: 48,
-      fontFamily: FontFamily.bold,
-      letterSpacing: -1.5,
-      marginTop: 2,
-      ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
-    },
-
-    // Summary cards
-    cardsRow: { flexDirection: 'row', gap: 10 },
-    summaryCard: {
-      flex: 1,
-      backgroundColor: colors.surface,
-      borderWidth: 0.5,
-      borderRadius: 6,
-      padding: 14,
-      gap: 6,
-    },
-    summaryCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    summaryCardLabel: { fontSize: 9, fontFamily: FontFamily.semiBold, letterSpacing: 1 },
-    summaryCardValue: { fontSize: 20, fontFamily: FontFamily.bold, letterSpacing: -0.3 },
-
     // Insight carrusel
     insightCard: {
       borderRadius: 6,
@@ -936,7 +1257,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       gap: 5,
     },
     insightOverline: {
-      fontSize: 9,
+      fontSize: 11,
       fontFamily: FontFamily.semiBold,
       letterSpacing: 1.5,
     },
@@ -954,8 +1275,26 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       ...Shadow.lg,
     },
     cardTileFooter: { marginTop: 14, gap: 2 },
-    cardTileLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 9, fontFamily: FontFamily.semiBold, letterSpacing: 1 },
+    cardTileLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 11, fontFamily: FontFamily.semiBold, letterSpacing: 1 },
     cardTileAmount: { color: '#fff', fontSize: 22, fontFamily: FontFamily.bold, letterSpacing: -0.5 },
+    addCardTile: {
+      backgroundColor: 'transparent',
+      borderWidth: 1.5,
+      borderStyle: 'dashed',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Spacing[2],
+      shadowOpacity: 0,
+      elevation: 0,
+    },
+    addCardIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    addCardLabel: { fontSize: 13, fontFamily: FontFamily.semiBold },
 
     // Budget bars
     card: {
@@ -979,7 +1318,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       marginBottom: 5,
     },
     budgetName: { fontSize: 13, fontFamily: FontFamily.medium },
-    budgetValues: { fontSize: 11, fontFamily: FontFamily.medium },
+    budgetValues: { fontSize: 13, fontFamily: FontFamily.medium },
     budgetTrack: { height: 5, borderRadius: 3, overflow: 'hidden' },
     budgetFill: { height: '100%', borderRadius: 3 },
 
@@ -989,8 +1328,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       justifyContent: 'space-between',
       alignItems: 'center',
     },
-    sectionLabel: { fontSize: 10, fontFamily: FontFamily.semiBold, letterSpacing: 1.2 },
-    seeAll: { fontSize: 12, fontFamily: FontFamily.medium },
+    sectionLabel: { fontSize: 12, fontFamily: FontFamily.semiBold, letterSpacing: 1.2 },
 
     // Transactions
     txList: {
@@ -1009,10 +1347,10 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     txInfo: { flex: 1, minWidth: 0, gap: 2 },
     txCategory: { fontSize: 15, fontFamily: FontFamily.medium },
-    txDesc: { fontSize: 11, fontFamily: FontFamily.regular },
+    txDesc: { fontSize: 13, fontFamily: FontFamily.regular },
     txRight: { alignItems: 'flex-end', flexShrink: 0, gap: 2 },
     txAmount: { fontSize: 14, fontFamily: FontFamily.bold, letterSpacing: -0.2 },
-    txDate: { fontSize: 10, fontFamily: FontFamily.regular },
+    txDate: { fontSize: 12, fontFamily: FontFamily.regular },
 
     txEmpty: {
       backgroundColor: colors.surface,
@@ -1025,6 +1363,10 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     txEmptyTitle: { fontSize: 14, fontFamily: FontFamily.medium },
     txEmptyText: { fontSize: 12, fontFamily: FontFamily.regular, textAlign: 'center', lineHeight: 18 },
+    seeAll: { fontSize: 12, fontFamily: FontFamily.medium },
+    emptyCta: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 20, padding: 18, gap: 8 },
+    emptyCtaText: { fontSize: 14, fontFamily: FontFamily.regular, lineHeight: 20 },
+    emptyCtaLink: { fontSize: 14.5, fontFamily: FontFamily.semiBold },
 
     // Donut
     legendDot: { width: 9, height: 9, borderRadius: 2 },

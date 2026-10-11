@@ -7,8 +7,8 @@ import {
   StyleSheet,
   ScrollView,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
-import * as Haptics from 'expo-haptics';
 
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
@@ -16,7 +16,9 @@ import { CategoryService } from '@/src/services/category.service';
 import { BudgetService } from '@/src/services/budget.service';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { DEFAULT_CATEGORY_ICON, resolveCategoryIcon } from '@fiaka/shared';
 import type { Category } from '@fiaka/shared';
+import { haptic } from '@/src/utils/haptics';
 
 type Props = { onNext: () => void; onBack: () => void };
 
@@ -63,12 +65,12 @@ export default function OnboardingStepCategorias({ onNext, onBack }: Props) {
     setIsAddingCat(true);
     try {
       const created = await CategoryService.create(
-        { nombre, color: '#6B7280', icono: '🏷️', tipo: 'egreso' },
+        { nombre, color: '#6B7280', icono: DEFAULT_CATEGORY_ICON, tipo: 'egreso' },
         user.id
       );
       setCategories((prev) => [...prev, created]);
       setNewCatName('');
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      haptic.light();
     } catch {
       // best effort
     } finally {
@@ -77,7 +79,7 @@ export default function OnboardingStepCategorias({ onNext, onBack }: Props) {
   }
 
   function addBudgetRow() {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    haptic.light();
     setBudgets((prev) => [...prev, { id: `${Date.now()}`, categoryId: null, monto: '' }]);
   }
 
@@ -119,7 +121,7 @@ export default function OnboardingStepCategorias({ onNext, onBack }: Props) {
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
-      <Text style={s.emoji}>🏷️</Text>
+      <Ionicons name="pricetag-outline" size={48} color={colors.primary} style={s.emoji} />
       <Text style={s.title}>Tus categorías</Text>
       <Text style={s.subtitle}>
         Ya tenés estas disponibles. Agregá las que te falten — podés editarlas después cuando quieras.
@@ -129,7 +131,7 @@ export default function OnboardingStepCategorias({ onNext, onBack }: Props) {
         <View style={s.chipGrid}>
           {categories.map((c) => (
             <View key={c.id} style={[s.chip, { borderColor: colors.border, backgroundColor: colors.background }]}>
-              <Text style={{ fontSize: 14 }}>{c.icono}</Text>
+              <Ionicons name={resolveCategoryIcon(c.icono)} size={14} color={colors.textSecondary} />
               <Text style={[Typography.bodySmall, { color: colors.textPrimary }]}>{c.nombre}</Text>
             </View>
           ))}
@@ -177,7 +179,7 @@ export default function OnboardingStepCategorias({ onNext, onBack }: Props) {
                       ]}
                       onPress={() => updateBudget(b.id, { categoryId: c.id })}
                     >
-                      <Text style={{ fontSize: 12 }}>{c.icono}</Text>
+                      <Ionicons name={resolveCategoryIcon(c.icono)} size={12} color={selected ? '#fff' : colors.textSecondary} />
                       <Text style={[Typography.caption, { color: selected ? '#fff' : colors.textSecondary }]}>{c.nombre}</Text>
                     </Pressable>
                   );
@@ -225,7 +227,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     scroll: { flex: 1 },
     container: { padding: Spacing[6], alignItems: 'center', paddingBottom: Spacing[8] },
-    emoji: { fontSize: 48, marginBottom: Spacing[3] },
+    emoji: { alignSelf: 'center', marginBottom: Spacing[3] },
     title: { ...Typography.headingLarge, color: colors.textPrimary, textAlign: 'center', marginBottom: Spacing[2] },
     subtitle: { ...Typography.bodyMedium, color: colors.textSecondary, textAlign: 'center', marginBottom: Spacing[6] },
 

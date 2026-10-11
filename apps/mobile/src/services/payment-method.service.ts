@@ -13,6 +13,7 @@ type CreatePaymentMethodInput = {
   limite?: number | null;
   alerta_porcentaje?: number | null;
   color?: string | null;
+  saldo_inicial?: number;
 };
 
 export const PaymentMethodService = {
@@ -21,6 +22,7 @@ export const PaymentMethodService = {
       .from('payment_methods')
       .select('*')
       .eq('user_id', userId)
+      .eq('archivado', false)
       .order('created_at', { ascending: true });
 
     if (error) throw error;
@@ -57,18 +59,26 @@ export const PaymentMethodService = {
       .select('*')
       .eq('user_id', userId)
       .eq('tipo', 'credito')
+      .eq('archivado', false)
       .order('created_at', { ascending: true });
 
     if (error) throw error;
     return (data as PaymentMethod[]) ?? [];
   },
 
-  async delete(id: string): Promise<void> {
+  /**
+   * Los métodos no se borran: borrar uno arrastraría en cascada sus planes de
+   * cuotas, y los movimientos lo necesitan (es obligatorio). Se archiva: deja
+   * de aparecer en listas y formularios, pero el historial queda intacto.
+   */
+  async archive(id: string): Promise<void> {
     const { error } = await supabase
       .from('payment_methods')
-      .delete()
+      .update({ archivado: true })
       .eq('id', id);
 
     if (error) throw error;
   },
+  // "Ajustar saldo" vive en AccountsService.adjustBalance: ahora queda
+  // registrado como ajuste con fecha, en vez de mover el saldo inicial.
 };

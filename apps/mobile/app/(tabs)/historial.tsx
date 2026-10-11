@@ -13,7 +13,7 @@ import { Spinner } from '@/src/components/ui/Spinner';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
-import { formatCurrency, parseYMD } from '@fiaka/shared';
+import { formatCurrency, parseYMD, resolveCategoryIcon } from '@fiaka/shared';
 
 import { AiService } from '@/src/services/ai.service';
 import { TransactionsService } from '@/src/services/transactions.service';
@@ -23,6 +23,7 @@ import { useSyncStore } from '@/src/stores/sync.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
+import { BackLabel } from '@/src/components/ui/BackLabel';
 
 type TxWithCategory = LocalTransaction;
 
@@ -45,7 +46,11 @@ const ResultRow = memo(function ResultRow({
       onPress={onPress}
     >
       <View style={[resultRowStyles.icon, { backgroundColor: isIngreso ? colors.incomeLight : colors.expenseLight }]}>
-        <Text style={{ fontSize: 18 }}>{item.categories?.icono ?? (isIngreso ? '💰' : '💸')}</Text>
+        <Ionicons
+          name={item.categories?.icono ? resolveCategoryIcon(item.categories.icono) : (isIngreso ? 'arrow-down-circle-outline' : 'arrow-up-circle-outline')}
+          size={18}
+          color={isIngreso ? colors.income : colors.expense}
+        />
       </View>
       <View style={resultRowStyles.info}>
         <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]} numberOfLines={1}>
@@ -60,11 +65,11 @@ const ResultRow = memo(function ResultRow({
           <Text style={[Typography.caption, { color: colors.textTertiary }]}>
             {parseYMD(item.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}
           </Text>
-          {item.es_compartida && <Text style={[Typography.caption, { color: colors.textTertiary }]}>🏠</Text>}
+          {item.es_compartida && <Ionicons name="home-outline" size={12} color={colors.textTertiary} />}
         </View>
       </View>
       <Text style={[Typography.amountSmall, { color: isIngreso ? colors.income : colors.expense }]}>
-        {isIngreso ? '+' : '-'}{formatCurrency(item.monto, item.moneda as Parameters<typeof formatCurrency>[1])}
+        {isIngreso ? '+' : '−'}{formatCurrency(item.monto, item.moneda as Parameters<typeof formatCurrency>[1])}
       </Text>
     </Pressable>
   );
@@ -179,8 +184,7 @@ export default function HistorialScreen() {
           style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing[2] }}
           hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
         >
-          <Ionicons name="chevron-back" size={18} color={colors.primary} />
-          <Text style={[Typography.label, { color: colors.primary }]}>Volver</Text>
+          <BackLabel />
         </Pressable>
         <Text style={[Typography.headingLarge, { color: colors.textPrimary }]}>Búsqueda</Text>
         {lastSyncedAt && (
@@ -194,11 +198,16 @@ export default function HistorialScreen() {
         {(['rapida', 'ia'] as const).map((m) => (
           <Pressable
             key={m}
-            style={[s.modeButton, mode === m && { backgroundColor: colors.primary }]}
+            style={[s.modeButton, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }, mode === m && { backgroundColor: colors.primary }]}
             onPress={() => handleModeSwitch(m)}
           >
+            <Ionicons
+              name={m === 'rapida' ? 'search-outline' : 'sparkles-outline'}
+              size={15}
+              color={mode === m ? '#fff' : colors.textSecondary}
+            />
             <Text style={[Typography.label, { color: mode === m ? '#fff' : colors.textSecondary }]}>
-              {m === 'rapida' ? '🔍 Rápida' : '✨ Con IA'}
+              {m === 'rapida' ? 'Rápida' : 'Con IA'}
             </Text>
           </Pressable>
         ))}
@@ -248,7 +257,10 @@ export default function HistorialScreen() {
                 <Text style={[Typography.label, { color: '#fff' }]}>Analizando...</Text>
               </View>
             ) : (
-              <Text style={[Typography.label, { color: '#fff' }]}>✨ Buscar con IA</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing[2] }}>
+                <Ionicons name="sparkles-outline" size={16} color="#fff" />
+                <Text style={[Typography.label, { color: '#fff' }]}>Buscar con IA</Text>
+              </View>
             )}
           </Pressable>
 
@@ -298,7 +310,7 @@ export default function HistorialScreen() {
         ListEmptyComponent={
           hasSearched && !isSearching ? (
             <View style={s.empty}>
-              <Text style={{ fontSize: 36, marginBottom: Spacing[2] }}>🔍</Text>
+              <Ionicons name="search-outline" size={36} color={colors.textTertiary} style={{ marginBottom: Spacing[2] }} />
               <Text style={[Typography.headingSmall, { color: colors.textPrimary, marginBottom: 4 }]}>
                 Sin resultados
               </Text>

@@ -6,7 +6,6 @@ import {
   StyleSheet,
   Pressable,
   Share,
-  Switch,
 } from 'react-native';
 
 import { useRouter } from 'expo-router';
@@ -14,22 +13,47 @@ import { Ionicons } from '@expo/vector-icons';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
 import { AuthService } from '@/src/services/auth.service';
+import { HouseholdService } from '@/src/services/household.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useThemeStore } from '@/src/stores/theme.store';
 import { useSettingsStore } from '@/src/stores/settings.store';
 import { useTheme } from '@/src/hooks/useTheme';
+import { notifyError, notifySuccess } from '@/src/utils/notify';
+import { useBiometricToggle } from '@/src/hooks/useBiometricToggle';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { UserAvatar } from '@/src/components/ui/UserAvatar';
+import { AppSwitch } from '@/src/components/ui/AppSwitch';
 
 export default function AjustesScreen() {
   const { colors, isDark } = useTheme();
   const router = useRouter();
   const { user } = useAuthStore();
-  const { currentHousehold } = useHouseholdStore();
+  const { currentHousehold, setCurrentHousehold } = useHouseholdStore();
+  const isAdmin = currentHousehold?.admin_user_id === user?.id;
+  const [showRegenerate, setShowRegenerate] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
   const { setColorScheme } = useThemeStore();
   const { hapticsEnabled, setHapticsEnabled } = useSettingsStore();
+  const { enabled: biometricsEnabled, toggle: toggleBiometrics } = useBiometricToggle();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  // Nuevo link: invalida el código anterior (los que lo tengan ya no pueden entrar).
+  async function confirmRegenerate() {
+    if (!currentHousehold) return;
+    setIsRegenerating(true);
+    try {
+      const updated = await HouseholdService.regenerateInviteCode(currentHousehold.id);
+      setCurrentHousehold(updated);
+      setShowRegenerate(false);
+      notifySuccess('Listo: hay un código de invitación nuevo');
+    } catch {
+      notifyError('No se pudo generar el código nuevo');
+    } finally {
+      setIsRegenerating(false);
+    }
+  }
 
   async function confirmLogout() {
     setIsLoggingOut(true);
@@ -51,7 +75,7 @@ export default function AjustesScreen() {
   const s = styles(colors);
 
   const settingRow = (icon: string, label: string, onPress: () => void, right?: React.ReactNode, isLast?: boolean) => (
-    <Pressable style={[s.settingRow, isLast && { borderBottomWidth: 0 }]} onPress={onPress} activeOpacity={0.7}>
+    <Pressable style={({ pressed }) => [s.settingRow, isLast && { borderBottomWidth: 0 }, pressed && { opacity: 0.7 }]} onPress={onPress}>
       <View style={s.settingIconWrap}>
         <Ionicons name={icon as React.ComponentProps<typeof Ionicons>['name']} size={20} color={colors.textSecondary} />
       </View>
@@ -65,11 +89,7 @@ export default function AjustesScreen() {
       <Text style={[Typography.headingLarge, { color: colors.textPrimary }]}>Ajustes</Text>
 
       <View style={[s.profileCard, { backgroundColor: colors.surface }]}>
-        <View style={[s.avatar, { backgroundColor: colors.primaryLight }]}>
-          <Text style={[Typography.headingLarge, { color: colors.primary }]}>
-            {user?.nombre.charAt(0).toUpperCase() ?? '?'}
-          </Text>
-        </View>
+        <UserAvatar path={user?.avatar_url} name={user?.nombre} size={56} radius={28} bg={colors.primaryLight} letterColor={colors.primary} />
         <View>
           <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
             {user?.nombre}
@@ -88,11 +108,10 @@ export default function AjustesScreen() {
           {settingRow('person-outline', 'Editar perfil', () => router.push('/perfil' as Parameters<typeof router.push>[0]))}
           {settingRow('pricetag-outline', 'Categorías', () => router.push('/categories' as Parameters<typeof router.push>[0]))}
           {settingRow('card-outline', 'Métodos de pago', () => router.push('/payment-methods' as Parameters<typeof router.push>[0]))}
-          {settingRow('lock-closed-outline', 'Autenticación biométrica', () => {}, (
-            <Switch
-              value={user?.biometrico_activo ?? false}
-              trackColor={{ true: colors.primary }}
-              onValueChange={() => {}}
+          {settingRow('finger-print', 'Bloqueo con huella', toggleBiometrics, (
+            <AppSwitch
+              value={biometricsEnabled}
+              onValueChange={toggleBiometrics}
             />
           ), true)}
         </View>
@@ -107,9 +126,8 @@ export default function AjustesScreen() {
             setColorScheme(isDark ? 'light' : 'dark')
           )}
           {settingRow('pulse-outline', 'Vibraciones', () => setHapticsEnabled(!hapticsEnabled), (
-            <Switch
+            <AppSwitch
               value={hapticsEnabled}
-              trackColor={{ true: colors.primary }}
               onValueChange={setHapticsEnabled}
             />
           ), true)}
@@ -123,8 +141,9 @@ export default function AjustesScreen() {
           </Text>
           <View style={[s.group, { backgroundColor: colors.surface }]}>
             {settingRow('copy-outline', 'Copiar código de invitación', handleShareInviteCode)}
-            {settingRow('people-outline', 'Miembros del hogar', () => {})}
-            {settingRow('refresh-outline', 'Nuevo link de invitación', () => {}, undefined, true)}
+            {settingRow('people-outline', 'Miembros del hogar', () => router.push('/(tabs)/hogar' as Parameters<typeof router.push>[0]), undefined, !isAdmin)}
+            {/* Solo el admin puede regenerar el código (la base también lo exige). */}
+            {isAdmin && settingRow('refresh-outline', 'Nuevo link de invitación', () => setShowRegenerate(true), undefined, true)}
           </View>
         </View>
       )}
@@ -154,6 +173,16 @@ export default function AjustesScreen() {
           Eliminar cuenta
         </Text>
       </Pressable>
+
+      <ConfirmDialog
+        visible={showRegenerate}
+        title="Nuevo link de invitación"
+        message="El código actual deja de funcionar: quien lo tenga ya no va a poder unirse. ¿Generar uno nuevo?"
+        confirmLabel="Generar"
+        loading={isRegenerating}
+        onConfirm={confirmRegenerate}
+        onCancel={() => setShowRegenerate(false)}
+      />
 
       <ConfirmDialog
         visible={showLogoutConfirm}

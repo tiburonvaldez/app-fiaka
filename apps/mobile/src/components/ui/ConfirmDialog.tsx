@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
 import { useTheme } from '@/src/hooks/useTheme';
 import { FontFamily } from '@/src/theme';
+import { Toast } from '@/src/components/ui/Toast';
 
 type ConfirmDialogProps = {
   visible: boolean;
@@ -57,6 +58,8 @@ export function ConfirmDialog({
           </View>
         </View>
       </View>
+      {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+      <Toast />
     </Modal>
   );
 }

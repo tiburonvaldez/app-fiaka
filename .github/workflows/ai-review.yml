@@ -72,9 +72,9 @@ jobs:
         run: |
           echo "▶ Corriendo /review en PR #$PR_NUMBER…"
 
+          # Sin --no-color: Claude Code ya no acepta esa opción y cortaba al instante.
           claude \
             --print \
-            --no-color \
             --dangerously-skip-permissions \
             "/review $PR_NUMBER" \
             > review.md 2>&1 \
@@ -99,7 +99,6 @@ jobs:
 
           claude \
             --print \
-            --no-color \
             --dangerously-skip-permissions \
             "/cso" \
             > cso.md 2>&1 \
@@ -134,6 +133,17 @@ jobs:
           echo "---"          >> "$GITHUB_STEP_SUMMARY"
           echo "## 🔒 /cso"  >> "$GITHUB_STEP_SUMMARY"
           cat cso.md          >> "$GITHUB_STEP_SUMMARY"
+
+      # ─── Fallar el check si alguna revisión no pudo correr ───────────────────
+      # Antes un error del CLI (ej. --no-color, que Claude Code ya no acepta)
+      # dejaba el check en verde con "sin hallazgos" sin haber revisado nada.
+
+      - name: Fail check — review did not run
+        if: steps.check.outputs.errored == 'true'
+        run: |
+          echo "::error::⚠ /review o /cso terminó con error: el PR no se revisó." \
+               "Mirá review.md / cso.md en el resumen del job."
+          exit 1
 
       # ─── Fallar el check si se detectaron issues Críticos o Altos ────────────
 

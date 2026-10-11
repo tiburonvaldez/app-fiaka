@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import { useAuthStore } from '@/src/stores/auth.store';
 import { UserService } from '@/src/services/user.service';
@@ -31,7 +32,7 @@ export default function OnboardingStep1({ onNext }: Props) {
     UserService.updateProfile(userId, {
       nombre: user?.nombre ?? trimmed,
       apodo: trimmed,
-      moneda_preferida: user?.moneda_preferida ?? 'ARS',
+      moneda_preferida: 'ARS', // por ahora solo pesos (ver spec de cuentas en CLAUDE.md)
       biometrico_activo: user?.biometrico_activo ?? false,
       notificaciones_config: user?.notificaciones_config ?? {
         egresos_recurrentes: true,
@@ -49,7 +50,7 @@ export default function OnboardingStep1({ onNext }: Props) {
 
   return (
     <View style={s.container}>
-      <Text style={s.emoji}>✨</Text>
+      <Ionicons name="sparkles-outline" size={48} color={colors.primary} style={{ marginBottom: Spacing[3] }} />
       <Text style={s.title}>
         {firstName ? `Hola, ${firstName}!` : '¡Bienvenido!'}
       </Text>
@@ -93,7 +94,6 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    emoji: { fontSize: 48, marginBottom: Spacing[3] },
     title: {
       ...Typography.headingLarge,
       color: colors.textPrimary,

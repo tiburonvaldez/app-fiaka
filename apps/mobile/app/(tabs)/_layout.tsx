@@ -121,5 +121,8 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   contentWrapper: { flex: 1 },
-  overlay: { backgroundColor: 'rgba(0,0,0,0.4)' },
+  // Transparente: el menú del + ya trae su propio fondo desenfocado (ver
+  // FabSheet). Si este oscurece, tapa el vidrio. Se mantiene la capa —y su
+  // lugar ANTES de CustomTabBar— para no reabrir el bug de los taps.
+  overlay: { backgroundColor: 'transparent' },
 });

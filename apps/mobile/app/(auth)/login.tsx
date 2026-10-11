@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 
 import { useRouter } from 'expo-router';
-import * as LocalAuthentication from 'expo-local-authentication';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Spinner } from '@/src/components/ui/Spinner';
@@ -18,22 +17,17 @@ import { LoginSchema } from '@fiaka/shared';
 import { AuthService } from '@/src/services/auth.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import { Typography, Spacing, BorderRadius, Shadow, FontFamily } from '@/src/theme';
 
 export default function LoginScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { user, registrationSuccess, setRegistrationSuccess } = useAuthStore();
+  const { registrationSuccess, setRegistrationSuccess } = useAuthStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
-  const [biometricAvailable, setBiometricAvailable] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-
-  useEffect(() => {
-    checkBiometric();
-  }, []);
 
   useEffect(() => {
     if (!registrationSuccess) return;
@@ -46,12 +40,6 @@ export default function LoginScreen() {
     const t = setTimeout(() => setAuthError(null), 5000);
     return () => clearTimeout(t);
   }, [authError]);
-
-  async function checkBiometric() {
-    const hasHardware = await LocalAuthentication.hasHardwareAsync();
-    const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-    setBiometricAvailable(hasHardware && isEnrolled && (user?.biometrico_activo ?? false));
-  }
 
   async function handleLogin() {
     const result = LoginSchema.safeParse({ email, password });
@@ -82,12 +70,7 @@ export default function LoginScreen() {
     }
   }
 
-  async function handleBiometric() {
-    const success = await AuthService.authenticateWithBiometrics();
-    if (!success) {
-      setAuthError('No se pudo verificar tu identidad');
-    }
-  }
+
 
   const s = styles(colors);
 
@@ -98,14 +81,13 @@ export default function LoginScreen() {
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
     >
-      {/* Banner de registro exitoso */}
+      {/* Confirmación de registro exitoso */}
       {registrationSuccess && (
-        <View style={s.successBanner}>
-          <Ionicons name="checkmark-circle" size={24} color={colors.success} />
-          <View style={{ flex: 1 }}>
-            <Text style={[s.bannerTitle, { color: colors.success }]}>¡Cuenta creada!</Text>
-            <Text style={[s.bannerMsg, { color: colors.success }]}>Ya podés iniciar sesión con tu email y contraseña.</Text>
-          </View>
+        <View style={s.successRow}>
+          <Ionicons name="checkmark-circle-outline" size={17} color={colors.success} />
+          <Text style={[s.successText, { color: colors.success }]}>
+            Cuenta creada — ya podés iniciar sesión
+          </Text>
         </View>
       )}
 
@@ -126,7 +108,7 @@ export default function LoginScreen() {
       {/* Header */}
       <View style={s.header}>
         <Text style={s.logo}>Fiaka</Text>
-        <Text style={s.tagline}>Tus finanzas familiares, ordenadas</Text>
+        <Text style={s.tagline}>Tus finanzas familiares, ordenadas.</Text>
       </View>
 
       {/* Formulario */}
@@ -181,7 +163,7 @@ export default function LoginScreen() {
       {/* Divisor */}
       <View style={s.dividerRow}>
         <View style={[s.dividerLine, { backgroundColor: colors.border }]} />
-        <Text style={[Typography.caption, { color: colors.textTertiary, marginHorizontal: Spacing[3] }]}>
+        <Text style={[Typography.caption, { fontSize: 14, color: colors.textTertiary, marginHorizontal: Spacing[3] }]}>
           o continuá con
         </Text>
         <View style={[s.dividerLine, { backgroundColor: colors.border }]} />
@@ -197,34 +179,24 @@ export default function LoginScreen() {
           <Spinner color={colors.textPrimary} />
         ) : (
           <>
-            <Text style={s.googleG}>G</Text>
-            <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>
+            <Ionicons name="logo-google" size={20} color={colors.textPrimary} />
+            <Text style={s.socialText}>
               Continuar con Google
             </Text>
           </>
         )}
       </Pressable>
 
-      {/* Biométrico */}
-      {biometricAvailable && (
-        <Pressable
-          style={({ pressed }) => [s.btnSocial, { borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.85 }]}
-          onPress={handleBiometric}
-        >
-          <Ionicons name="finger-print" size={20} color={colors.textPrimary} />
-          <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>
-            Usar huella / Face ID
-          </Text>
-        </Pressable>
-      )}
+      {/* La huella ya no va acá: desbloquea la app con la sesión abierta
+          (BiometricLock en el layout raíz), no reemplaza la contraseña. */}
 
       {/* Footer */}
       <View style={s.footer}>
-        <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>
+        <Text style={[Typography.bodyMedium, { fontSize: 17, color: colors.textSecondary }]}>
           ¿No tenés cuenta?{' '}
         </Text>
         <Pressable onPress={() => router.push('/(auth)/register')}>
-          <Text style={[Typography.bodyMedium, { color: colors.primary, fontFamily: 'Nunito_700Bold' }]}>
+          <Text style={[Typography.bodyMedium, { fontSize: 17, color: colors.primary, fontFamily: FontFamily.bold }]}>
             Crear cuenta
           </Text>
         </Pressable>
@@ -238,58 +210,66 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     scroll: { flex: 1, backgroundColor: colors.background },
     content: {
       flexGrow: 1,
+      justifyContent: 'center',
       padding: Spacing[6],
-      paddingTop: Spacing[16],
-      paddingBottom: Spacing[10],
+      paddingVertical: Spacing[10],
     },
     header: {
       alignItems: 'center',
-      marginBottom: Spacing[10],
+      marginBottom: Spacing[8],
     },
     logo: {
       ...Typography.displayLarge,
+      fontSize: 42,
+      lineHeight: 46,
       color: colors.primary,
-      marginBottom: Spacing[1],
+      marginBottom: Spacing[2],
     },
     tagline: {
       ...Typography.bodyMedium,
+      fontSize: 15,
       color: colors.textSecondary,
     },
-    form: { marginBottom: Spacing[6] },
+    form: { marginBottom: Spacing[5] },
     formTitle: {
       ...Typography.headingLarge,
+      fontSize: 24,
+      lineHeight: 28,
       color: colors.textPrimary,
-      marginBottom: Spacing[6],
+      marginBottom: Spacing[5],
     },
     inputGroup: { marginBottom: Spacing[4] },
     labelRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      marginBottom: Spacing[2],
+      marginBottom: Spacing[1],
     },
     label: {
       ...Typography.label,
+      fontSize: 14,
       color: colors.textSecondary,
-      marginBottom: Spacing[2],
+      marginBottom: Spacing[1],
     },
     input: {
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: BorderRadius.md,
-      padding: Spacing[5],
+      paddingVertical: 15,
+      paddingHorizontal: Spacing[4],
       ...Typography.bodyLarge,
+      fontSize: 18,
       color: colors.textPrimary,
     },
     btnPrimary: {
       backgroundColor: colors.primary,
       borderRadius: BorderRadius.md,
-      padding: Spacing[4],
+      paddingVertical: 16,
       alignItems: 'center',
       marginTop: Spacing[2],
     },
-    btnPrimaryText: { ...Typography.headingSmall, color: '#FFFFFF' },
+    btnPrimaryText: { ...Typography.headingSmall, fontSize: 17, color: '#FFFFFF' },
     dividerRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -303,27 +283,23 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       gap: Spacing[3],
       borderWidth: 1,
       borderRadius: BorderRadius.md,
-      padding: Spacing[4],
+      paddingVertical: 14,
       marginBottom: Spacing[3],
     },
-    googleG: { fontSize: 18, fontWeight: '700', color: '#4285F4' },
+    socialText: { ...Typography.bodyMedium, fontSize: 16, color: colors.textPrimary },
     footer: {
       flexDirection: 'row',
       justifyContent: 'center',
-      marginTop: Spacing[6],
+      marginTop: Spacing[5],
     },
-    successBanner: {
+    successRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: Spacing[3],
-      backgroundColor: colors.successLight,
-      borderWidth: 1,
-      borderColor: colors.success,
-      borderRadius: BorderRadius.md,
-      padding: Spacing[4],
+      justifyContent: 'center',
+      gap: Spacing[2],
       marginBottom: Spacing[6],
-      ...Shadow.sm,
     },
+    successText: { ...Typography.bodySmall },
     errorBanner: {
       flexDirection: 'row',
       alignItems: 'center',

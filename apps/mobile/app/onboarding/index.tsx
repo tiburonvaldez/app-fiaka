@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -22,11 +21,14 @@ import { Spacing, Typography } from '@/src/theme';
 
 import OnboardingStep1 from './step1';
 import OnboardingStep2 from './step2';
-import OnboardingStep3 from './step3';
 import OnboardingStep4 from './step4';
 import OnboardingStepTutorial from './step-tutorial';
 import OnboardingStepCategorias from './step-categorias';
+import OnboardingStepSaldos from './step-saldos';
+import { haptic } from '@/src/utils/haptics';
 
+// Sin paso de moneda: por ahora Fiaka funciona solo en pesos (los dólares
+// van a venir en un paquete aparte), así que preguntarla confundía.
 const TOTAL_STEPS = 6;
 
 export default function OnboardingScreen() {
@@ -48,7 +50,7 @@ export default function OnboardingScreen() {
   }));
 
   async function completeAndNavigate() {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    haptic.success();
 
     // Persistir localmente PRIMERO — funciona aunque la DB falle o no haya red
     const userId = user?.id ?? (await supabase.auth.getSession()).data.session?.user?.id;
@@ -80,7 +82,7 @@ export default function OnboardingScreen() {
     isAnimating.current = true;
 
     const direction = newStep > step ? 1 : -1;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    haptic.light();
 
     opacity.value = withTiming(0, { duration: 120 });
     translateX.value = withTiming(-direction * 24, { duration: 120 }, () => {
@@ -150,8 +152,8 @@ export default function OnboardingScreen() {
         {pendingStep === 1 && <OnboardingStep1 onNext={nextStep} />}
         {pendingStep === 2 && <OnboardingStepTutorial onNext={nextStep} onBack={prevStep} />}
         {pendingStep === 3 && <OnboardingStep2 onNext={nextStep} onBack={prevStep} />}
-        {pendingStep === 4 && <OnboardingStep3 onNext={nextStep} onBack={prevStep} />}
-        {pendingStep === 5 && <OnboardingStepCategorias onNext={nextStep} onBack={prevStep} />}
+        {pendingStep === 4 && <OnboardingStepCategorias onNext={nextStep} onBack={prevStep} />}
+        {pendingStep === 5 && <OnboardingStepSaldos onNext={nextStep} onBack={prevStep} />}
         {pendingStep === 6 && <OnboardingStep4 onNext={nextStep} onBack={prevStep} />}
       </Animated.View>
 
@@ -167,8 +169,8 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing[2],
     gap: Spacing[3],
   },
-  progressTrack: { height: 4, borderRadius: 2, overflow: 'hidden' },
-  progressFill: { height: '100%', borderRadius: 2 },
+  progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 3 },
   dotsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -179,8 +181,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
-  dot: { width: 7, height: 7, borderRadius: 3.5 },
+  dot: { width: 9, height: 9, borderRadius: 4.5 },
   sideBtn: { padding: Spacing[2], minWidth: 48 },
 });

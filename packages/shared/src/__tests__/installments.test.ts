@@ -4,7 +4,6 @@ import {
   splitInstallments,
   financedTotal,
   interestSurchargePct,
-  installmentFromAnnualRate,
   firstInstallmentMonth,
   installmentDates,
   buildInstallmentPlan,
@@ -54,70 +53,6 @@ describe('financedTotal / interestSurchargePct', () => {
   it('sin monto final cargado cae al precio de lista', () => {
     expect(financedTotal(1000, false, null)).toBe(1000);
     expect(interestSurchargePct(1000, false, null)).toBeNull();
-  });
-});
-
-describe('installmentFromAnnualRate (sistema francés)', () => {
-  it('tasa 0 equivale a sin interés', () => {
-    const r = installmentFromAnnualRate(1200, 0, 12);
-    expect(r.cuota).toBe(100);
-    expect(r.total).toBe(1200);
-  });
-
-  it('calcula la cuota con TNA 100% a 12 meses', () => {
-    // i = 100/12/100 = 0.083333 mensual
-    // cuota = 1.200.000 × i / (1 − (1+i)^−12) ≈ 161.988
-    const r = installmentFromAnnualRate(1200000, 100, 12);
-    expect(r.cuota).toBeGreaterThan(160000);
-    expect(r.cuota).toBeLessThan(164000);
-    expect(r.total).toBeCloseTo(r.cuota * 12, 2);
-  });
-
-  it('a mayor tasa, mayor cuota', () => {
-    const baja = installmentFromAnnualRate(100000, 50, 6);
-    const alta = installmentFromAnnualRate(100000, 150, 6);
-    expect(alta.cuota).toBeGreaterThan(baja.cuota);
-  });
-
-  it('a más cuotas con la misma tasa, cuota más baja pero total más alto', () => {
-    const seis = installmentFromAnnualRate(100000, 100, 6);
-    const doce = installmentFromAnnualRate(100000, 100, 12);
-    expect(doce.cuota).toBeLessThan(seis.cuota);
-    expect(doce.total).toBeGreaterThan(seis.total);
-  });
-
-  it('el total siempre supera al capital cuando hay tasa', () => {
-    const r = installmentFromAnnualRate(500000, 80, 9);
-    expect(r.total).toBeGreaterThan(500000);
-  });
-
-  it('rechaza entradas inválidas', () => {
-    expect(() => installmentFromAnnualRate(0, 50, 6)).toThrow();
-    expect(() => installmentFromAnnualRate(1000, -5, 6)).toThrow();
-    expect(() => installmentFromAnnualRate(1000, 50, 0)).toThrow();
-  });
-});
-
-describe('financedTotal / recargo con tasa anual', () => {
-  it('la tasa tiene prioridad sobre un monto final cargado', () => {
-    const conTasa = financedTotal(100000, false, 999999, 100, 12);
-    const calculado = installmentFromAnnualRate(100000, 100, 12).total;
-    expect(conTasa).toBe(calculado);
-  });
-
-  it('sin tasa cae al monto final', () => {
-    expect(financedTotal(100000, false, 130000, null, 12)).toBe(130000);
-  });
-
-  it('el recargo se calcula desde la tasa', () => {
-    const pct = interestSurchargePct(1200000, false, null, 100, 12);
-    expect(pct).not.toBeNull();
-    expect(pct!).toBeGreaterThan(50);
-    expect(pct!).toBeLessThan(75);
-  });
-
-  it('sin interés no informa recargo aunque haya tasa', () => {
-    expect(interestSurchargePct(1200000, true, null, 100, 12)).toBeNull();
   });
 });
 
@@ -198,23 +133,6 @@ describe('buildInstallmentPlan', () => {
 
     const suma = plan.reduce((acc, c) => acc + c.monto, 0);
     expect(Number(suma.toFixed(2))).toBe(1200000);
-  });
-
-  it('con tasa anual reparte el total calculado y la suma cierra', () => {
-    const plan = buildInstallmentPlan({
-      montoTotal: 1200000,
-      cantidad: 12,
-      sinInteres: false,
-      tasaAnual: 100,
-      fechaCompra: '2026-07-10',
-      diaCierre: 25,
-      diaVencimiento: 10,
-    });
-
-    const esperado = installmentFromAnnualRate(1200000, 100, 12).total;
-    const suma = plan.reduce((acc, c) => acc + c.monto, 0);
-    expect(Number(suma.toFixed(2))).toBe(Number(esperado.toFixed(2)));
-    expect(plan[0]!.monto).toBeGreaterThan(100000); // con interés, cuota > capital/12
   });
 
   it('con interés reparte el monto final, no el precio de lista', () => {

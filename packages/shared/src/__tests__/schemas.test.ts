@@ -14,6 +14,7 @@ describe('CreateTransactionSchema', () => {
     monto: 1500,
     moneda: 'ARS' as const,
     categoria_id: '550e8400-e29b-41d4-a716-446655440000',
+    payment_method_id: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
     fecha: '2026-04-25',
     es_recurrente: false,
     es_compartida: false,
@@ -21,6 +22,17 @@ describe('CreateTransactionSchema', () => {
 
   it('valida transacción correcta', () => {
     expect(CreateTransactionSchema.safeParse(validTransaction).success).toBe(true);
+  });
+
+  it('rechaza movimientos sin método de pago', () => {
+    const { payment_method_id: _omit, ...sinMetodo } = validTransaction;
+    const result = CreateTransactionSchema.safeParse(sinMetodo);
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.errors[0]?.message).toBe('Elegí un método de pago');
+  });
+
+  it('rechaza método de pago null', () => {
+    expect(CreateTransactionSchema.safeParse({ ...validTransaction, payment_method_id: null }).success).toBe(false);
   });
 
   it('rechaza monto negativo', () => {

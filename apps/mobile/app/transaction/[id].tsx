@@ -7,11 +7,11 @@ import {
   Pressable,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatCurrency } from '@fiaka/shared';
@@ -22,6 +22,7 @@ import { useTheme } from '@/src/hooks/useTheme';
 import { FontFamily, Spacing } from '@/src/theme';
 import { supabase } from '@/src/services/supabase';
 import { notifyError } from '@/src/utils/notify';
+import { haptic } from '@/src/utils/haptics';
 
 const MONTHS_LONG = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -100,7 +101,7 @@ export default function TransactionDetailScreen() {
     setIsDeleting(true);
     try {
       await TransactionsService.softDelete(id!);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await haptic.success();
       router.back();
     } catch {
       notifyError('No se pudo eliminar la transacción');
@@ -114,7 +115,7 @@ export default function TransactionDetailScreen() {
   if (isLoading) {
     return (
       <View style={s.loading}>
-        <Spinner color={colors.primary} />
+        <ScreenLoader />
       </View>
     );
   }
@@ -134,6 +135,8 @@ export default function TransactionDetailScreen() {
     <View style={[s.root, { backgroundColor: colors.background }]}>
       {/* ── Header ─────────────────────────────────────────────────────── */}
       <View style={[s.header, { borderBottomColor: colors.border, paddingTop: insets.top + 24 }]}>
+        {/* Costados del mismo ancho (dos íconos) para que "Detalle" quede centrado. */}
+        <View style={{ width: 76 }}>
         <Pressable
           onPress={() => router.back()}
           style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.5 }]}
@@ -143,11 +146,12 @@ export default function TransactionDetailScreen() {
         >
           <Ionicons name="close" size={20} color={colors.textSecondary} />
         </Pressable>
+        </View>
 
         <Text style={[s.headerTitle, { color: colors.textPrimary }]}>Detalle</Text>
 
         {isOwner ? (
-          <View style={{ flexDirection: 'row', gap: 4 }}>
+          <View style={{ flexDirection: 'row', gap: 4, width: 76 }}>
             <Pressable
               onPress={() => router.push(`/transaction/new?id=${transaction.id}` as Parameters<typeof router.push>[0])}
               style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.5 }]}
@@ -155,7 +159,7 @@ export default function TransactionDetailScreen() {
               accessibilityRole="button"
               accessibilityLabel="Editar"
             >
-              <Ionicons name="pencil-outline" size={23} color={colors.textSecondary} />
+              <Ionicons name="create-outline" size={19} color={colors.textSecondary} />
             </Pressable>
             <Pressable
               onPress={handleDelete}
@@ -170,7 +174,7 @@ export default function TransactionDetailScreen() {
             </Pressable>
           </View>
         ) : (
-          <View style={{ width: 36 }} />
+          <View style={{ width: 76 }} />
         )}
       </View>
 
@@ -181,7 +185,7 @@ export default function TransactionDetailScreen() {
             {isIngreso ? 'INGRESO' : 'EGRESO'}
           </Text>
           <Text style={[s.heroAmount, { color: amountColor }]}>
-            {isIngreso ? '+' : '-'}{formatCurrency(transaction.monto, transaction.moneda as 'ARS')}
+            {isIngreso ? '+' : '−'}{formatCurrency(transaction.monto, transaction.moneda as 'ARS')}
           </Text>
           {transaction.descripcion && (
             <Text style={[s.heroDesc, { color: colors.subText }]}>
@@ -200,7 +204,7 @@ export default function TransactionDetailScreen() {
           {transaction.categories && (
             <DetailRow
               label="Categoría"
-              value={`${transaction.categories.icono} ${transaction.categories.nombre}`}
+              value={transaction.categories.nombre}
               colors={colors}
             />
           )}
@@ -327,7 +331,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       gap: 8,
     },
     heroOverline: {
-      fontSize: 10,
+      fontSize: 12,
       fontFamily: FontFamily.semiBold,
       letterSpacing: 1.2,
     },

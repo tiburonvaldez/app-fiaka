@@ -13,8 +13,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { AuthService } from '@/src/services/auth.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { Typography, Spacing, BorderRadius, FontFamily } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
+import { LoginSchema } from '@fiaka/shared';
 
 const CODE_LENGTH = 8;
 
@@ -33,8 +34,9 @@ export default function ForgotPasswordScreen() {
 
   async function handleSendOtp() {
     const trimmed = email.trim().toLowerCase();
-    if (!trimmed || !trimmed.includes('@')) {
-      notifyError('Ingresá un email válido');
+    const result = LoginSchema.shape.email.safeParse(trimmed);
+    if (!result.success) {
+      notifyError(result.error.errors[0]?.message ?? 'Ingresá un email válido');
       return;
     }
     setIsLoading(true);
@@ -89,10 +91,7 @@ export default function ForgotPasswordScreen() {
         />
 
         <Pressable onPress={() => setStep('email')} style={s.backBtn}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Ionicons name="arrow-back" size={16} color={colors.textSecondary} />
-            <Text style={s.backText}>Volver</Text>
-          </View>
+          <Text style={s.backText}>Volver</Text>
         </Pressable>
 
         <View style={s.otpCenter}>
@@ -100,7 +99,7 @@ export default function ForgotPasswordScreen() {
           <Text style={s.title}>Revisá tu email</Text>
           <Text style={s.subtitle}>
             Enviamos un código a{'\n'}
-            <Text style={{ color: colors.primary, fontFamily: 'Nunito_700Bold' }}>
+            <Text style={{ color: colors.primary, fontFamily: FontFamily.bold }}>
               {email}
             </Text>
           </Text>
@@ -154,10 +153,7 @@ export default function ForgotPasswordScreen() {
       keyboardDismissMode="on-drag"
     >
       <Pressable onPress={() => router.back()} style={s.backBtn}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Ionicons name="arrow-back" size={16} color={colors.textSecondary} />
-          <Text style={s.backText}>Volver</Text>
-        </View>
+        <Text style={s.backText}>Volver</Text>
       </Pressable>
 
       <Ionicons name="key-outline" size={52} color={colors.primary} style={s.stepIcon} />
@@ -259,7 +255,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     boxChar: {
       fontSize: 20,
-      fontFamily: 'Nunito_700Bold',
+      fontFamily: FontFamily.bold,
       color: colors.textPrimary,
     },
 

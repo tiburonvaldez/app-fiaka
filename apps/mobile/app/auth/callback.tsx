@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
-import { Spinner } from '@/src/components/ui/Spinner';
+import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
@@ -52,7 +52,7 @@ export default function AuthCallbackScreen() {
 
   return (
     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
-      <Spinner color={colors.primary} />
+      <ScreenLoader />
     </View>
   );
 }

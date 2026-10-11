@@ -14,4 +14,8 @@ export type Category = {
   archivada: boolean;
   created_at: string;
   parent_id: string | null;
+  /** Solo tiene sentido en subcategorías de "Ahorro" — monto a juntar. */
+  monto_objetivo: number | null;
+  /** Fecha límite opcional del objetivo de ahorro. */
+  fecha_objetivo: string | null;
 };

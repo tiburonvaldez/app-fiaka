@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import Animated, {
   Easing,
@@ -12,13 +12,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToastStore } from '@/src/stores/toast.store';
 
 const CONFIG = {
-  success: { emoji: '✓', bg: '#22c55e', border: '#16a34a' },
-  error:   { emoji: '✗', bg: '#ef4444', border: '#dc2626' },
-  info:    { emoji: 'ℹ', bg: '#3b82f6', border: '#2563eb' },
+  // Paleta de Fiaka: verde (primary), bordó (expense) y tinta (textPrimary).
+  success: { emoji: '✓', bg: '#1F5B3A', border: '#174A2F' },
+  error:   { emoji: '✗', bg: '#7A1F1F', border: '#5E1717' },
+  info:    { emoji: 'ℹ', bg: '#1A1A15', border: '#33332B' },
 };
 
 export function Toast() {
-  const { visible, message, type, hide } = useToastStore();
+  const { visible, message, type, action, hide } = useToastStore();
   const insets = useSafeAreaInsets();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -40,7 +41,7 @@ export function Toast() {
 
       timerRef.current = setTimeout(() => {
         hide();
-      }, 2800);
+      }, action ? 4500 : 2800);
     } else {
       translateY.value = withTiming(-24, { duration: 220 });
       opacity.value = withTiming(0, { duration: 200 });
@@ -63,13 +64,22 @@ export function Toast() {
         styles.container,
         { top: insets.top + 12, backgroundColor: cfg.bg, borderColor: cfg.border },
         animStyle,
-        { pointerEvents: 'none' },
+        { pointerEvents: action ? 'box-none' : 'none' },
       ]}
     >
       <View style={styles.iconWrap}>
         <Text style={styles.icon}>{cfg.emoji}</Text>
       </View>
       <Text style={styles.message} numberOfLines={2}>{message}</Text>
+      {action && (
+        <Pressable
+          onPress={() => { action.onPress(); hide(); }}
+          hitSlop={8}
+          style={styles.actionBtn}
+        >
+          <Text style={styles.actionLabel}>{action.label}</Text>
+        </Pressable>
+      )}
     </Animated.View>
   );
 }
@@ -108,4 +118,6 @@ const styles = StyleSheet.create({
   },
   icon: { fontSize: 13, fontWeight: '700', color: '#fff' },
   message: { flex: 1, fontSize: 13, fontWeight: '600', color: '#fff', lineHeight: 18 },
+  actionBtn: { paddingVertical: 4, paddingHorizontal: 8 },
+  actionLabel: { fontSize: 13, fontWeight: '700', color: '#fff', textDecorationLine: 'underline' },
 });

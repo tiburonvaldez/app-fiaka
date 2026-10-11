@@ -3,16 +3,18 @@ import {
   View,
   Text,
   SectionList,
+  ScrollView,
   StyleSheet,
   Pressable,
   TextInput,
+  Platform,
 } from 'react-native';
-import { Spinner } from '@/src/components/ui/Spinner';
+import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
-import { formatCurrency } from '@fiaka/shared';
+import { formatCurrency, resolveCategoryIcon, iconContrastColor } from '@fiaka/shared';
 
 import { TransactionsService } from '@/src/services/transactions.service';
 import { useAuthStore } from '@/src/stores/auth.store';
@@ -30,8 +32,10 @@ type TxWithCategory = {
   fecha: string;
   es_compartida: boolean;
   cuota_numero: number | null;
+  payment_method_id: string | null;
   installment_plans: { cantidad_cuotas: number } | null;
   categories: { nombre: string; icono: string; color: string } | null;
+  payment_methods: { nombre: string; tipo: string; banco: string | null; color: string | null } | null;
 };
 
 type Section = { title: string; data: TxWithCategory[] };
@@ -73,7 +77,10 @@ function formatSectionDate(dateStr: string): string {
 }
 
 export default function PersonalScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  // Chip activo: oscuro en modo claro; en modo oscuro, verde (con textPrimary
+  // quedaba una barra casi blanca con el texto crema invisible encima).
+  const chipActiveBg = isDark ? colors.primary : colors.textPrimary;
   const router = useRouter();
   const { user } = useAuthStore();
   const openSidebar = useSidebarStore(s => s.open);
@@ -84,6 +91,7 @@ export default function PersonalScreen() {
   const [selYear, setSelYear] = useState(now.getFullYear());
   const [transactions, setTransactions] = useState<TxWithCategory[]>([]);
   const [filter, setFilter] = useState<Filter>('todos');
+  const [paymentFilter, setPaymentFilter] = useState<string>('todos');
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
 
@@ -103,6 +111,10 @@ export default function PersonalScreen() {
   }, [loadTransactions]);
   useFocusEffect(useCallback(() => { loadTransactions(); }, [loadTransactions]));
 
+  // Un método de pago filtrado puede no existir en el mes nuevo — evita
+  // quedarse con un filtro activo que silenciosamente no matchea nada.
+  useEffect(() => { setPaymentFilter('todos'); }, [selMonth, selYear]);
+
   function prevMonth() {
     if (selMonth === 0) { setSelMonth(11); setSelYear((y) => y - 1); }
     else setSelMonth((m) => m - 1);
@@ -115,11 +127,23 @@ export default function PersonalScreen() {
     else setSelMonth((m) => m + 1);
   }
 
+  // Opciones del filtro por medio de pago — solo los que realmente aparecen
+  // en las transacciones del mes, para no listar tarjetas/métodos sin uso.
+  const paymentMethods = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of transactions) {
+      if (t.payment_method_id && t.payment_methods) {
+        map.set(t.payment_method_id, t.payment_methods.nombre);
+      }
+    }
+    return Array.from(map, ([id, nombre]) => ({ id, nombre }));
+  }, [transactions]);
+
   const q = searchQuery.toLowerCase();
-  const filtered = useMemo(() =>
+  // Medio de pago + búsqueda (sin el filtro de tipo): base de los totales.
+  const baseFiltered = useMemo(() =>
     transactions.filter((t) => {
-      if (filter === 'ingresos' && t.tipo !== 'ingreso') return false;
-      if (filter === 'egresos' && t.tipo !== 'egreso') return false;
+      if (paymentFilter !== 'todos' && t.payment_method_id !== paymentFilter) return false;
       if (q) {
         const inDesc = t.descripcion?.toLowerCase().includes(q) ?? false;
         const inCat = t.categories?.nombre.toLowerCase().includes(q) ?? false;
@@ -127,15 +151,24 @@ export default function PersonalScreen() {
       }
       return true;
     }),
-    [transactions, filter, q]
+    [transactions, paymentFilter, q]
+  );
+
+  const filtered = useMemo(() =>
+    baseFiltered.filter((t) => {
+      if (filter === 'ingresos' && t.tipo !== 'ingreso') return false;
+      if (filter === 'egresos' && t.tipo !== 'egreso') return false;
+      return true;
+    }),
+    [baseFiltered, filter]
   );
 
   const sections = useMemo(() => groupByDate(filtered), [filtered]);
 
   const { totalIngresos, totalEgresos } = useMemo(() => ({
-    totalIngresos: filtered.filter((t) => t.tipo === 'ingreso').reduce((acc, t) => acc + t.monto, 0),
-    totalEgresos: filtered.filter((t) => t.tipo === 'egreso').reduce((acc, t) => acc + t.monto, 0),
-  }), [filtered]);
+    totalIngresos: baseFiltered.filter((t) => t.tipo === 'ingreso').reduce((acc, t) => acc + t.monto, 0),
+    totalEgresos: baseFiltered.filter((t) => t.tipo === 'egreso').reduce((acc, t) => acc + t.monto, 0),
+  }), [baseFiltered]);
 
   const currency = user?.moneda_preferida ?? 'ARS';
   const isCurrentMonth = selMonth === now.getMonth() && selYear === now.getFullYear();
@@ -183,54 +216,78 @@ export default function PersonalScreen() {
         </Pressable>
       </View>
 
-      {/* ── Summary ────────────────────────────────────────────────────── */}
-      {!isLoading && filtered.length > 0 && (
-        <View style={[s.summary, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={s.summaryItem}>
-            <Text style={[s.summaryOverline, { color: colors.textTertiary }]}>INGRESOS</Text>
-            <Text style={[s.summaryAmount, { color: colors.income }]}>
-              +{formatCurrency(totalIngresos, currency)}
-            </Text>
-          </View>
-          <View style={[s.summaryDivider, { backgroundColor: colors.border }]} />
-          <View style={s.summaryItem}>
-            <Text style={[s.summaryOverline, { color: colors.textTertiary }]}>EGRESOS</Text>
-            <Text style={[s.summaryAmount, { color: colors.expense }]}>
-              -{formatCurrency(totalEgresos, currency)}
-            </Text>
-          </View>
-          <View style={[s.summaryDivider, { backgroundColor: colors.border }]} />
-          <View style={s.summaryItem}>
-            <Text style={[s.summaryOverline, { color: colors.textTertiary }]}>BALANCE</Text>
-            <Text style={[s.summaryAmount, { color: totalIngresos >= totalEgresos ? colors.income : colors.expense }]}>
-              {formatCurrency(totalIngresos - totalEgresos, currency)}
-            </Text>
-          </View>
+      {/* ── Resumen que filtra ─────────────────────────────────────────────
+          Las tres cajitas son el filtro: tocar Ingresos o Egresos muestra solo
+          esos movimientos; Balance muestra todo. La elegida se pinta. */}
+      {!isLoading && transactions.length > 0 && (
+        <View style={s.summary}>
+          {([
+            { id: 'todos', label: 'BALANCE', icon: 'swap-vertical', value: totalIngresos - totalEgresos, color: colors.primary, bg: colors.primaryLight },
+            { id: 'ingresos', label: 'INGRESOS', icon: 'arrow-up', value: totalIngresos, color: colors.income, bg: colors.incomeLight },
+            { id: 'egresos', label: 'EGRESOS', icon: 'arrow-down', value: totalEgresos, color: colors.expense, bg: colors.expenseLight },
+          ] as const).map((opt) => {
+            const active = filter === opt.id;
+            const valueColor = opt.id === 'todos'
+              ? (opt.value >= 0 ? colors.income : colors.expense)
+              : opt.color;
+            const sign = opt.id === 'ingresos' ? '+' : opt.id === 'egresos' ? '−' : '';
+            return (
+              <Pressable
+                key={opt.id}
+                onPress={() => { haptics.light(); setFilter(opt.id); }}
+                style={({ pressed }) => [
+                  s.summaryItem,
+                  {
+                    backgroundColor: active ? opt.bg : colors.surface,
+                    borderColor: active ? opt.color : colors.border,
+                  },
+                  pressed && { opacity: 0.8 },
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <View style={s.summaryHead}>
+                  <Ionicons name={opt.icon} size={12} color={active ? opt.color : colors.textTertiary} />
+                  <Text style={[s.summaryOverline, { color: active ? opt.color : colors.textTertiary }]}>{opt.label}</Text>
+                </View>
+                <Text style={[s.summaryAmount, { color: valueColor }]} numberOfLines={1} adjustsFontSizeToFit>
+                  {sign}{formatCurrency(Math.abs(opt.value), currency)}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
       )}
 
-      {/* ── Filters ────────────────────────────────────────────────────── */}
-      <View style={s.filters}>
-        {(['todos', 'ingresos', 'egresos'] as Filter[]).map((f) => (
-          <Pressable
-            key={f}
-            style={[
-              s.filterBtn,
-              { borderColor: filter === f ? colors.textPrimary : colors.border },
-              filter === f ? { backgroundColor: colors.textPrimary } : { backgroundColor: colors.surface },
-            ]}
-            onPress={() => setFilter(f)}
-          >
-            <Text style={[s.filterLabel, { color: filter === f ? '#FAF7F2' : colors.textSecondary }]}>
-              {f.charAt(0).toUpperCase() + f.slice(1)}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      {/* ── Filter by payment method ───────────────────────────────────── */}
+      {paymentMethods.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.filters}
+          style={s.paymentFilters}
+        >
+          {[{ id: 'todos', nombre: 'Todos los medios' }, ...paymentMethods].map((pm) => (
+            <Pressable
+              key={pm.id}
+              style={[
+                s.filterBtn,
+                { borderColor: paymentFilter === pm.id ? chipActiveBg : colors.border },
+                paymentFilter === pm.id ? { backgroundColor: chipActiveBg } : { backgroundColor: colors.surface },
+              ]}
+              onPress={() => setPaymentFilter(pm.id)}
+            >
+              <Text style={[s.filterLabel, { color: paymentFilter === pm.id ? (isDark ? '#FFFFFF' : colors.background) : colors.textSecondary }]}>
+                {pm.nombre}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
 
       {/* ── List ───────────────────────────────────────────────────────── */}
       {isLoading ? (
-        <Spinner color={colors.primary} style={{ marginTop: 40 }} />
+        <ScreenLoader />
       ) : (
         <SectionList
           sections={sections}
@@ -257,14 +314,18 @@ export default function PersonalScreen() {
               onPress={() => router.push(`/transaction/${item.id}` as Parameters<typeof router.push>[0])}
             >
               {/* Category icon */}
-              <View style={[s.iconBox, { borderColor: colors.border, backgroundColor: colors.background }]}>
+              <View style={[s.iconBox, { backgroundColor: (item.categories?.color ?? colors.textTertiary) + '26' }]}>
                 {item.categories?.icono ? (
-                  <Text style={{ fontSize: 18 }}>{item.categories.icono}</Text>
+                  <Ionicons
+                    name={resolveCategoryIcon(item.categories.icono)}
+                    size={18}
+                    color={item.categories.color ? iconContrastColor(item.categories.color) : colors.textSecondary}
+                  />
                 ) : (
                   <Ionicons
                     name={item.tipo === 'ingreso' ? 'cash-outline' : 'card-outline'}
                     size={18}
-                    color={colors.textTertiary}
+                    color={colors.textSecondary}
                   />
                 )}
               </View>
@@ -275,9 +336,9 @@ export default function PersonalScreen() {
                   {item.descripcion ?? item.categories?.nombre ?? 'Sin descripción'}
                 </Text>
                 <View style={s.infoRow}>
-                  {item.categories && (
+                  {(item.categories || item.payment_methods) && (
                     <Text style={[s.rowSub, { color: colors.subText }]} numberOfLines={1}>
-                      {item.categories.nombre}
+                      {[item.categories?.nombre, item.payment_methods?.nombre].filter(Boolean).join(' · ')}
                     </Text>
                   )}
                   {item.es_compartida && (
@@ -297,7 +358,7 @@ export default function PersonalScreen() {
               {/* Amount + chevron */}
               <View style={s.rowRight}>
                 <Text style={[s.amount, { color: item.tipo === 'ingreso' ? colors.income : colors.expense }]}>
-                  {item.tipo === 'egreso' ? '-' : '+'}{formatCurrency(item.monto, item.moneda as Parameters<typeof formatCurrency>[1])}
+                  {item.tipo === 'egreso' ? '−' : '+'}{formatCurrency(item.monto, item.moneda as Parameters<typeof formatCurrency>[1])}
                 </Text>
                 <Ionicons name="chevron-forward" size={14} color={colors.textTertiary} />
               </View>
@@ -326,7 +387,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     menuBtn: { gap: 5, paddingVertical: 4, justifyContent: 'center' },
     hamburgerLine: { width: 20, height: 1.5, borderRadius: 1 },
-    headerTitle: { fontSize: 15, fontFamily: FontFamily.semiBold },
+    headerTitle: { fontSize: 18, fontFamily: FontFamily.semiBold },
 
     // Search
     searchBar: {
@@ -371,22 +432,27 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     summary: {
       flexDirection: 'row',
       marginHorizontal: 20,
-      borderRadius: 6,
-      paddingVertical: 12,
-      paddingHorizontal: 8,
       marginBottom: 10,
-      borderWidth: 0.5,
+      gap: 8,
     },
-    summaryItem: { flex: 1, alignItems: 'center', gap: 3 },
-    summaryDivider: { width: 0.5 },
+    summaryItem: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 4,
+      paddingVertical: 12,
+      paddingHorizontal: 6,
+      borderRadius: 12,
+      borderWidth: 1,
+    },
+    summaryHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     summaryOverline: {
-      fontSize: 9,
+      fontSize: 11,
       fontFamily: FontFamily.semiBold,
       letterSpacing: 1,
     },
     summaryAmount: {
-      fontSize: 13,
-      fontFamily: FontFamily.semiBold,
+      fontSize: 14,
+      fontFamily: FontFamily.bold,
     },
 
     // Filters
@@ -396,7 +462,12 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       gap: 8,
       marginBottom: 8,
     },
+    // Alto mínimo y lineHeight fijos: en Android (Fabric) el texto con
+    // numberOfLines dentro del ScrollView horizontal se medía con 16px de alto
+    // al redibujar y los chips quedaban vacíos ("se rompe" al tocarlos).
     filterBtn: {
+      minHeight: 32,
+      justifyContent: 'center',
       paddingHorizontal: 14,
       paddingVertical: 7,
       borderRadius: 4,
@@ -404,14 +475,17 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     filterLabel: {
       fontSize: 12,
+      lineHeight: 16,
       fontFamily: FontFamily.medium,
+      ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
     },
+    paymentFilters: { flexGrow: 0, flexShrink: 0 },
 
     // List
     list: { paddingHorizontal: 20, paddingBottom: 24 },
 
     sectionHeader: {
-      fontSize: 10,
+      fontSize: 12,
       fontFamily: FontFamily.semiBold,
       letterSpacing: 1.2,
       textTransform: 'uppercase',
@@ -435,10 +509,9 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       gap: 10,
     },
     iconBox: {
-      width: 36,
-      height: 36,
-      borderRadius: 4,
-      borderWidth: 0.5,
+      width: 38,
+      height: 38,
+      borderRadius: 19,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -452,7 +525,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderRadius: 3,
       borderWidth: 0.5,
     },
-    cuotaTagText: { fontSize: 10, fontFamily: FontFamily.medium },
+    cuotaTagText: { fontSize: 12, fontFamily: FontFamily.medium },
 
     rowRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     amount: {

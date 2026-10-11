@@ -10,11 +10,14 @@ import {
 import { Spinner } from '@/src/components/ui/Spinner';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PasswordInput } from '@/src/components/ui/PasswordInput';
+import { PasswordStrength } from '@/src/components/ui/PasswordStrength';
 import { AuthService } from '@/src/services/auth.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import { Typography, Spacing, BorderRadius, FontFamily } from '@/src/theme';
+import { RegisterSchema } from '@fiaka/shared';
 
 const STEPS = [
   {
@@ -50,9 +53,10 @@ const STEPS = [
 export default function RegisterScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { setIsRegistering, setRegistrationSuccess } = useAuthStore();
   const [step, setStep] = useState(0);
-  const [values, setValues] = useState({ nombre: '', apellido: '', email: '', password: '' });
+  const [values, setValues] = useState({ nombre: '', apellido: '', email: '', password: '', confirmPassword: '' });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,7 +77,8 @@ export default function RegisterScreen() {
     const val = values[current.key].trim();
 
     if (step === 0) {
-      if (!val) { setError('Ingresá tu nombre para continuar'); return; }
+      const result = RegisterSchema.shape.nombre.safeParse(val);
+      if (!result.success) { setError(result.error.errors[0]?.message ?? 'Ingresá tu nombre para continuar'); return; }
       setError(null);
       setStep(1);
     } else if (step === 1) {
@@ -81,17 +86,18 @@ export default function RegisterScreen() {
       setError(null);
       setStep(2);
     } else if (step === 2) {
-      if (!val || !val.includes('@') || !val.includes('.')) {
-        setError('Ingresá un email válido');
-        return;
-      }
+      const result = RegisterSchema.shape.email.safeParse(val);
+      if (!result.success) { setError(result.error.errors[0]?.message ?? 'Ingresá un email válido'); return; }
       setError(null);
       setStep(3);
     } else {
-      if (values.password.length < 8) {
-        setError('La contraseña debe tener al menos 8 caracteres');
+      const passResult = RegisterSchema.shape.password.safeParse(values.password);
+      if (!passResult.success) { setError(passResult.error.errors[0]?.message ?? 'Contraseña inválida'); return; }
+      if (values.password !== values.confirmPassword) {
+        setError('Las contraseñas no coinciden');
         return;
       }
+      setError(null);
       setIsLoading(true);
       setIsRegistering(true);
       try {
@@ -118,8 +124,10 @@ export default function RegisterScreen() {
   return (
     <View style={s.container}>
       {/* Barra de progreso superior */}
-      <View style={s.progressBar}>
-        <View style={[s.progressFill, { width: `${((step + 1) / STEPS.length) * 100}%`, backgroundColor: colors.primary }]} />
+      <View style={[s.progressBarWrap, { paddingTop: insets.top + Spacing[3] }]}>
+        <View style={s.progressBar}>
+          <View style={[s.progressFill, { width: `${((step + 1) / STEPS.length) * 100}%`, backgroundColor: colors.primary }]} />
+        </View>
       </View>
 
       <ScrollView
@@ -142,28 +150,29 @@ export default function RegisterScreen() {
         <Text style={s.title}>{current.title}</Text>
         <Text style={s.subtitle}>{current.subtitle}</Text>
 
-        {/* Error banner */}
-        {error && (
-          <View style={s.errorBanner}>
-            <Ionicons name="warning-outline" size={18} color={colors.error} />
-            <Text style={[s.bannerMsg, { color: colors.error, flex: 1 }]}>{error}</Text>
-            <Pressable onPress={() => setError(null)} hitSlop={8}>
-              <Text style={{ color: colors.error, fontSize: 20, fontWeight: '700' }}>×</Text>
-            </Pressable>
-          </View>
-        )}
-
         {/* Input */}
         {step === 3 ? (
-          <PasswordInput
-            key={step}
-            placeholder={current.placeholder}
-            value={values[current.key]}
-            onChangeText={updateValue}
-            autoFocus
-            borderRadius={BorderRadius.lg}
-            borderWidth={1.5}
-          />
+          <>
+            <PasswordInput
+              key={step}
+              placeholder={current.placeholder}
+              value={values.password}
+              onChangeText={(text) => setValues(v => ({ ...v, password: text }))}
+              autoFocus
+              borderRadius={BorderRadius.lg}
+              borderWidth={1.5}
+            />
+            <PasswordStrength password={values.password} />
+            <View style={{ marginTop: Spacing[3] }}>
+              <PasswordInput
+                placeholder="Confirmá tu contraseña"
+                value={values.confirmPassword}
+                onChangeText={(text) => setValues(v => ({ ...v, confirmPassword: text }))}
+                borderRadius={BorderRadius.lg}
+                borderWidth={1.5}
+              />
+            </View>
+          </>
         ) : (
           <TextInput
             key={step}
@@ -179,7 +188,15 @@ export default function RegisterScreen() {
           />
         )}
 
-        {step === 1 && (
+        {/* Error inline, pegado al campo que falló */}
+        {error && (
+          <View style={s.errorInline}>
+            <Ionicons name="warning-outline" size={15} color={colors.error} />
+            <Text style={[s.errorInlineText, { color: colors.error }]}>{error}</Text>
+          </View>
+        )}
+
+        {step === 1 && !error && (
           <Text style={s.hint}>Podés dejarlo vacío si querés</Text>
         )}
 
@@ -204,10 +221,7 @@ export default function RegisterScreen() {
         {/* Volver */}
         {step > 0 && (
           <Pressable style={s.backButton} onPress={() => setStep(s => s - 1)}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Ionicons name="arrow-back" size={16} color={colors.textSecondary} />
-              <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>Volver</Text>
-            </View>
+            <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>Volver</Text>
           </Pressable>
         )}
 
@@ -217,7 +231,7 @@ export default function RegisterScreen() {
             ¿Ya tenés cuenta?{' '}
           </Text>
           <Pressable onPress={() => router.replace('/(auth)/login')}>
-            <Text style={[Typography.bodySmall, { color: colors.primary, fontFamily: 'Nunito_700Bold' }]}>
+            <Text style={[Typography.bodySmall, { color: colors.primary, fontFamily: FontFamily.bold }]}>
               Iniciá sesión
             </Text>
           </Pressable>
@@ -230,13 +244,19 @@ export default function RegisterScreen() {
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
+    progressBarWrap: {
+      paddingHorizontal: Spacing[6],
+      paddingBottom: Spacing[3],
+    },
     progressBar: {
-      height: 3,
+      height: 6,
+      borderRadius: 3,
       backgroundColor: colors.border,
+      overflow: 'hidden',
     },
     progressFill: {
       height: '100%',
-      borderRadius: 2,
+      borderRadius: 3,
     },
     scroll: { flex: 1 },
     content: {
@@ -294,19 +314,14 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     btnPrimaryText: { ...Typography.headingSmall, color: '#FFFFFF' },
     backButton: { alignItems: 'center', paddingVertical: Spacing[4] },
-    errorBanner: {
+    errorInline: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: Spacing[3],
-      backgroundColor: colors.errorLight,
-      borderWidth: 1,
-      borderColor: colors.error,
-      borderRadius: BorderRadius.md,
-      padding: Spacing[3],
-      marginBottom: Spacing[4],
-      ...Shadow.sm,
+      gap: Spacing[2],
+      marginTop: Spacing[2],
+      marginBottom: Spacing[3],
     },
-    bannerMsg: { ...Typography.bodySmall },
+    errorInlineText: { ...Typography.bodySmall, flex: 1 },
     footer: {
       flexDirection: 'row',
       justifyContent: 'center',

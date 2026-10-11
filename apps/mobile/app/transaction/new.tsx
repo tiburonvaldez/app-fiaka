@@ -6,7 +6,6 @@ import {
   Pressable,
   StyleSheet,
   ScrollView,
-  Switch,
   Platform,
   Modal,
   FlatList,
@@ -14,27 +13,47 @@ import {
 import Animated, { runOnJS, useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Spinner } from '@/src/components/ui/Spinner';
+import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
+import { SaveConfirmation, type SaveConfirmationData } from '@/src/components/transaction/SaveConfirmation';
 
-import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CreateTransactionSchema, buildInstallmentPlan, installmentDates, interestSurchargePct, formatCurrency } from '@fiaka/shared';
+import { CreateTransactionSchema, CreateRecurringTemplateSchema, buildInstallmentPlan, installmentDates, interestSurchargePct, formatCurrency, resolveCategoryIcon } from '@fiaka/shared';
 
 import { TransactionsService } from '@/src/services/transactions.service';
+import { RecurringService } from '@/src/services/recurring.service';
 import { CategoryService } from '@/src/services/category.service';
 import { PaymentMethodService } from '@/src/services/payment-method.service';
 import { InstallmentsService } from '@/src/services/installments.service';
 import { HouseholdService } from '@/src/services/household.service';
+import { GoalService } from '@/src/services/goal.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { FontFamily, Spacing } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
 import type { Category, PaymentMethod } from '@fiaka/shared';
+import { haptic } from '@/src/utils/haptics';
+import { AppSwitch } from '@/src/components/ui/AppSwitch';
+import { Toast } from '@/src/components/ui/Toast';
 
 const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+const FULL_MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** "este mes" si la fecha cae en el mes actual; si no, "en noviembre". */
+function monthPhrase(fecha: string): string {
+  const [y, m] = fecha.slice(0, 10).split('-').map(Number);
+  const now = new Date();
+  if (y === now.getFullYear() && m === now.getMonth() + 1) return 'este mes';
+  return `en ${FULL_MONTHS[(m ?? 1) - 1] ?? ''}`;
+}
+
+/** Último método de pago usado, para preseleccionarlo en el próximo movimiento. */
+const LAST_PAYMENT_METHOD_KEY = 'fiaka_last_payment_method';
 const ITEM_HEIGHT = 44;
 
 const CURRENCY_SYMBOL: Record<string, string> = {
@@ -64,7 +83,11 @@ export default function NewTransactionScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ tipo?: string; id?: string }>();
+  const params = useLocalSearchParams<{ tipo?: string; id?: string; metodo?: string; ahorro?: string; objetivo?: string; compartida?: string }>();
+  // Modo ahorro ("Aportar" en la pestaña Ahorros): siempre egreso y la
+  // categoría queda fijada en Ahorro; solo se elige a qué objetivo va.
+  const ahorroMode = params.ahorro === '1';
+  const [ahorroId, setAhorroId] = useState<string | null>(null);
   const editId = params.id;
   const { user } = useAuthStore();
   const { currentHousehold } = useHouseholdStore();
@@ -77,12 +100,24 @@ export default function NewTransactionScreen() {
   const [month, setMonth] = useState(today.getMonth());
   const [year, setYear] = useState(today.getFullYear());
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [esCompartida, setEsCompartida] = useState(false);
+  // "+ Agregar" desde la pantalla Hogar llega con ?compartida=true: arranca como gasto del hogar.
+  const [esCompartida, setEsCompartida] = useState(params.compartida === 'true');
+  // El hogar no tiene ingresos (decisión del usuario, 2026-10-09): la opción
+  // Personal/Hogar solo existe para gastos, y un ingreso nunca se guarda compartido.
+  const compartida = tipo === 'egreso' && esCompartida && !!currentHousehold;
+  useEffect(() => {
+    if (tipo === 'ingreso') setEsCompartida(false);
+  }, [tipo]);
   const [esRecurrente, setEsRecurrente] = useState(false);
   const [frecuencia, setFrecuencia] = useState<'mensual' | 'anual'>('mensual');
+  const [montoVariable, setMontoVariable] = useState(false);
+  const [mesDelAnio, setMesDelAnio] = useState<number | null>(null);
   const [categoriaId, setCategoriaId] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedParentId, setSelectedParentId] = useState<string | null>(null);
+  // Para leerlo al volver a la pantalla sin que elegir una categoría re-dispare la recarga.
+  const selectedParentRef = useRef<string | null>(null);
+  selectedParentRef.current = selectedParentId;
   const [subcategories, setSubcategories] = useState<Category[]>([]);
   const [subcatId, setSubcatId] = useState<string | null>(null);
   const [paymentMethodId, setPaymentMethodId] = useState<string | null>(null);
@@ -94,7 +129,10 @@ export default function NewTransactionScreen() {
   const [cuotas, setCuotas] = useState(1);
   const [cuotasOtra, setCuotasOtra] = useState('');
   const [sinInteres, setSinInteres] = useState(true);
-  const [tasaCft, setTasaCft] = useState('');
+  // Monto de cada cuota — lo que dice el ticket/posnet. Con eso alcanza para
+  // calcular el total (monto × cantidad); no hace falta pedir la tasa (TNA/CFT),
+  // que nadie tiene a mano al momento de comprar.
+  const [montoCuota, setMontoCuota] = useState('');
 
   const amountRef = useRef<TextInput>(null);
   const subRowOpacity = useSharedValue(0);
@@ -130,10 +168,11 @@ export default function NewTransactionScreen() {
     const base = parseFloat(monto.replace(/\./g, '').replace(',', '.'));
     if (isNaN(base) || base <= 0) return 'Ingresá el monto para ver el valor de cada cuota';
 
-    const tasaNum = tasaCft.trim() ? Number(tasaCft.replace(',', '.')) : null;
-    if (!sinInteres && (tasaNum == null || !Number.isFinite(tasaNum) || tasaNum <= 0)) {
-      return 'Ingresá la tasa anual para ver el valor de cada cuota';
+    const cuotaNum = montoCuota.trim() ? parseFloat(montoCuota.replace(/\./g, '').replace(',', '.')) : null;
+    if (!sinInteres && (cuotaNum == null || !Number.isFinite(cuotaNum) || cuotaNum <= 0)) {
+      return 'Ingresá el monto de cada cuota para ver el total';
     }
+    const montoFinal = sinInteres ? null : cuotaNum! * cuotas;
 
     const fechaStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     try {
@@ -141,7 +180,7 @@ export default function NewTransactionScreen() {
         montoTotal: base,
         cantidad: cuotas,
         sinInteres,
-        tasaAnual: sinInteres ? null : tasaNum,
+        montoFinal,
         fechaCompra: fechaStr,
         diaCierre: tarjetaCredito.dia_cierre,
         diaVencimiento: tarjetaCredito.dia_vencimiento,
@@ -150,7 +189,7 @@ export default function NewTransactionScreen() {
       const [py, pm] = primera.fecha.split('-').map(Number);
       const mesLabel = `${MONTHS[(pm ?? 1) - 1]} ${py}`;
       const moneda = user?.moneda_preferida ?? 'ARS';
-      const recargo = interestSurchargePct(base, sinInteres, null, sinInteres ? null : tasaNum, cuotas);
+      const recargo = interestSurchargePct(base, sinInteres, montoFinal);
 
       const linea1 = `${cuotas} cuotas de ${formatCurrency(primera.monto, moneda)} · desde ${mesLabel}`;
       if (recargo == null) return linea1;
@@ -176,8 +215,39 @@ export default function NewTransactionScreen() {
   useFocusEffect(
     useCallback(() => {
       if (user) PaymentMethodService.getForUser(user.id).then(setPaymentMethods).catch(() => {});
-    }, [user])
+      // Al volver de "+ Nueva" (pantalla Categorías) la categoría recién creada
+      // tiene que aparecer sin salir y volver a entrar al formulario.
+      loadCategories();
+      // Lo mismo con las subcategorías de la categoría que ya estaba elegida.
+      const parentId = selectedParentRef.current;
+      if (parentId) {
+        CategoryService.getSubcategories(parentId)
+          .then((subs) => {
+            setSubcategories(subs);
+            if (subs.length > 0) subRowOpacity.value = withTiming(1, { duration: 200 });
+          })
+          .catch(() => {});
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user, tipo])
   );
+
+  // Método preseleccionado (es obligatorio): el que viene por parámetro (los
+  // accesos rápidos de cada pestaña de Inicio), si no el último usado, si no
+  // Efectivo. En edición manda el del movimiento.
+  useEffect(() => {
+    if (editId || paymentMethods.length === 0) return;
+    if (paymentMethodId && paymentMethods.some((m) => m.id === paymentMethodId)) return;
+    (async () => {
+      const last = await AsyncStorage.getItem(LAST_PAYMENT_METHOD_KEY).catch(() => null);
+      const pick =
+        paymentMethods.find((m) => m.id === params.metodo) ??
+        paymentMethods.find((m) => m.id === last) ??
+        paymentMethods.find((m) => m.tipo === 'efectivo') ??
+        paymentMethods[0];
+      if (pick) setPaymentMethodId(pick.id);
+    })();
+  }, [paymentMethods, editId]);
 
   // ── Edit mode: load the existing transaction and prefill the form ──────────
   useEffect(() => {
@@ -196,8 +266,6 @@ export default function NewTransactionScreen() {
         if (y && m && d) { setYear(y); setMonth(m - 1); setDay(d); }
 
         setEsCompartida(!!data.es_compartida);
-        setEsRecurrente(!!data.es_recurrente);
-        if (data.recurrencia_config?.frecuencia) setFrecuencia(data.recurrencia_config.frecuencia);
         setPaymentMethodId(data.payment_method_id ?? null);
         setCategoriaId(data.categoria_id ?? null);
         setSelectedParentId(data.categoria_id ?? null);
@@ -249,6 +317,29 @@ export default function NewTransactionScreen() {
     return () => { cancelled = true; };
   }, [esCompartida, currentHousehold]);
 
+  useEffect(() => {
+    if (!ahorroMode) return;
+    GoalService.getAhorroCategoryId().then(setAhorroId).catch(() => {});
+  }, [ahorroMode]);
+
+  useEffect(() => {
+    if (!ahorroMode || !ahorroId || selectedParentId === ahorroId) return;
+    const cat = categories.find((c) => c.id === ahorroId);
+    if (cat) handleCategorySelect(cat);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ahorroMode, ahorroId, categories]);
+
+  // Desde el detalle de un objetivo: queda elegido ese objetivo (una sola vez).
+  const objetivoApplied = useRef(false);
+  useEffect(() => {
+    if (!ahorroMode || !params.objetivo || objetivoApplied.current) return;
+    const sub = subcategories.find((c) => c.id === params.objetivo);
+    if (!sub) return;
+    objetivoApplied.current = true;
+    handleSubcatSelect(sub);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ahorroMode, params.objetivo, subcategories]);
+
   async function loadCategories() {
     if (!user) return;
     try {
@@ -263,6 +354,7 @@ export default function NewTransactionScreen() {
   }));
 
   async function handleCategorySelect(cat: Category) {
+    if (ahorroMode && selectedParentId === cat.id) return;
     if (selectedParentId === cat.id) {
       setSelectedParentId(null);
       setCategoriaId(null);
@@ -293,6 +385,20 @@ export default function NewTransactionScreen() {
     }
   }
 
+  // ── Confirmación al guardar (pantalla breve con dato útil del mes) ──────
+  const [confirmation, setConfirmation] = useState<SaveConfirmationData | null>(null);
+  const money = (n: number) => formatCurrency(n, user?.moneda_preferida ?? 'ARS');
+  const categoryName = (id: string) => [...categories, ...subcategories].find((c) => c.id === id)?.nombre ?? 'Sin categoría';
+  const methodName = () => paymentMethods.find((m) => m.id === paymentMethodId)?.nombre ?? '';
+
+  /** Muestra la confirmación ya; el dato útil llega cuando termina la consulta. */
+  function showConfirmation(base: Omit<SaveConfirmationData, 'insight'>, insight?: Promise<string | null>) {
+    setConfirmation({ ...base, insight: null });
+    insight
+      ?.then((text) => { if (text) setConfirmation((c) => (c ? { ...c, insight: text } : c)); })
+      .catch(() => { /* sin dato útil: la confirmación se muestra igual */ });
+  }
+
   async function handleSave() {
     if (!categoriaId) {
       notifyError('Elegí una categoría para continuar');
@@ -303,15 +409,67 @@ export default function NewTransactionScreen() {
       notifyError('Ingresá un monto mayor a cero');
       return;
     }
+    if (!paymentMethodId) {
+      notifyError('Elegí un método de pago');
+      return;
+    }
+    AsyncStorage.setItem(LAST_PAYMENT_METHOD_KEY, paymentMethodId).catch(() => {});
+
+    // Recurrente: no crea una transacción — crea una plantilla, que va a
+    // generar sola una ocurrencia pendiente cada período (ver Recurrentes).
+    if (esRecurrente && !editId) {
+      if (frecuencia === 'anual' && !mesDelAnio) {
+        notifyError('Elegí el mes para la recurrente anual');
+        return;
+      }
+      const templateResult = CreateRecurringTemplateSchema.safeParse({
+        household_id: compartida ? (currentHousehold?.id ?? null) : null,
+        user_id: compartida ? null : (user?.id ?? null),
+        tipo,
+        monto: montoNum,
+        moneda: user?.moneda_preferida ?? 'ARS',
+        categoria_id: categoriaId,
+        payment_method_id: paymentMethodId,
+        descripcion: descripcion || null,
+        frecuencia,
+        dia_del_mes: day,
+        mes_del_anio: frecuencia === 'anual' ? mesDelAnio : null,
+        monto_variable: montoVariable,
+      });
+      if (!templateResult.success) {
+        notifyError(templateResult.error.errors[0]?.message ?? 'Datos inválidos');
+        return;
+      }
+
+      setIsLoading(true);
+      try {
+        await RecurringService.createTemplate(templateResult.data);
+        await haptic.success();
+        showConfirmation(
+          {
+            title: 'Recurrente creada',
+            amount: `${montoVariable ? '~' : ''}${money(montoNum)}`,
+            color: accentColor,
+            detail: `${categoryName(categoriaId)} · ${frecuencia === 'anual' ? 'todos los años' : `todos los meses, día ${day}`}`,
+          },
+          Promise.resolve('Cuando llegue la fecha te la vamos a pedir confirmar.'),
+        );
+      } catch {
+        notifyError('No se pudo crear la recurrente');
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
 
     const fechaStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 
     // Compra en cuotas: no es una transacción suelta sino un plan que genera
     // una transacción por cuota (ver spec en CLAUDE.md).
     if (enCuotas && user && tarjetaCredito) {
-      const tasaNum = tasaCft.trim() ? Number(tasaCft.replace(',', '.')) : null;
-      if (!sinInteres && (tasaNum == null || !Number.isFinite(tasaNum) || tasaNum <= 0)) {
-        notifyError('Ingresá la tasa anual (TNA o CFT) de la financiación');
+      const cuotaNum = montoCuota.trim() ? parseFloat(montoCuota.replace(/\./g, '').replace(',', '.')) : null;
+      if (!sinInteres && (cuotaNum == null || !Number.isFinite(cuotaNum) || cuotaNum <= 0)) {
+        notifyError('Ingresá el monto de cada cuota');
         return;
       }
 
@@ -324,18 +482,30 @@ export default function NewTransactionScreen() {
             descripcion: descripcion || null,
             moneda: user.moneda_preferida ?? 'ARS',
             monto_total: montoNum,
-            monto_final: null,
+            monto_final: sinInteres ? null : cuotaNum! * cuotas,
             cantidad_cuotas: cuotas,
             sin_interes: sinInteres,
-            tasa_cft: sinInteres ? null : tasaNum,
             fecha_compra: fechaStr,
             dia_cierre: tarjetaCredito.dia_cierre,
             dia_vencimiento: tarjetaCredito.dia_vencimiento,
           },
           user.id,
         );
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        router.back();
+        await haptic.success();
+        const montoCadaCuota = sinInteres ? montoNum / cuotas : cuotaNum!;
+        let primeraCuota: string | null = null;
+        try {
+          primeraCuota = installmentDates(fechaStr, tarjetaCredito.dia_cierre, tarjetaCredito.dia_vencimiento, 1)[0] ?? null;
+        } catch { /* sin fecha: no se muestra el dato */ }
+        showConfirmation(
+          {
+            title: 'Compra en cuotas guardada',
+            amount: `−${money(sinInteres ? montoNum : montoCadaCuota * cuotas)}`,
+            color: accentColor,
+            detail: `${cuotas} cuotas de ${money(montoCadaCuota)} · ${tarjetaCredito.nombre}`,
+          },
+          Promise.resolve(primeraCuota ? `La primera cuota se paga ${monthPhrase(primeraCuota)}.` : null),
+        );
       } catch {
         notifyError('No se pudo guardar la compra en cuotas');
       } finally {
@@ -364,10 +534,10 @@ export default function NewTransactionScreen() {
       payment_method_id: paymentMethodId,
       fecha: fechaFinal,
       descripcion: descripcion || null,
-      es_recurrente: esRecurrente,
-      recurrencia_config: esRecurrente ? { frecuencia, dia_del_mes: day } : null,
-      es_compartida: esCompartida,
-      household_id: esCompartida ? (currentHousehold?.id ?? null) : null,
+      es_recurrente: false,
+      recurrencia_config: null,
+      es_compartida: compartida,
+      household_id: compartida ? (currentHousehold?.id ?? null) : null,
     };
 
     const result = CreateTransactionSchema.safeParse(input);
@@ -384,8 +554,27 @@ export default function NewTransactionScreen() {
       } else {
         await TransactionsService.create(result.data, user.id);
       }
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.back();
+      await haptic.success();
+
+      const detail = [categoryName(categoriaId), methodName()].filter(Boolean).join(' · ');
+      const signed = `${isIngreso ? '+' : '−'}${money(montoNum)}`;
+      if (editId) {
+        showConfirmation({ title: 'Cambios guardados', amount: signed, color: accentColor, detail });
+      } else if (isIngreso) {
+        const [yy, mm] = fechaFinal.split('-').map(Number);
+        showConfirmation(
+          { title: 'Ingreso guardado', amount: signed, color: accentColor, detail },
+          TransactionsService.getMonthSummary(user.id, yy!, mm!)
+            .then((sum) => `Llevás ${money(sum.totalIngresos)} de ingresos ${monthPhrase(fechaFinal)}.`),
+        );
+      } else {
+        const cat = categoryName(categoriaId);
+        showConfirmation(
+          { title: 'Gasto guardado', amount: signed, color: accentColor, detail },
+          TransactionsService.getCategoryMonthTotal(user.id, categoriaId, fechaFinal)
+            .then((total) => `Llevás ${money(total)} en ${cat} ${monthPhrase(fechaFinal)}.`),
+        );
+      }
     } catch {
       notifyError('No se pudo guardar la transacción');
     } finally {
@@ -398,13 +587,14 @@ export default function NewTransactionScreen() {
   if (isLoadingEdit) {
     return (
       <View style={[s.container, { alignItems: 'center', justifyContent: 'center' }]}>
-        <Spinner color={colors.primary} />
+        <ScreenLoader />
       </View>
     );
   }
 
   function toggleTipo() {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (ahorroMode) return;
+    haptic.light();
     setTipo((prev) => (prev === 'egreso' ? 'ingreso' : 'egreso'));
   }
 
@@ -419,6 +609,9 @@ export default function NewTransactionScreen() {
 
   return (
     <View style={s.container}>
+      {/* Bloques (pedido 2026-10-10): fondo liso (crema) y cada sección del
+          formulario es una tarjeta casi sólida encima. Sin manchas de color
+          ni desenfoque de fondo: hacían un brillo/aura que no gustó. */}
       <GestureDetector gesture={swipeGesture}>
         <View style={{ flex: 1 }}>
           {/* ── Header ─────────────────────────────────────────────────── */}
@@ -432,14 +625,14 @@ export default function NewTransactionScreen() {
             </Pressable>
 
             <View style={s.typeRow}>
-              {(['egreso', 'ingreso'] as const).map((t) => (
+              {(ahorroMode ? (['egreso'] as const) : (['egreso', 'ingreso'] as const)).map((t) => (
                 <Pressable
                   key={t}
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setTipo(t); }}
+                  onPress={() => { haptic.light(); setTipo(t); }}
                   style={[s.typeTab, tipo === t && { borderBottomColor: accentColor, borderBottomWidth: 2 }]}
                 >
                   <Text style={[s.typeLabel, { color: tipo === t ? accentColor : colors.textTertiary }]}>
-                    {t === 'ingreso' ? 'Ingreso' : 'Egreso'}
+                    {ahorroMode ? 'Aporte a ahorro' : t === 'ingreso' ? 'Ingreso' : 'Egreso'}
                   </Text>
                 </Pressable>
               ))}
@@ -472,13 +665,19 @@ export default function NewTransactionScreen() {
           />
         </View>
 
+        {esRecurrente && montoVariable && (
+          <Text style={[s.fieldLabel, { color: colors.textTertiary, textAlign: 'center', marginBottom: 14 }]}>
+            MONTO ESTIMADO
+          </Text>
+        )}
+
         <View style={[s.hairline, { backgroundColor: colors.border }]} />
 
         {/* ── Categorías ───────────────────────────────────────────────── */}
         <View style={s.section}>
           <Text style={[s.fieldLabel, { color: colors.textTertiary }]}>CATEGORÍA</Text>
           <View style={s.categoryGrid}>
-            {categories.map((cat) => {
+            {(ahorroMode ? categories.filter((c) => c.id === ahorroId) : categories).map((cat) => {
               const active = selectedParentId === cat.id;
               return (
                 <Pressable
@@ -489,7 +688,7 @@ export default function NewTransactionScreen() {
                   ]}
                   onPress={() => handleCategorySelect(cat)}
                 >
-                  <Text style={{ fontSize: 14 }}>{cat.icono}</Text>
+                  <Ionicons name={resolveCategoryIcon(cat.icono)} size={14} color={active ? '#FAF7F2' : colors.textSecondary} />
                   <Text style={[s.categoryLabel, { color: active ? '#FAF7F2' : colors.textSecondary }]}>
                     {cat.nombre}
                   </Text>
@@ -497,19 +696,19 @@ export default function NewTransactionScreen() {
               );
             })}
 
-            {/* (+) Nueva categoría */}
-            <Pressable
+            {/* (+) Nueva categoría — no en modo ahorro: la categoría es fija */}
+            {!ahorroMode && <Pressable
               style={[s.categoryChip, s.categoryChipNew, { borderColor: colors.border }]}
               onPress={() => router.push('/categories' as Parameters<typeof router.push>[0])}
             >
               <Ionicons name="add" size={14} color={colors.textTertiary} />
               <Text style={[s.categoryLabel, { color: colors.textTertiary }]}>Nueva</Text>
-            </Pressable>
+            </Pressable>}
           </View>
 
           {subcategories.length > 0 && (
             <Animated.View style={[{ marginTop: 12 }, subRowStyle]}>
-              <Text style={[s.fieldLabel, { color: colors.textTertiary, marginBottom: 8 }]}>SUBCATEGORÍA</Text>
+              <Text style={[s.fieldLabel, { color: colors.textTertiary, marginBottom: 8 }]}>{ahorroMode ? 'OBJETIVO' : 'SUBCATEGORÍA'}</Text>
               <View style={s.categoryGrid}>
                 {subcategories.map((sub) => {
                   const active = subcatId === sub.id;
@@ -522,7 +721,7 @@ export default function NewTransactionScreen() {
                       ]}
                       onPress={() => handleSubcatSelect(sub)}
                     >
-                      <Text style={{ fontSize: 12 }}>{sub.icono}</Text>
+                      <Ionicons name={resolveCategoryIcon(sub.icono)} size={12} color={active ? '#FAF7F2' : colors.textSecondary} />
                       <Text style={[s.categoryLabel, { color: active ? '#FAF7F2' : colors.textSecondary }]}>
                         {sub.nombre}
                       </Text>
@@ -565,11 +764,11 @@ export default function NewTransactionScreen() {
         <View style={s.section}>
           <Text style={[s.fieldLabel, { color: colors.textTertiary }]}>MÉTODO DE PAGO</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
-            {[{ id: null, nombre: 'Sin especificar' } as { id: string | null; nombre: string }, ...paymentMethods].map((m) => {
+            {paymentMethods.map((m) => {
               const active = paymentMethodId === m.id;
               return (
                 <Pressable
-                  key={m.id ?? 'none'}
+                  key={m.id}
                   style={[
                     s.chipSmall,
                     { borderColor: active ? accentColor : colors.border, backgroundColor: active ? accentColor : colors.surface },
@@ -633,10 +832,9 @@ export default function NewTransactionScreen() {
                 <>
                   <View style={[s.switchRow, { marginTop: 14 }]}>
                     <Text style={[s.switchLabel, { color: colors.textPrimary }]}>Sin interés</Text>
-                    <Switch
+                    <AppSwitch activeColor={accentColor}
                       value={sinInteres}
                       onValueChange={setSinInteres}
-                      trackColor={{ false: colors.border, true: accentColor }}
                       ios_backgroundColor={colors.border}
                     />
                   </View>
@@ -644,18 +842,21 @@ export default function NewTransactionScreen() {
                   {!sinInteres && (
                     <View style={{ marginTop: 12, gap: 10 }}>
                       <View>
-                        <Text style={[s.fieldLabel, { color: colors.textTertiary, marginBottom: 6 }]}>TASA ANUAL — TNA O CFT (%)</Text>
-                        <TextInput
-                          style={[s.fieldRow, { borderColor: colors.border, backgroundColor: colors.surface, color: colors.textPrimary }]}
-                          placeholder="Ej: 120"
-                          placeholderTextColor={colors.textTertiary}
-                          value={tasaCft}
-                          onChangeText={setTasaCft}
-                          keyboardType="decimal-pad"
-                          onBlur={() => {}}
-                        />
+                        <Text style={[s.fieldLabel, { color: colors.textTertiary, marginBottom: 6 }]}>MONTO DE CADA CUOTA</Text>
+                        <View style={[s.fieldRow, { justifyContent: 'flex-start', gap: 6, borderColor: colors.border, backgroundColor: colors.surface }]}>
+                          <Text style={{ fontSize: 15, color: colors.textSecondary }}>{currencySymbol}</Text>
+                          <TextInput
+                            style={{ flex: 1, fontSize: 15, color: colors.textPrimary, padding: 0 }}
+                            placeholder="0"
+                            placeholderTextColor={colors.textTertiary}
+                            value={montoCuota}
+                            onChangeText={(t) => setMontoCuota(formatAmountInput(t))}
+                            keyboardType="decimal-pad"
+                            onBlur={() => {}}
+                          />
+                        </View>
                         <Text style={[s.cuotaHint, { color: colors.textTertiary, marginTop: 6 }]}>
-                          Con la tasa alcanza: Fiaka calcula el valor de la cuota y el total.
+                          Es lo que figura en el ticket o el posnet — Fiaka calcula el total.
                         </Text>
                       </View>
                     </View>
@@ -679,14 +880,14 @@ export default function NewTransactionScreen() {
         <View style={[s.hairline, { backgroundColor: colors.border }]} />
 
         {/* ── Personal / Hogar ─────────────────────────────────────────── */}
-        {currentHousehold && (
+        {currentHousehold && tipo === 'egreso' && (
           <>
             <View style={s.section}>
               <Text style={[s.fieldLabel, { color: colors.textTertiary }]}>TIPO</Text>
               <View style={[s.pillToggle, { borderColor: colors.border }]}>
                 <Pressable
                   style={[s.pillOption, !esCompartida && { backgroundColor: colors.surfaceElevated }]}
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEsCompartida(false); }}
+                  onPress={() => { haptic.light(); setEsCompartida(false); }}
                 >
                   <Text style={[s.pillOptionLabel, { color: !esCompartida ? colors.textPrimary : colors.textSecondary }]}>
                     Personal
@@ -694,7 +895,7 @@ export default function NewTransactionScreen() {
                 </Pressable>
                 <Pressable
                   style={[s.pillOption, esCompartida && { backgroundColor: colors.surfaceElevated }]}
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setEsCompartida(true); }}
+                  onPress={() => { haptic.light(); setEsCompartida(true); }}
                 >
                   <Text style={[s.pillOptionLabel, { color: esCompartida ? colors.textPrimary : colors.textSecondary }]}>
                     {householdName}
@@ -715,49 +916,88 @@ export default function NewTransactionScreen() {
           </>
         )}
 
-        {/* ── Recurrente ───────────────────────────────────────────────── */}
-        <View style={s.section}>
-          <View style={s.switchRow}>
-            <Text style={[s.switchLabel, { color: colors.textPrimary }]}>Recurrente</Text>
-            <Switch
-              value={esRecurrente}
-              onValueChange={setEsRecurrente}
-              trackColor={{ false: colors.border, true: accentColor }}
-              ios_backgroundColor={colors.border}
-            />
-          </View>
-          {esRecurrente && (
-            <View style={[s.frecuenciaRow, { marginTop: 12 }]}>
-              {(['mensual', 'anual'] as const).map((f) => (
-                <Pressable
-                  key={f}
-                  style={[
-                    s.frecuenciaBtn,
-                    { borderColor: frecuencia === f ? accentColor : colors.border, backgroundColor: frecuencia === f ? accentColor : colors.surface },
-                  ]}
-                  onPress={() => setFrecuencia(f)}
-                >
-                  <Text style={[s.frecuenciaLabel, { color: frecuencia === f ? '#FAF7F2' : colors.textSecondary }]}>
-                    {f === 'mensual' ? 'Mensual' : 'Anual'}
-                  </Text>
-                </Pressable>
-              ))}
+        {/* ── Recurrente ───────────────────────────────────────────────────
+            Solo al crear: esto arma una PLANTILLA, no esta transacción — no
+            tiene sentido convertir una transacción ya existente en una. */}
+        {!editId && (
+          <View style={s.section}>
+            <View style={s.switchRow}>
+              <Text style={[s.switchLabel, { color: colors.textPrimary }]}>Recurrente</Text>
+              <AppSwitch activeColor={accentColor}
+                value={esRecurrente}
+                onValueChange={setEsRecurrente}
+                ios_backgroundColor={colors.border}
+              />
             </View>
-          )}
-        </View>
+            {esRecurrente && (
+              <>
+                <Text style={[s.fieldNote, { color: colors.textSecondary, marginTop: 4 }]}>
+                  No se carga ahora — va a aparecer sola para confirmar cada período, en Inicio y en Recurrentes
+                </Text>
+                <View style={[s.frecuenciaRow, { marginTop: 12 }]}>
+                  {(['mensual', 'anual'] as const).map((f) => (
+                    <Pressable
+                      key={f}
+                      style={[
+                        s.frecuenciaBtn,
+                        { borderColor: frecuencia === f ? accentColor : colors.border, backgroundColor: frecuencia === f ? accentColor : colors.surface },
+                      ]}
+                      onPress={() => setFrecuencia(f)}
+                    >
+                      <Text style={[s.frecuenciaLabel, { color: frecuencia === f ? '#FAF7F2' : colors.textSecondary }]}>
+                        {f === 'mensual' ? 'Mensual' : 'Anual'}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                {frecuencia === 'anual' && (
+                  <View style={[s.frecuenciaRow, { marginTop: 8, flexWrap: 'wrap' }]}>
+                    {MONTHS.map((label, i) => (
+                      <Pressable
+                        key={label}
+                        style={[
+                          s.frecuenciaBtn,
+                          { borderColor: mesDelAnio === i + 1 ? accentColor : colors.border, backgroundColor: mesDelAnio === i + 1 ? accentColor : colors.surface, flexBasis: '22%' },
+                        ]}
+                        onPress={() => setMesDelAnio(i + 1)}
+                      >
+                        <Text style={[s.frecuenciaLabel, { color: mesDelAnio === i + 1 ? '#FAF7F2' : colors.textSecondary }]}>{label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+
+                <View style={[s.switchRow, { marginTop: 12 }]}>
+                  <Text style={[s.switchLabel, { color: colors.textPrimary, fontSize: 14 }]}>El monto varía cada mes</Text>
+                  <AppSwitch activeColor={accentColor}
+                    value={montoVariable}
+                    onValueChange={setMontoVariable}
+                    ios_backgroundColor={colors.border}
+                  />
+                </View>
+                {montoVariable && (
+                  <Text style={[s.cuotaHint, { color: colors.textTertiary, marginTop: 6 }]}>
+                    Cargá un monto estimado. Cada mes te pedimos confirmar el monto real, y te sugerimos el último que confirmaste.
+                  </Text>
+                )}
+              </>
+            )}
+          </View>
+        )}
 
         <View style={[s.hairline, { backgroundColor: colors.border }]} />
 
         {/* ── Guardar ──────────────────────────────────────────────────── */}
         <Pressable
-          style={({ pressed }) => [s.saveBtn, { backgroundColor: accentColor }, pressed && { opacity: 0.85 }]}
+          style={({ pressed }) => [s.saveBtn, { backgroundColor: accentColor, borderColor: colors.glassBorderSoft }, pressed && { opacity: 0.85 }]}
           onPress={handleSave}
           disabled={isLoading}
         >
           {isLoading
             ? <Spinner color="#FAF7F2" />
             : <Text style={s.saveBtnLabel}>
-                {editId ? 'Guardar cambios' : isIngreso ? 'Guardar ingreso' : 'Guardar egreso'}
+                {editId ? 'Guardar cambios' : esRecurrente ? 'Crear recurrente' : ahorroMode ? 'Guardar aporte' : isIngreso ? 'Guardar ingreso' : 'Guardar egreso'}
               </Text>
           }
         </Pressable>
@@ -767,6 +1007,8 @@ export default function NewTransactionScreen() {
           </ScrollView>
         </View>
       </GestureDetector>
+
+      <SaveConfirmation data={confirmation} onDone={() => router.back()} />
 
       <DatePickerModal
         visible={showDatePicker}
@@ -824,6 +1066,8 @@ function DatePickerModal({
           </View>
         </View>
       </View>
+      {/* Aviso dentro del Modal: el de la raíz queda detrás en Android. */}
+      <Toast />
     </Modal>
   );
 }
@@ -899,13 +1143,27 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     typeLabel: { fontSize: 15, fontFamily: FontFamily.semiBold },
 
-    hairline: { height: 0.5 },
+    // Con las tarjetas, las líneas separadoras no hacen falta.
+    hairline: { height: 0 },
 
     // Scroll content
-    content: { paddingTop: 12, paddingBottom: 24, gap: 0 },
+    content: { paddingTop: 12, paddingBottom: 24, paddingHorizontal: 16, gap: 0 },
 
     // Each section has its own padding
-    section: { paddingHorizontal: 20, paddingVertical: 16, gap: 10 },
+    // Tarjeta casi sólida sobre el fondo desenfocado. paddingHorizontal 20 a
+    // propósito: las filas de chips que se desplazan usan marginHorizontal -20
+    // y así llegan justo al borde de la tarjeta.
+    section: {
+      paddingHorizontal: 20,
+      paddingVertical: 16,
+      gap: 10,
+      marginBottom: 12,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.glassStrong,
+      overflow: 'hidden',
+    },
 
     // Amount hero
     amountSection: {
@@ -913,8 +1171,14 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       alignItems: 'flex-end',
       gap: 8,
       paddingHorizontal: 20,
-      paddingTop: 48,
-      paddingBottom: 20,
+      paddingTop: 28,
+      paddingBottom: 16,
+      marginTop: 20,
+      marginBottom: 12,
+      borderRadius: 26,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.glassStrong,
     },
     currencySymbol: { fontSize: 22, fontFamily: FontFamily.medium, paddingBottom: 22 },
     amountInput: {
@@ -927,7 +1191,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
 
     // Field label overline
     fieldLabel: {
-      fontSize: 10,
+      fontSize: 12,
       fontFamily: FontFamily.semiBold,
       letterSpacing: 1.2,
     },
@@ -1033,11 +1297,13 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     frecuenciaLabel: { fontSize: 13, fontFamily: FontFamily.medium },
 
     // Save
+    // Botón de la versión de vidrio (pedido 2026-10-10, "con el brillo"):
+    // color del tipo apenas translúcido + borde claro, alineado con las tarjetas.
     saveBtn: {
-      marginHorizontal: 20,
-      marginTop: 20,
+      marginTop: 8,
       paddingVertical: 16,
-      borderRadius: 4,
+      borderRadius: 16,
+      borderWidth: 1,
       alignItems: 'center',
     },
     saveBtnLabel: { fontSize: 16, fontFamily: FontFamily.semiBold, color: '#FAF7F2' },

@@ -3,3 +3,4 @@ export * from './budget';
 export * from './dates';
 export * from './currency';
 export * from './installments';
+export * from './colors';

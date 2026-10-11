@@ -5,7 +5,8 @@
  * del PR y lo publica (o actualiza si ya existe).
  *
  * Salida (para GITHUB_OUTPUT):
- *   blocked=true|false
+ *   blocked=true|false   (hallazgos Críticos/Altos en /review o /cso)
+ *   errored=true|false   (alguna revisión no pudo correr)
  */
 
 import { readFileSync, writeFileSync } from 'fs';
@@ -42,13 +43,23 @@ const CRITICAL_HIGH_RE = new RegExp(
   'i'
 );
 
-const blocked = CRITICAL_HIGH_RE.test(reviewText);
+// Bloquea por hallazgos graves de CUALQUIERA de las dos revisiones (antes solo
+// miraba /review: un Crítico de seguridad de /cso no frenaba el merge).
+const blocked = CRITICAL_HIGH_RE.test(reviewText) || CRITICAL_HIGH_RE.test(csoText);
+
+// Si una revisión no pudo correr (ej. una opción inválida del CLI), NO es un
+// "sin hallazgos": el check tiene que fallar. Antes daba un falso ✅.
+const ERROR_MARK = 'terminó con error';
+const errored = reviewText.includes(ERROR_MARK) || csoText.includes(ERROR_MARK);
 
 // ─── Construir comentario ─────────────────────────────────────────────────────
 
 const MARKER = '<!-- fiaka-ai-review -->';
 
-const header = blocked
+const header = errored
+  ? '## ⚠️ La revisión no pudo correr\n\n' +
+    '> Una de las revisiones terminó con error (ver abajo). El check falla hasta que corra bien: un error no cuenta como aprobado.\n'
+  : blocked
   ? '## ⛔ Merge bloqueado — se encontraron hallazgos Críticos o Altos\n\n' +
     '> El check fallará hasta que los problemas marcados como **Crítico** o **Alto** sean resueltos o descartados.\n'
   : '## ✅ Review completado — sin hallazgos bloqueantes\n';
@@ -124,4 +135,5 @@ if (existingId) {
 // ─── Output para GITHUB_OUTPUT ────────────────────────────────────────────────
 
 console.log(`blocked=${blocked}`);
+console.log(`errored=${errored}`);
 process.exit(0);

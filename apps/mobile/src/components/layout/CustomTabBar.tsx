@@ -48,7 +48,8 @@ type FabOptionDef = {
 
 // ─── Data ────────────────────────────────────────────────────────────────────
 
-export const TABS: TabDef[] = [
+// Tupla de 4 fijos: la barra los usa por posición (TABS[0]..TABS[3]).
+export const TABS: [TabDef, TabDef, TabDef, TabDef] = [
   { route: '/(tabs)',              path: '/',             label: 'Inicio',        icon: 'home-outline',      activeIcon: 'home' },
   { route: '/(tabs)/personal',    path: '/personal',     label: 'Movimientos',   icon: 'list-outline',      activeIcon: 'list' },
   { route: '/(tabs)/hogar',       path: '/hogar',        label: 'Hogar',         icon: 'people-outline',    activeIcon: 'people' },

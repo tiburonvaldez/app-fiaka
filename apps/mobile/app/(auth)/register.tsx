@@ -67,7 +67,8 @@ export default function RegisterScreen() {
   }, [error]);
 
   const s = styles(colors);
-  const current = STEPS[step];
+  // step siempre está entre 0 y STEPS.length - 1 (lo acotan handleNext/back).
+  const current = STEPS[step]!;
 
   function updateValue(text: string) {
     setValues(v => ({ ...v, [current.key]: text }));

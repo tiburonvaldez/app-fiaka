@@ -1,7 +1,7 @@
 import { Model } from '@nozbe/watermelondb';
 
 export class CategoryModel extends Model {
-  static table = 'categories';
+  static override table = 'categories';
 
   get nombre() { return this._getRaw('nombre') as string; }
   get icono() { return this._getRaw('icono') as string; }

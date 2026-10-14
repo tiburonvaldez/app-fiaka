@@ -2,7 +2,7 @@
 // existen ahí (igual que HouseholdService.uploadPhoto).
 import * as FileSystem from 'expo-file-system/legacy';
 
-import type { UpdateProfileInput } from '@fiaka/shared';
+import { UpdateProfileSchema, type UpdateProfileInput } from '@fiaka/shared';
 
 import { supabase } from './supabase';
 
@@ -35,10 +35,12 @@ export const UserService = {
     return data;
   },
 
-  async updateProfile(userId: string, input: UpdateProfileInput) {
+  /** Actualiza solo los campos que se pasan (nombre, moneda, biometría, etc.). */
+  async updateProfile(userId: string, input: Partial<UpdateProfileInput>) {
+    const fields = UpdateProfileSchema.partial().parse(input);
     const { data, error } = await supabase
       .from('users')
-      .update(input)
+      .update(fields)
       .eq('id', userId)
       .select()
       .single();

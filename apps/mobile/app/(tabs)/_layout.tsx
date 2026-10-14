@@ -34,8 +34,9 @@ export default function TabsLayout() {
   });
 
   function goToTab(index: number) {
-    if (index < 0 || index >= TABS.length) return;
-    router.push(TABS[index].route as Parameters<typeof router.push>[0]);
+    const tab = TABS[index];
+    if (!tab) return;
+    router.push(tab.route as Parameters<typeof router.push>[0]);
   }
 
   const tabSwipeGesture = Gesture.Pan()

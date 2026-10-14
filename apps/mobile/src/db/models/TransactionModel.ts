@@ -1,7 +1,7 @@
 import { Model } from '@nozbe/watermelondb';
 
 export class TransactionModel extends Model {
-  static table = 'transactions';
+  static override table = 'transactions';
 
   get userId() { return this._getRaw('user_id') as string; }
   get householdId() { return this._getRaw('household_id') as string | null; }

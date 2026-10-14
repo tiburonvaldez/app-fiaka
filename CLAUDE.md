@@ -10,7 +10,9 @@ Available gstack skills:
 `/office-hours`, `/plan-ceo-review`, `/plan-eng-review`, `/plan-design-review`, `/design-consultation`, `/design-shotgun`, `/design-html`, `/review`, `/ship`, `/land-and-deploy`, `/canary`, `/benchmark`, `/browse`, `/connect-chrome`, `/qa`, `/qa-only`, `/design-review`, `/setup-browser-cookies`, `/setup-deploy`, `/setup-gbrain`, `/retro`, `/investigate`, `/document-release`, `/document-generate`, `/codex`, `/cso`, `/autoplan`, `/plan-devex-review`, `/devex-review`, `/careful`, `/freeze`, `/guard`, `/unfreeze`, `/gstack-upgrade`, `/learn`
 
 ## Estado actual del proyecto
-**Etapa:** MVP completo y funcional — bugs críticos resueltos, app lista para testing real
+**Etapa (2026-10-14):** MVP completo y probado en el Samsung A14. Hechos los pasos 1 (seguridad de Supabase), 3 (QA en dispositivo: auth, Google, huella, cámara, exportar) y 4 (limpieza: **TypeScript en 0 errores**, mantenerlo así). Sigue el **paso 5: APK de release firmado** — hoy el build release se firma con `debug.keystore`. Ver "Próximos pasos" al final.
+**Base local (WatermelonDB):** existe el código (`src/db`, `sync.service.ts`) pero la app NO la usa: la sincronización está oculta y ninguna pantalla lee de ahí (los métodos `*Local` de `TransactionsService` consultan Supabase). No asumir que hay caché offline.
+**Etapa anterior:** MVP completo y funcional — bugs críticos resueltos, app lista para testing real
 **Última QA session (2026-06-06/07):** Todos los bugs críticos corregidos. App funciona correctamente en web.
 **Build nativo Android (2026-07-28):** Primera vez que la app corre en un dispositivo físico (Samsung Galaxy A14 5G) sin crashear — ver "Sesión de build nativo Android" abajo.
 **QA en vivo + rediseño (2026-07-28/30):** Pase completo sobre el dispositivo físico guiado por `Fiaka_APP_V1.2.docx` — bugs críticos resueltos, Home/tab bar/sidebar/onboarding rediseñados, edición de transacciones agregada. Ver "Sesión de QA + rediseño en dispositivo" abajo. Queda pendiente: rediseño de Gráficos, blur en tab bar, y varios ítems menores listados ahí.
@@ -270,19 +272,9 @@ Prototipo aprobado: https://claude.ai/artifact/M1MWovAE4GrkZvEKkKxSeZ (v2, répl
 - Stores en `/src/stores/` — un store por dominio
 - `useTheme()` hook para todos los colores — nunca hardcodear colores
 
-## Assets de imagen requeridos (BLOQUEANTE para builds de producción)
+## Assets de imagen
 
-La carpeta `apps/mobile/assets/` está vacía. Estos archivos son necesarios:
-
-| Archivo | Tamaño recomendado | Uso |
-|---|---|---|
-| `assets/icon.png` | 1024×1024 px | Ícono principal (iOS + Android) |
-| `assets/splash-icon.png` | 200×200 px | Centro del splash screen (fondo #2563EB) |
-| `assets/adaptive-icon.png` | 1024×1024 px | Ícono Android adaptive (foreground, fondo transparente) |
-| `assets/favicon.png` | 48×48 px | Favicon para web |
-| `assets/notification-icon.png` | 96×96 px | Ícono de notificaciones push (Android, debe ser blanco sobre transparente) |
-
-Herramientas para generarlos: [EAS Asset Generator](https://docs.expo.dev/develop/user-interface/splash-screen-and-app-icon/) o Figma/Canva con el logo de Fiaka.
+Listos desde el commit `5d443f2` (íconos reales de la marca): `icon.png`, `splash-icon.png`, `adaptive-icon.png`, `favicon.png` y `notification-icon.png` en `apps/mobile/assets/`.
 
 ## Variables de entorno necesarias
 
@@ -388,13 +380,18 @@ turbo build
 
 ## Próximos pasos para siguiente sesión
 
-### Orden de trabajo sugerido para mañana:
-1. Verificar flujo completo de sign up con usuario nuevo (onboarding fresh)
-2. Probar papelera — restore y delete permanente en browser
-3. Probar historial IA — búsqueda por texto
-4. Resolver warnings shadow* restantes (inline styles en 5 archivos — solo cosmético)
-5. Agregar tests E2E para flujos críticos (crear transacción, crear presupuesto)
-6. Probar en dispositivo móvil nativo (iOS/Android) para verificar paridad con web
+### Plan acordado con el usuario (2026-10-14)
+1. ~~Seguridad de Supabase~~ — hecho (migración `20261014000001`).
+2. **Usuario:** activar protección de contraseñas filtradas en el panel de Supabase.
+3. ~~QA en dispositivo~~ — hecho.
+4. ~~Limpieza: TypeScript y repo~~ — hecho.
+5. **APK de release firmado**: keystore propio (la contraseña la elige y guarda el usuario, fuera del repo), firma configurada sin secretos en el código, versión, instalar en el celular. Junto con esto, evaluar **login nativo de Google** (`signInWithIdToken`; necesita la huella SHA-1 de esa llave en Google Cloud).
+6. Usar la app firmada unos días antes de sumar funciones.
+7. Después (decidir en una reunión de la Torre Fiaka): dashboard web (prototipo aprobado), sugerencias desde Gmail (faltan políticas RLS en `gmail_connections`), Mercado Pago, publicación en Play Store (necesita dominio propio + SMTP para los mails de auth; hoy salen desde Supabase con plantilla de Fiaka en `supabase/templates/magic_link.html`).
+
+### Pendientes de otras sesiones (revisar si siguen vigentes)
+- Agregar tests E2E para flujos críticos (crear transacción, crear presupuesto).
+- El menú del "+" usa `dimezisBlurView`, que no desenfoca en Android (igual que la tab bar, que se pasó a sólida).
 
 ### Para publicar en las stores (cuando los bugs estén resueltos):
 

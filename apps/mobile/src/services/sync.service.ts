@@ -172,7 +172,7 @@ export const SyncService = {
     await synchronize({
       database,
       pullChanges: ({ lastPulledAt }) =>
-        pullChanges(userId, householdId, lastPulledAt),
+        pullChanges(userId, householdId, lastPulledAt ?? null),
       pushChanges: async () => {
         // Writes go directly to Supabase — no local-only changes to push yet.
       },

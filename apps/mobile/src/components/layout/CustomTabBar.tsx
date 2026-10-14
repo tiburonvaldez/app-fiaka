@@ -284,10 +284,17 @@ export function CustomTabBar() {
   const islandBg = isDark ? 'rgba(26,26,22,0.68)' : 'rgba(255,255,255,0.68)';
   const islandBgWeb = isDark ? 'rgba(26,26,22,0.92)' : 'rgba(255,255,255,0.92)';
   const glassBorder = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.7)';
-  const IslandContainer = (Platform.OS === 'web' ? View : BlurView) as React.ComponentType<Record<string, unknown>>;
+  // Android: barra sólida del color de las tarjetas (pedido del usuario,
+  // 2026-10-14). El blur experimental de expo-blur (dimezisBlurView) no
+  // desenfoca nada en el Samsung A14 —se probó con 4× de radio y se veía igual
+  // de nítido—, así que la barra quedaba casi transparente. iOS conserva el vidrio.
+  const solidAndroid = Platform.OS === 'android';
+  const IslandContainer = (Platform.OS === 'ios' ? BlurView : View) as React.ComponentType<Record<string, unknown>>;
   const islandTint: 'dark' | 'light' = isDark ? 'dark' : 'light';
   const islandContainerProps = Platform.OS === 'web'
     ? { style: [styles.island, { backgroundColor: islandBgWeb, borderColor: glassBorder, backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' } as object] }
+    : solidAndroid
+    ? { style: [styles.island, { backgroundColor: colors.surface, borderColor: colors.border }] }
     : {
         style: [styles.island, { borderColor: glassBorder }],
         // En Android, `intensity` también fija la opacidad del tinte blanco/negro
@@ -324,7 +331,7 @@ export function CustomTabBar() {
         ]}
       >
         <IslandContainer {...islandContainerProps} accessibilityRole="tablist">
-          {Platform.OS !== 'web' && (
+          {Platform.OS === 'ios' && (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: islandBg }]} pointerEvents="none" />
           )}
           <Animated.View

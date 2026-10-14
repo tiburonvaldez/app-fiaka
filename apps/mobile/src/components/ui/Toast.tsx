@@ -9,18 +9,19 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useTheme } from '@/src/hooks/useTheme';
 import { useToastStore } from '@/src/stores/toast.store';
+import { FontFamily } from '@/src/theme';
 
-const CONFIG = {
-  // Paleta de Fiaka: verde (primary), bordó (expense) y tinta (textPrimary).
-  success: { emoji: '✓', bg: '#1F5B3A', border: '#174A2F' },
-  error:   { emoji: '✗', bg: '#7A1F1F', border: '#5E1717' },
-  info:    { emoji: 'ℹ', bg: '#1A1A15', border: '#33332B' },
-};
+// Estilo Editorial (pedido del usuario, 2026-10-14): superficie de tarjeta,
+// borde fino, 4px de radio y una etiqueta chica en mayúscula con el color del
+// tipo. Nada de bloque de color lleno ni ícono en círculo.
+const LABEL = { success: 'LISTO', error: 'ERROR', info: 'AVISO' };
 
 export function Toast() {
   const { visible, message, type, action, hide } = useToastStore();
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Distancia y escala chicas a propósito: la animación tiene que notarse
@@ -56,28 +57,28 @@ export function Toast() {
     opacity: opacity.value,
   }));
 
-  const cfg = CONFIG[type];
+  const tone = type === 'success' ? colors.primary : type === 'error' ? colors.expense : colors.textSecondary;
 
   return (
     <Animated.View
       style={[
         styles.container,
-        { top: insets.top + 12, backgroundColor: cfg.bg, borderColor: cfg.border },
+        { top: insets.top + 12, backgroundColor: colors.surface, borderColor: colors.border },
         animStyle,
         { pointerEvents: action ? 'box-none' : 'none' },
       ]}
     >
-      <View style={styles.iconWrap}>
-        <Text style={styles.icon}>{cfg.emoji}</Text>
+      <View style={styles.body}>
+        <Text style={[styles.label, { color: tone }]}>{LABEL[type]}</Text>
+        <Text style={[styles.message, { color: colors.textPrimary }]} numberOfLines={2}>{message}</Text>
       </View>
-      <Text style={styles.message} numberOfLines={2}>{message}</Text>
       {action && (
         <Pressable
           onPress={() => { action.onPress(); hide(); }}
           hitSlop={8}
           style={styles.actionBtn}
         >
-          <Text style={styles.actionLabel}>{action.label}</Text>
+          <Text style={[styles.actionLabel, { color: colors.primary }]}>{action.label}</Text>
         </Pressable>
       )}
     </Animated.View>
@@ -91,33 +92,27 @@ const styles = StyleSheet.create({
     right: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-    borderWidth: 1,
+    gap: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    // Sombra mínima solo para separarlo del contenido que tapa.
     ...Platform.select({
-      web: { boxShadow: '0 4px 12px rgba(0,0,0,0.18)' },
+      web: { boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
       default: {
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.18,
-        shadowRadius: 10,
-        elevation: 8,
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.08,
+        shadowRadius: 6,
+        elevation: 3,
       },
     }),
     zIndex: 9999,
   },
-  iconWrap: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.3)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  icon: { fontSize: 13, fontWeight: '700', color: '#fff' },
-  message: { flex: 1, fontSize: 13, fontWeight: '600', color: '#fff', lineHeight: 18 },
-  actionBtn: { paddingVertical: 4, paddingHorizontal: 8 },
-  actionLabel: { fontSize: 13, fontWeight: '700', color: '#fff', textDecorationLine: 'underline' },
+  body: { flex: 1, gap: 2 },
+  label: { fontSize: 10.5, fontFamily: FontFamily.semiBold, letterSpacing: 1.2 },
+  message: { fontSize: 13.5, fontFamily: FontFamily.regular, lineHeight: 19 },
+  actionBtn: { paddingVertical: 4, paddingHorizontal: 4 },
+  actionLabel: { fontSize: 13, fontFamily: FontFamily.semiBold, textDecorationLine: 'underline' },
 });

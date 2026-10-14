@@ -54,7 +54,10 @@ export const UserService = {
     // Ruta relativa al bucket: `<userId>/...` (la RLS exige que la primera
     // carpeta sea el id del usuario). Sin prefijo `avatars/`: el bucket ya va
     // en la URL de upload y en `.from(AVATAR_BUCKET)`.
-    const path = `${userId}/avatar.${ext}`;
+    // Nombre nuevo en cada subida: si se reusara siempre `avatar.jpg`,
+    // users.avatar_url no cambiaría y ninguna pantalla (perfil, sidebar,
+    // inicio, hogar) se enteraría de la foto nueva hasta reiniciar la app.
+    const path = `${userId}/avatar-${Date.now()}.${ext}`;
 
     // Fix #2: verificar tamaño con getInfoAsync — sin leer el archivo en memoria
     const fileInfo = await FileSystem.getInfoAsync(uri);
@@ -88,9 +91,6 @@ export const UserService = {
       throw new Error(`Error al subir avatar (${status}): ${responseBody}`);
     }
 
-    // Invalidar la caché para este path tras el upload (#7)
-    avatarUrlCache.delete(path);
-
     // Fix #1: si el UPDATE de DB falla, hacer rollback del archivo en Storage
     const { data, error } = await supabase
       .from('users')
@@ -106,13 +106,11 @@ export const UserService = {
       throw error;
     }
 
-    // Si cambió el formato (ej. antes .jpg, ahora .png) el archivo anterior
-    // queda huérfano: borrarlo best-effort.
-    const stale = Object.values(MIME_TO_EXT)
-      .filter((e) => e !== ext)
-      .map((e) => `${userId}/avatar.${e}`);
+    // Las fotos anteriores quedan huérfanas: borrarlas best-effort.
+    const { data: files } = await supabase.storage.from(AVATAR_BUCKET).list(userId);
+    const stale = (files ?? []).map((f) => `${userId}/${f.name}`).filter((p) => p !== path);
     stale.forEach((p) => avatarUrlCache.delete(p));
-    await supabase.storage.from(AVATAR_BUCKET).remove(stale).catch(() => {});
+    if (stale.length) await supabase.storage.from(AVATAR_BUCKET).remove(stale).catch(() => {});
 
     return data;
   },

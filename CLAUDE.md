@@ -430,6 +430,16 @@ npx expo start
 # Si el emulador no responde: npx expo start --tunnel
 ```
 
+### APK de release firmado (2026-10-14)
+```bash
+cd apps/mobile
+npm run android:release   # → android/app/build/outputs/apk/release/app-release.apk
+```
+- **Firma:** `plugins/withReleaseSigning.js` (config plugin registrado en `app.json`) agrega `signingConfigs.release` a `android/app/build.gradle` en cada prebuild. Lee la llave de `~/.gradle/gradle.properties` (`FIAKA_UPLOAD_STORE_FILE`, `FIAKA_UPLOAD_KEY_ALIAS`, `FIAKA_UPLOAD_STORE_PASSWORD`, `FIAKA_UPLOAD_KEY_PASSWORD`). La llave está en `C:\Users\valde\fiaka-keys\fiaka-release.keystore` (alias `fiaka`, SHA-256 `99:AA:3E:BA:…:6D:03:22`), con copia de respaldo del usuario. **Nunca** poner la contraseña en el repo ni pedírsela al usuario. Si falta la config, el release falla con un mensaje claro (no firma con debug en silencio).
+- **El script pasa `EXPO_NO_METRO_WORKSPACE_ROOT=1`:** sin eso, el empaquetado del release toma la raíz del monorepo y no encuentra `expo-router` (vive en `apps/mobile/node_modules`).
+- **Solo `arm64-v8a` y `--max-workers=2`:** la PC tiene ~10 GB de RAM; compilar las 4 arquitecturas o todo en paralelo agota la memoria y Windows falla al abrir archivos al azar (`cannot open file ... unspecified system_category error`, configs de Babel leídas vacías). **Cerrar Metro y Chrome antes de compilar.** Si un build falló así, borrar `node_modules/<lib>/android/.cxx/RelWithDebInfo` de reanimated, worklets, expo-modules-core y screens (pueden quedar PCH corruptos). Tarda ~14 min.
+- **Instalar:** release y debug comparten `com.fiaka.app` con firmas distintas → hay que desinstalar una para instalar la otra (se pierde la sesión y los ajustes locales; los datos están en Supabase). Verificar la firma con `java -jar <build-tools>/lib/apksigner.jar verify --print-certs app-release.apk`.
+
 ### Para instalar por primera vez:
 ```bash
 cd apps/mobile

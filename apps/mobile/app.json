@@ -31,6 +31,7 @@
         "backgroundColor": "#147A4A"
       },
       "package": "com.fiaka.app",
+      "versionCode": 1,
       "permissions": [
         "CAMERA",
         "READ_EXTERNAL_STORAGE",
@@ -61,7 +62,8 @@
           "faceIDPermission": "Permitir autenticación con Face ID"
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "./plugins/withReleaseSigning"
     ],
     "experiments": {
       "typedRoutes": true

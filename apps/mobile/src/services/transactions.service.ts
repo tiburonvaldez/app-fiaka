@@ -228,8 +228,8 @@ export const TransactionsService = {
 
   async searchLocal(userId: string, term: string): Promise<LocalTransaction[]> {
     const lower = term.toLowerCase();
-    const data = await TransactionsService.getPersonal(userId);
-    return data.filter((t: LocalTransaction) => {
+    const data = (await TransactionsService.getPersonal(userId)) as LocalTransaction[];
+    return data.filter((t) => {
       const desc = t.descripcion?.toLowerCase() ?? '';
       const cat = t.categories?.nombre?.toLowerCase() ?? '';
       const amount = String(t.monto);

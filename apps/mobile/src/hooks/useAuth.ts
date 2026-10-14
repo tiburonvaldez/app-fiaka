@@ -87,15 +87,23 @@ export function useAuth() {
       // hasta que el perfil real llega y corrige el rumbo — el "flash" de
       // onboarding al loguearse.
       setLoading(true);
-      try {
-        const profile = await UserService.getProfile(session.user.id);
-        setUser(profile as Parameters<typeof setUser>[0]);
-      } catch {
-        setUser(null);
-      } finally {
-        setLoading(false);
-      }
-      loadHousehold(session.user.id);
+      const userId = session.user.id;
+      // NUNCA esperar llamadas a Supabase dentro de este callback: supabase-js lo
+      // ejecuta con el lock de auth tomado (por ejemplo durante
+      // exchangeCodeForSession del login con Google) y getProfile necesita ese
+      // mismo lock para leer la sesión → deadlock y la app queda en el loader
+      // para siempre. setTimeout lo corre después de que se libera el lock.
+      setTimeout(async () => {
+        try {
+          const profile = await UserService.getProfile(userId);
+          setUser(profile as Parameters<typeof setUser>[0]);
+        } catch {
+          setUser(null);
+        } finally {
+          setLoading(false);
+        }
+        loadHousehold(userId);
+      }, 0);
     });
 
     return () => subscription.unsubscribe();

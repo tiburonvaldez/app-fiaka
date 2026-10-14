@@ -48,3 +48,8 @@ web-build/
 # Testing
 coverage/
 .gstack/
+
+# Configuración local de Claude Code (permisos personales, no se comparte)
+.claude/settings.local.json
+# Archivos temporales de Word/Excel abiertos
+~$*

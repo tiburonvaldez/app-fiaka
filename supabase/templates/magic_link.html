@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Tu código de Fiaka</title>
+</head>
+<!--
+  Plantilla "Magic Link" de Supabase Auth (Authentication → Email Templates).
+  La app la usa para recuperar la contraseña: AuthService.sendPasswordResetOtp
+  llama a signInWithOtp y el usuario tipea el código de 6 dígitos.
+  Estilos en línea y tablas: los clientes de mail (Gmail, Outlook) ignoran <style> y flexbox.
+-->
+<body style="margin:0;padding:0;background:#FAF7F2;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FAF7F2;">
+    <tr>
+      <td align="center" style="padding:40px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
+
+          <!-- Marca -->
+          <tr>
+            <td style="padding:0 0 20px 0;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td width="36" height="36" align="center" valign="middle" style="background:#147A4A;border-radius:8px;font-family:Helvetica,Arial,sans-serif;font-size:20px;font-weight:700;color:#FAF7F2;line-height:36px;">F</td>
+                  <td style="padding-left:10px;font-family:Helvetica,Arial,sans-serif;font-size:20px;font-weight:700;color:#1F5B3A;letter-spacing:-0.3px;">Fiaka</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Tarjeta -->
+          <tr>
+            <td style="background:#FFFFFF;border:1px solid #E8E0D4;border-radius:4px;padding:32px 28px;">
+              <p style="margin:0 0 6px 0;font-family:Helvetica,Arial,sans-serif;font-size:11px;font-weight:600;letter-spacing:1.4px;color:#8C8570;text-transform:uppercase;">Código de verificación</p>
+              <h1 style="margin:0 0 14px 0;font-family:Helvetica,Arial,sans-serif;font-size:22px;line-height:28px;font-weight:700;color:#1A1A15;">Restablecé tu contraseña</h1>
+              <p style="margin:0 0 24px 0;font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:23px;color:#4A4637;">Ingresá este código en la app de Fiaka para crear una contraseña nueva.</p>
+
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" style="background:#FAF7F2;border:1px solid #E8E0D4;border-radius:4px;padding:18px 12px;font-family:'Courier New',Courier,monospace;font-size:32px;font-weight:700;letter-spacing:10px;color:#1F5B3A;">{{ .Token }}</td>
+                </tr>
+              </table>
+
+              <p style="margin:24px 0 0 0;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#6E6656;">El código vence en 1 hora y sirve una sola vez.</p>
+              <p style="margin:8px 0 0 0;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#6E6656;">Si no pediste cambiar tu contraseña, ignorá este mail: tu cuenta sigue igual.</p>
+            </td>
+          </tr>
+
+          <!-- Pie -->
+          <tr>
+            <td style="padding:18px 4px 0 4px;font-family:Helvetica,Arial,sans-serif;font-size:12px;line-height:18px;color:#8C8570;">
+              Fiaka · Tus finanzas y las de tu hogar, ordenadas.<br>
+              Este mail se envió a {{ .Email }} porque alguien pidió recuperar el acceso a esa cuenta.
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

@@ -1312,11 +1312,6 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      is_household_admin: { Args: { p_household_id: string }; Returns: boolean }
-      is_household_member: {
-        Args: { p_household_id: string }
-        Returns: boolean
-      }
       regenerate_household_invite: {
         Args: { p_household_id: string }
         Returns: {
@@ -1340,9 +1335,6 @@ export type Database = {
         Args: { p_household_id: string; p_user_id: string }
         Returns: undefined
       }
-      shares_household_with: { Args: { p_user_id: string }; Returns: boolean }
-      show_limit: { Args: never; Returns: number }
-      show_trgm: { Args: { "": string }; Returns: string[] }
       undo_recurring_occurrence: {
         Args: { p_occurrence_id: string }
         Returns: undefined

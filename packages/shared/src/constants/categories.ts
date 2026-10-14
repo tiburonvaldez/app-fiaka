@@ -2,7 +2,9 @@ import type { Category } from '../types';
 
 type SystemCategoryData = Omit<
   Category,
-  'id' | 'household_id' | 'user_id' | 'created_at' | 'archivada'
+  // parent_id / monto_objetivo / fecha_objetivo son de subcategorías y objetivos
+  // de ahorro: las categorías del sistema no los usan.
+  'id' | 'household_id' | 'user_id' | 'created_at' | 'archivada' | 'parent_id' | 'monto_objetivo' | 'fecha_objetivo'
 > & { slug: string };
 
 export const SYSTEM_INCOME_CATEGORIES: SystemCategoryData[] = [

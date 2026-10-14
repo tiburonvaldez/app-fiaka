@@ -9,6 +9,24 @@ import { supabase } from './supabase';
 
 WebBrowser.maybeCompleteAuthSession();
 
+/** Lee un parámetro de la URL de vuelta de OAuth (query o fragmento). */
+function paramFrom(url: string, key: string): string | null {
+  const m = url.match(new RegExp(`[?&#]${key}=([^&#]*)`));
+  return m?.[1] != null ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : null;
+}
+
+// El código de Google sirve UNA vez y lo reciben dos lugares a la vez: el
+// navegador (openAuthSessionAsync) y la ruta app/auth/callback que abre el deep
+// link. Los dos pasan por acá, así que el intercambio se hace una sola vez y el
+// segundo espera el mismo resultado en vez de fallar.
+let pendingExchange: { code: string; promise: Promise<void> } | null = null;
+export function exchangeOAuthCode(code: string): Promise<void> {
+  if (pendingExchange?.code === code) return pendingExchange.promise;
+  const promise = supabase.auth.exchangeCodeForSession(code).then(({ error }) => { if (error) throw error; });
+  pendingExchange = { code, promise };
+  return promise;
+}
+
 export const AuthService = {
   async signUp({ email, password, nombre, apellido }: RegisterInput) {
     const { data, error } = await supabase.auth.signUp({
@@ -46,11 +64,13 @@ export const AuthService = {
     if (error || !data.url) throw error ?? new Error('No se pudo iniciar Google');
 
     const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+    if (result.type !== 'success' || !result.url) return;
 
-    if (result.type === 'success' && result.url) {
-      const { error: sessionError } = await supabase.auth.exchangeCodeForSession(result.url);
-      if (sessionError) throw sessionError;
-    }
+    const providerError = paramFrom(result.url, 'error_description') ?? paramFrom(result.url, 'error');
+    if (providerError) throw new Error('Google no autorizó el ingreso: ' + providerError);
+
+    const code = paramFrom(result.url, 'code');
+    if (code) await exchangeOAuthCode(code);
   },
 
   async sendPasswordResetOtp(email: string) {

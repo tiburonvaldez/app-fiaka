@@ -10,7 +10,9 @@ Available gstack skills:
 `/office-hours`, `/plan-ceo-review`, `/plan-eng-review`, `/plan-design-review`, `/design-consultation`, `/design-shotgun`, `/design-html`, `/review`, `/ship`, `/land-and-deploy`, `/canary`, `/benchmark`, `/browse`, `/connect-chrome`, `/qa`, `/qa-only`, `/design-review`, `/setup-browser-cookies`, `/setup-deploy`, `/setup-gbrain`, `/retro`, `/investigate`, `/document-release`, `/document-generate`, `/codex`, `/cso`, `/autoplan`, `/plan-devex-review`, `/devex-review`, `/careful`, `/freeze`, `/guard`, `/unfreeze`, `/gstack-upgrade`, `/learn`
 
 ## Estado actual del proyecto
-**Etapa:** MVP completo y funcional — bugs críticos resueltos, app lista para testing real
+**Etapa (2026-10-14):** MVP completo y probado en el Samsung A14. Hechos los pasos 1 (seguridad de Supabase), 3 (QA en dispositivo: auth, Google, huella, cámara, exportar) y 4 (limpieza: **TypeScript en 0 errores**, mantenerlo así). Sigue el **paso 5: APK de release firmado** — hoy el build release se firma con `debug.keystore`. Ver "Próximos pasos" al final.
+**Base local (WatermelonDB):** existe el código (`src/db`, `sync.service.ts`) pero la app NO la usa: la sincronización está oculta y ninguna pantalla lee de ahí (los métodos `*Local` de `TransactionsService` consultan Supabase). No asumir que hay caché offline.
+**Etapa anterior:** MVP completo y funcional — bugs críticos resueltos, app lista para testing real
 **Última QA session (2026-06-06/07):** Todos los bugs críticos corregidos. App funciona correctamente en web.
 **Build nativo Android (2026-07-28):** Primera vez que la app corre en un dispositivo físico (Samsung Galaxy A14 5G) sin crashear — ver "Sesión de build nativo Android" abajo.
 **QA en vivo + rediseño (2026-07-28/30):** Pase completo sobre el dispositivo físico guiado por `Fiaka_APP_V1.2.docx` — bugs críticos resueltos, Home/tab bar/sidebar/onboarding rediseñados, edición de transacciones agregada. Ver "Sesión de QA + rediseño en dispositivo" abajo. Queda pendiente: rediseño de Gráficos, blur en tab bar, y varios ítems menores listados ahí.
@@ -211,6 +213,7 @@ Prototipo aprobado: https://claude.ai/artifact/M1MWovAE4GrkZvEKkKxSeZ (v2, répl
 - Plan acordado: Fase 1 base de datos (saldo inicial, método obligatorio, transferencias, pago de resumen, RPC de saldos, totales solo ARS) → Fase 2 Inicio nuevo + onboarding "¿cuánto tenés hoy?" → Fase 3 limpieza pre-release (capturas del tutorial, borrados físicos en caché local, Google login) → Fase 4 APK de release firmado en el celular del usuario (no stores todavía).
 
 ## QA completo en dispositivo (2026-10-10) — decisiones y reglas que salieron
+- **Nunca esperar llamadas a Supabase dentro de `onAuthStateChange`** (2026-10-14): supabase-js corre ese callback con el lock de auth tomado (p. ej. en `exchangeCodeForSession` del login con Google) y cualquier query necesita el mismo lock → deadlock, la app queda en el loader para siempre. Lo que haya que cargar va en `setTimeout(..., 0)` (ver `useAuth.ts`). El código de OAuth se intercambia una sola vez con `exchangeOAuthCode` (`auth.service.ts`), compartido entre el navegador y `app/auth/callback.tsx`; esa pantalla muestra un mensaje si a los 15 s no entró.
 - **Toasts dentro de los Modal**: en Android cada `<Modal>` es una ventana aparte y el `<Toast />` de la raíz queda DETRÁS (las validaciones "no hacían nada"). Todo `<Modal>` lleva su propio `<Toast />` antes de `</Modal>`. **Cualquier Modal nuevo tiene que llevarlo.**
 - **Teclado**: con edge-to-edge `adjustResize` no funciona. Raíz de la app, overlays de modales y modales `pageSheet` usan `KeyboardPaddingView`. Modal nuevo con inputs → envolverlo.
 - **Recurrentes llevan medio de pago** (obligatorio en el form). Si es TU tarjeta de crédito, al confirmar se fecha al vencimiento del resumen (`cardDueDateFor` en `recurring.service`). Si la confirma otro miembro del hogar, la base usa su Efectivo.
@@ -269,19 +272,9 @@ Prototipo aprobado: https://claude.ai/artifact/M1MWovAE4GrkZvEKkKxSeZ (v2, répl
 - Stores en `/src/stores/` — un store por dominio
 - `useTheme()` hook para todos los colores — nunca hardcodear colores
 
-## Assets de imagen requeridos (BLOQUEANTE para builds de producción)
+## Assets de imagen
 
-La carpeta `apps/mobile/assets/` está vacía. Estos archivos son necesarios:
-
-| Archivo | Tamaño recomendado | Uso |
-|---|---|---|
-| `assets/icon.png` | 1024×1024 px | Ícono principal (iOS + Android) |
-| `assets/splash-icon.png` | 200×200 px | Centro del splash screen (fondo #2563EB) |
-| `assets/adaptive-icon.png` | 1024×1024 px | Ícono Android adaptive (foreground, fondo transparente) |
-| `assets/favicon.png` | 48×48 px | Favicon para web |
-| `assets/notification-icon.png` | 96×96 px | Ícono de notificaciones push (Android, debe ser blanco sobre transparente) |
-
-Herramientas para generarlos: [EAS Asset Generator](https://docs.expo.dev/develop/user-interface/splash-screen-and-app-icon/) o Figma/Canva con el logo de Fiaka.
+Listos desde el commit `5d443f2` (íconos reales de la marca): `icon.png`, `splash-icon.png`, `adaptive-icon.png`, `favicon.png` y `notification-icon.png` en `apps/mobile/assets/`.
 
 ## Variables de entorno necesarias
 
@@ -344,6 +337,7 @@ turbo build
 10. `20260730000002_credit_cards_and_installments.sql` — campos de tarjeta de crédito en `payment_methods` (banco, marca, cierre, vencimiento, límite, alerta%, color), tabla `installment_plans` + RLS, y `installment_plan_id`/`cuota_numero` en `transactions`
 12. `20261006000001_household_photo_description.sql` — `households.descripcion` + `foto_path`, bucket **privado** `household-photos` (carpeta por hogar; leen miembros, sube el admin; se muestra con URL firmada), RPC `regenerate_household_invite`. **Bug arreglado**: crear hogar fallaba siempre en el celular porque el cliente generaba el link con `crypto.randomUUID()` (no existe en Hermes); ahora el link lo genera la base (default) y la regeneración va por la RPC. **Ojo**: no existía NINGÚN bucket de Storage — el avatar de perfil (`user.service.uploadAvatar`, bucket `avatars`) no puede funcionar hasta crear ese bucket; además usa la API vieja de expo-file-system (hay que importar `expo-file-system/legacy`, como hace `HouseholdService.uploadPhoto`).
 13. `20261009000001_account_ledger.sql` — vista de cuenta (`app/accounts/[id].tsx`, se abre tocando una cuenta en Efectivo/Bancos del Inicio): RPC `get_account_ledger(cuenta, desde, hasta)` → `{opening, rows}` con movimientos, transferencias ("Ya pagué") y ajustes; el saldo fila por fila se calcula en `AccountsService.getLedger`. **"Ajustar saldo" ahora deja rastro** (pedido del usuario, 2026-10-09): tabla `balance_adjustments` + RPC `adjust_account_balance` (calcula la diferencia en el servidor). Ya NO se mueve `saldo_inicial` — eso reescribía el saldo de todos los meses pasados. Un ajuste no es ingreso ni egreso: solo cuenta para el saldo. `get_account_balances` suma los ajustes.
+14. `20261014000001_security_hardening.sql` — Fase 3, avisos del security advisor. Los helpers de RLS (`is_household_member`, `is_household_admin`, `shares_household_with`) se mudaron al schema **`private`** (la API REST no lo expone; las políticas siguen andando porque guardan la función por OID). **En migraciones nuevas escribilos con schema: `private.is_household_member(...)`**; sin el prefijo la migración falla. A propósito anon CONSERVA el EXECUTE sobre esos helpers: 26 políticas de public son `to public` y sin él las consultas sin sesión darían "permission denied" en vez de vacío. `approve_member`, `reject_member`, `generate_invite_code` y `regenerate_household_invite` ya no los puede llamar anon (revocado de PUBLIC y de anon). `pg_trgm` pasó al schema `extensions`. Quedan 4 avisos "authenticated SECURITY DEFINER" que son intencionales (approve/reject validan admin; generate_invite_code necesita ver todos los códigos; get_gmail_connection_status solo devuelve tu estado sin tokens). Pendiente del usuario: activar protección de contraseñas filtradas en el panel.
 11. `20261002000001_account_balances.sql` — saldo inicial y archivado en métodos de pago, método obligatorio en movimientos, tabla `transfers`, RPC `get_account_balances` (ver spec de pestañas de cuentas). Entre la 10 y esta hay otras migraciones (presupuestos personales, objetivos, recurrentes) que no estaban listadas acá.
 
 ## Estado de implementación por paso
@@ -386,13 +380,18 @@ turbo build
 
 ## Próximos pasos para siguiente sesión
 
-### Orden de trabajo sugerido para mañana:
-1. Verificar flujo completo de sign up con usuario nuevo (onboarding fresh)
-2. Probar papelera — restore y delete permanente en browser
-3. Probar historial IA — búsqueda por texto
-4. Resolver warnings shadow* restantes (inline styles en 5 archivos — solo cosmético)
-5. Agregar tests E2E para flujos críticos (crear transacción, crear presupuesto)
-6. Probar en dispositivo móvil nativo (iOS/Android) para verificar paridad con web
+### Plan acordado con el usuario (2026-10-14)
+1. ~~Seguridad de Supabase~~ — hecho (migración `20261014000001`).
+2. **Usuario:** activar protección de contraseñas filtradas en el panel de Supabase.
+3. ~~QA en dispositivo~~ — hecho.
+4. ~~Limpieza: TypeScript y repo~~ — hecho.
+5. **APK de release firmado**: keystore propio (la contraseña la elige y guarda el usuario, fuera del repo), firma configurada sin secretos en el código, versión, instalar en el celular. Junto con esto, evaluar **login nativo de Google** (`signInWithIdToken`; necesita la huella SHA-1 de esa llave en Google Cloud).
+6. Usar la app firmada unos días antes de sumar funciones.
+7. Después (decidir en una reunión de la Torre Fiaka): dashboard web (prototipo aprobado), sugerencias desde Gmail (faltan políticas RLS en `gmail_connections`), Mercado Pago, publicación en Play Store (necesita dominio propio + SMTP para los mails de auth; hoy salen desde Supabase con plantilla de Fiaka en `supabase/templates/magic_link.html`).
+
+### Pendientes de otras sesiones (revisar si siguen vigentes)
+- Agregar tests E2E para flujos críticos (crear transacción, crear presupuesto).
+- El menú del "+" usa `dimezisBlurView`, que no desenfoca en Android (igual que la tab bar, que se pasó a sólida).
 
 ### Para publicar en las stores (cuando los bugs estén resueltos):
 
@@ -430,6 +429,16 @@ npx expo start
 # NO usar --android ni --ios: el emulador tiene la app nativa instalada, no Expo Go
 # Si el emulador no responde: npx expo start --tunnel
 ```
+
+### APK de release firmado (2026-10-14)
+```bash
+cd apps/mobile
+npm run android:release   # → android/app/build/outputs/apk/release/app-release.apk
+```
+- **Firma:** `plugins/withReleaseSigning.js` (config plugin registrado en `app.json`) agrega `signingConfigs.release` a `android/app/build.gradle` en cada prebuild. Lee la llave de `~/.gradle/gradle.properties` (`FIAKA_UPLOAD_STORE_FILE`, `FIAKA_UPLOAD_KEY_ALIAS`, `FIAKA_UPLOAD_STORE_PASSWORD`, `FIAKA_UPLOAD_KEY_PASSWORD`). La llave está en `C:\Users\valde\fiaka-keys\fiaka-release.keystore` (alias `fiaka`, SHA-256 `99:AA:3E:BA:…:6D:03:22`), con copia de respaldo del usuario. **Nunca** poner la contraseña en el repo ni pedírsela al usuario. Si falta la config, el release falla con un mensaje claro (no firma con debug en silencio).
+- **El script pasa `EXPO_NO_METRO_WORKSPACE_ROOT=1`:** sin eso, el empaquetado del release toma la raíz del monorepo y no encuentra `expo-router` (vive en `apps/mobile/node_modules`).
+- **Solo `arm64-v8a` y `--max-workers=2`:** la PC tiene ~10 GB de RAM; compilar las 4 arquitecturas o todo en paralelo agota la memoria y Windows falla al abrir archivos al azar (`cannot open file ... unspecified system_category error`, configs de Babel leídas vacías). **Cerrar Metro y Chrome antes de compilar.** Si un build falló así, borrar `node_modules/<lib>/android/.cxx/RelWithDebInfo` de reanimated, worklets, expo-modules-core y screens (pueden quedar PCH corruptos). Tarda ~14 min.
+- **Instalar:** release y debug comparten `com.fiaka.app` con firmas distintas → hay que desinstalar una para instalar la otra (se pierde la sesión y los ajustes locales; los datos están en Supabase). Verificar la firma con `java -jar <build-tools>/lib/apksigner.jar verify --print-certs app-release.apk`.
 
 ### Para instalar por primera vez:
 ```bash

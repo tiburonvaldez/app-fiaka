@@ -49,7 +49,9 @@ import { FontFamily, Shadow, Spacing } from '@/src/theme';
 import { registerSwipeExclusionZone, unregisterSwipeExclusionZone } from '@/src/utils/swipeExclusionZones';
 import { DonutChart, DONUT_COLORS } from '@/src/components/ui/DonutChart';
 import { CreditCardFace, CARD_ASPECT_RATIO } from '@/src/components/ui/CreditCardFace';
-import { PendingRecurrentsSection } from '@/src/components/recurring/PendingRecurrentsSection';
+import { PendingDeck } from '@/src/components/pending/PendingDeck';
+import { PendingSection } from '@/src/components/pending/PendingSection';
+import { PendingService, type PendingItem } from '@/src/services/pending.service';
 import { bankById } from '@/src/constants/banks';
 import type { PaymentMethod } from '@fiaka/shared';
 
@@ -331,6 +333,9 @@ export default function HomeScreen() {
   const [memberSpend, setMemberSpend] = useState<{ user_id: string; nombre: string; total: number }[]>([]);
   // Número rojo de la campanita: avisos que todavía no se vieron.
   const [unreadAlerts, setUnreadAlerts] = useState(0);
+  // Pendientes (recurrentes, saldos, tarjetas, solicitudes): la sección y el bloque que salta al abrir.
+  const [pendingItems, setPendingItems] = useState<PendingItem[]>([]);
+  const [deckItems, setDeckItems] = useState<PendingItem[] | null>(null);
   const [recentTxs, setRecentTxs] = useState<RecentTx[]>([]);
   const [activeTab, setActiveTab] = useState<TabId>(isHouseholdContext ? 'hogar' : 'total');
   const [hidden, setHidden] = useState(false);
@@ -527,6 +532,21 @@ export default function HomeScreen() {
     if (!user) return;
     AlertsService.getUnreadCount(user, currentHousehold?.id ?? null).then(setUnreadAlerts).catch(() => {});
   }, [user, currentHousehold?.id]));
+
+  /** Carga los pendientes; con `canOpen`, abre el bloque si hay alguno nuevo (nunca mostrado). */
+  const loadPending = useCallback(async (canOpen: boolean) => {
+    if (!user) return;
+    try {
+      const items = await PendingService.load(user, currentHousehold ?? null);
+      setPendingItems(items);
+      if (!canOpen) return;
+      const fresh = await PendingService.getNew(items);
+      if (fresh.length === 0) return;
+      await PendingService.markShown(fresh, items);
+      setDeckItems((open) => open ?? fresh);
+    } catch { /* un plus: si falla, el Inicio sigue igual */ }
+  }, [user, currentHousehold]);
+  useFocusEffect(useCallback(() => { loadPending(true); }, [loadPending]));
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -1073,16 +1093,10 @@ export default function HomeScreen() {
           </View>
         </FadeUp>
 
-        {/* ── Pendientes de confirmar (recurrentes) ────────────────────────
-            Debajo de Tarjetas a propósito. Se oculta sola cuando no hay nada
-            pendiente (ver PendingRecurrentsSection), así que va siempre montada. */}
+        {/* ── Pendientes (recurrentes, saldos, tarjetas, solicitudes) ───────
+            Debajo de Tarjetas a propósito. Se oculta sola cuando no hay nada. */}
         <FadeUp delay={240}>
-          <PendingRecurrentsSection
-            userId={user?.id ?? null}
-            householdId={currentHousehold?.id ?? null}
-            isHouseholdContext={isHouseholdContext}
-            currency={currency}
-          />
+          <PendingSection items={pendingItems} onOpen={setDeckItems} />
         </FadeUp>
 
         {/* ── Movimientos Recientes ─────────────────────────────────────── */}
@@ -1202,6 +1216,11 @@ export default function HomeScreen() {
       </ScrollView>
 
       <AdjustBalanceModal account={adjustTarget} onClose={() => setAdjustTarget(null)} onSaved={loadData} />
+      <PendingDeck
+        items={deckItems}
+        onClose={() => setDeckItems(null)}
+        onChanged={() => { loadPending(false); loadData(); }}
+      />
       <PayCardModal card={payCard} sources={liquidAccts} onClose={() => setPayCard(null)} onPaid={loadData} />
     </View>
   );

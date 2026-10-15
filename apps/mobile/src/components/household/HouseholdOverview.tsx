@@ -105,9 +105,8 @@ export function HouseholdOverview() {
   const [budgets, setBudgets] = useState<BudgetRow[]>([]);
   const [goals, setGoals] = useState<GoalRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  // "Saldar": pagos del mes y los que esperan que YO elija mi cuenta.
+  // "Saldar": pagos del mes (los que esperan tu cuenta aparecen en Pendientes del Inicio).
   const [settlements, setSettlements] = useState<Settlement[]>([]);
-  const [mySettlePending, setMySettlePending] = useState<Settlement[]>([]);
   const [settle, setSettle] = useState<(SettleRequest & { otherId: string; settlementId?: string }) | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
@@ -137,14 +136,13 @@ export function HouseholdOverview() {
     if (!hh || !user) return;
     const { from, to } = monthRange(monthOffset);
     try {
-      const [mem, tx, bud, gol, pend, sets, mine] = await Promise.all([
+      const [mem, tx, bud, gol, pend, sets] = await Promise.all([
         HouseholdService.getMembers(hh.id),
         TransactionsService.getHousehold(hh.id, { from, to }),
         BudgetService.getForHousehold(hh.id).catch(() => [] as BudgetRow[]),
         GoalService.getForHousehold(hh.id).catch(() => [] as GoalRow[]),
         isAdmin ? HouseholdService.getPendingMembers(hh.id) : Promise.resolve([]),
         HouseholdService.getSettlements(hh.id, from, from),
-        HouseholdService.getPendingSettlements(hh.id, user.id),
       ]);
       // Admin primero, después por antigüedad: así cada uno conserva su color.
       const accepted = (mem as Member[])
@@ -156,7 +154,6 @@ export function HouseholdOverview() {
       setGoals(gol);
       setPending(pend as PendingMember[]);
       setSettlements(sets);
-      setMySettlePending(mine);
     } catch {
       notifyError('No se pudieron cargar los datos');
     } finally {
@@ -463,31 +460,6 @@ export function HouseholdOverview() {
           <ScreenLoader />
         ) : (
           <View style={s.content}>
-            {/* Pagos que esperan que elijas tu cuenta (los cargó el otro miembro). */}
-            {mySettlePending.map((p) => {
-              const iPaid = p.from_user_id === user.id;
-              const other = nameOf(iPaid ? p.to_user_id : p.from_user_id);
-              return (
-                <View key={p.id} style={[s.balance, { backgroundColor: colors.warningLight }]}>
-                  <View style={[s.balanceIcon, { backgroundColor: colors.surface }]}>
-                    <Ionicons name="wallet-outline" size={20} color={colors.warning} />
-                  </View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={[s.bodyStrong, { color: colors.textPrimary }]}>
-                      {iPaid ? `${other} marcó que le pagaste ${money(p.monto)}` : `${other} marcó que te pagó ${money(p.monto)}`}
-                    </Text>
-                    <Text style={[s.small, { color: colors.textSecondary }]}>{iPaid ? '¿De qué cuenta salió?' : '¿En qué cuenta entró?'}</Text>
-                  </View>
-                  <Pressable
-                    onPress={() => setSettle({ mode: 'complete', iPaid, amount: p.monto, otherName: other, otherId: iPaid ? p.to_user_id : p.from_user_id, settlementId: p.id })}
-                    style={({ pressed }) => [s.smallBtn, { borderColor: colors.warning, backgroundColor: colors.surface }, pressed && { opacity: 0.7 }]}
-                  >
-                    <Text style={[s.smallBtnLabel, { color: colors.warning }]}>Elegir</Text>
-                  </Pressable>
-                </View>
-              );
-            })}
-
             {/* ── Resumen ─────────────────────────────────────────────── */}
             {tab === 'resumen' && (
               <>

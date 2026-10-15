@@ -12,7 +12,7 @@ function friendly(message: string): string {
   return 'No se pudo iniciar sesión. Probá de nuevo.';
 }
 
-export function LoginForm({ initialError }: { initialError: string | null }) {
+export function LoginForm({ next, initialError }: { next: string; initialError: string | null }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,7 +32,7 @@ export function LoginForm({ initialError }: { initialError: string | null }) {
       setBusy(false);
       return;
     }
-    router.replace('/resumen');
+    router.replace(next);
     router.refresh();
   }
 
@@ -40,7 +40,7 @@ export function LoginForm({ initialError }: { initialError: string | null }) {
     setError(null);
     const { error: err } = await createClient().auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: `${window.location.origin}/auth/callback` },
+      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
     });
     if (err) setError('No se pudo abrir el ingreso con Google.');
   }

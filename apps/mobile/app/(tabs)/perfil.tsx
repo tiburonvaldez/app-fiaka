@@ -238,8 +238,9 @@ export default function PerfilScreen() {
   async function confirmDeleteAccount() {
     setIsDeletingAccount(true);
     try {
-      await UserService.softDeleteAccount(user!.id);
+      await UserService.deleteAccount();
       setShowDeleteStep2(false);
+      notifySuccess('Tu cuenta se eliminó');
     } catch {
       notifyError('No se pudo eliminar la cuenta');
     } finally {
@@ -661,7 +662,7 @@ export default function PerfilScreen() {
       <ConfirmDialog
         visible={showDeleteStep1}
         title="Eliminar cuenta"
-        message="Esta acción es irreversible. Tus datos serán eliminados permanentemente."
+        message="Se borran para siempre tus movimientos, cuentas, presupuestos y recurrentes. Si administrás un hogar, pasa al miembro más antiguo; si no hay nadie más, se borra."
         confirmLabel="Eliminar cuenta"
         destructive
         onConfirm={() => { setShowDeleteStep1(false); setShowDeleteStep2(true); }}

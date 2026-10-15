@@ -1,6 +1,7 @@
 // API "legacy": en expo-file-system 19 uploadAsync/FileSystemUploadType solo
 // existen ahí (igual que HouseholdService.uploadPhoto).
 import * as FileSystem from 'expo-file-system/legacy';
+import * as Notifications from 'expo-notifications';
 
 import { UpdateProfileSchema, type UpdateProfileInput } from '@fiaka/shared';
 
@@ -176,15 +177,15 @@ export const UserService = {
     return data;
   },
 
-  async softDeleteAccount(userId: string) {
-    const { error } = await supabase
-      .from('users')
-      .update({ deleted_at: new Date().toISOString() })
-      .eq('id', userId);
-
+  /** Borra la cuenta de verdad: datos, archivos y usuario (Edge Function `delete-account`). */
+  async deleteAccount() {
+    const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
     if (error) throw error;
 
-    await supabase.auth.signOut();
+    // Los recordatorios son locales: sin esto seguirían llegando a una cuenta que ya no existe.
+    await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
+    // 'local': el usuario ya no existe en el servidor, solo queda limpiar la sesión guardada.
+    await supabase.auth.signOut({ scope: 'local' });
   },
 
   async savePushToken(userId: string, token: string, platform: 'ios' | 'android') {

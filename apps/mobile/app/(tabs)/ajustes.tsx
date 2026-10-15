@@ -168,12 +168,6 @@ export default function AjustesScreen() {
         </Text>
       </Pressable>
 
-      <Pressable style={s.deleteAccount}>
-        <Text style={[Typography.bodySmall, { color: colors.textTertiary }]}>
-          Eliminar cuenta
-        </Text>
-      </Pressable>
-
       <ConfirmDialog
         visible={showRegenerate}
         title="Nuevo link de invitación"
@@ -232,5 +226,4 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderRadius: BorderRadius.xl,
       alignItems: 'center',
     },
-    deleteAccount: { alignItems: 'center', padding: Spacing[3] },
   });

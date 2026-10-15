@@ -1,6 +1,8 @@
 import { Brand } from '@/components/Brand';
 import { Icon } from '@/components/Icon';
 
+import { safeNext } from '@/lib/legal';
+
 import { LoginForm } from './LoginForm';
 
 const FACTS = [
@@ -9,8 +11,8 @@ const FACTS = [
   'Los mismos datos que en la app, al instante',
 ];
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
+  const { error, next } = await searchParams;
   return (
     <section className="login" aria-label="Ingreso">
       <div className="login-l">
@@ -29,7 +31,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="card g-float">
           <h2>Iniciá sesión</h2>
           <p className="sub">Con la misma cuenta que usás en la app.</p>
-          <LoginForm initialError={error === 'google' ? 'No se pudo entrar con Google. Probá de nuevo.' : null} />
+          <LoginForm next={safeNext(next)} initialError={error === 'google' ? 'No se pudo entrar con Google. Probá de nuevo.' : null} />
         </div>
       </div>
     </section>

@@ -338,7 +338,7 @@ input[type=checkbox]:indeterminate::after{opacity:1;-webkit-mask:none;mask:none;
 .menu .seg{margin:0 2px 4px;width:calc(100% - 4px)}
 .menu-sep{height:1px;background:var(--line);margin:6px 2px}
 .menu-item{width:100%;display:flex;align-items:center;gap:10px;height:34px;padding:0 8px;border:0;background:none;border-radius:7px;
-  font-size:13.5px;font-weight:500;color:var(--text);cursor:pointer;text-align:left}
+  font-size:13.5px;font-weight:500;color:var(--text);cursor:pointer;text-align:left;text-decoration:none}
 .menu-item .ic{width:17px;height:17px;color:var(--text-2)}
 .menu-item:hover{background:var(--fill)}
 
@@ -619,3 +619,23 @@ a.li:hover b{color:var(--accent-text)}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+
+/* ── Páginas de texto (eliminar cuenta, términos, privacidad) ─────────────── */
+.doc{position:relative;z-index:1;max-width:720px;margin:0 auto;padding:32px 24px 40px;display:flex;flex-direction:column;gap:36px}
+.doc-body{display:flex;flex-direction:column;gap:14px;font-size:15px;line-height:1.65;color:var(--text-2)}
+.doc-body h1{font-size:34px;line-height:1.15;font-weight:600;letter-spacing:-.02em;color:var(--text);text-wrap:balance}
+.doc-body h2{margin-top:18px;font-size:18px;line-height:1.3;font-weight:600;letter-spacing:-.01em;color:var(--text);text-wrap:balance}
+.doc-body .lead{font-size:16.5px}
+.doc-body ul,.doc-body ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
+.doc-body b{font-weight:600;color:var(--text)}
+.doc-action{margin-top:8px;padding:22px;border-radius:14px;display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.doc-action form{width:100%;max-width:380px;display:flex;flex-direction:column;gap:10px}
+.doc-action label{font-size:13px;font-weight:500;color:var(--text)}
+.doc-done{display:flex;align-items:center;gap:8px;color:var(--text)}
+.doc-done .ic{color:var(--accent-text)}
+.doc-foot{font-size:12.5px;color:var(--text-3)}
+.doc-foot a{color:inherit}
+.btn.danger{background:none;border-color:var(--out);color:var(--out)}
+.btn.danger:hover{background:var(--out-ring)}
+.btn:disabled{opacity:.5;cursor:default}
+@media (max-width:560px){ .doc{padding:24px 16px 32px} .doc-body h1{font-size:28px} }

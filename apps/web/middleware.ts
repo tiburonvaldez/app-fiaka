@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 
 // Renueva la sesión en cada pedido y manda al login a quien no la tiene.
-const PUBLIC = ['/login', '/auth'];
+const PUBLIC = ['/login', '/auth', '/eliminar-cuenta'];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });

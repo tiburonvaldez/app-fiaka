@@ -110,6 +110,7 @@ export function Sidebar({ name, household, scope }: { name: string; household: s
               </div>
               <div className="menu-sep" />
               <button className="menu-item" role="menuitem" onClick={logout}><Icon name="logout" />Cerrar sesión</button>
+              <Link className="menu-item" role="menuitem" href="/eliminar-cuenta"><Icon name="trash" />Eliminar cuenta</Link>
             </div>
           )}
         </div>

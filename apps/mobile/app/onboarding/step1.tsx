@@ -41,6 +41,7 @@ export default function OnboardingStep1({ onNext }: Props) {
         gasto_compartido: true,
         resumen_semanal: true,
         limite_personalizado: false,
+        recordatorio_diario: true,
       },
     }).then((updated) => setUser(updated as Parameters<typeof setUser>[0])).catch(() => {});
   }

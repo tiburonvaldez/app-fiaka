@@ -30,6 +30,9 @@ export const Colors = {
     // Borde claro suave para el botón Guardar (brillo sutil, no un aro marcado).
     glassBorderSoft: 'rgba(255,255,255,0.18)',
     glassBackdrop: 'rgba(26,26,21,0.18)',
+    // Cinta de obra del cartel "Próximamente" (igual en los dos temas).
+    tapeYellow: '#F2C230',
+    tapeBlack: '#1A1A15',
   },
   dark: {
     background: '#0F0F0C',
@@ -60,6 +63,8 @@ export const Colors = {
     glassBorder: 'rgba(255,255,255,0.12)',
     glassBorderSoft: 'rgba(255,255,255,0.05)',
     glassBackdrop: 'rgba(0,0,0,0.35)',
+    tapeYellow: '#F2C230',
+    tapeBlack: '#1A1A15',
   },
 } as const;
 

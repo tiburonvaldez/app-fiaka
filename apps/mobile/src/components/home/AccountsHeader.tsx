@@ -8,6 +8,7 @@ import { useTheme } from '@/src/hooks/useTheme';
 import { useHaptics } from '@/src/hooks/useHaptics';
 import { FontFamily, Shadow } from '@/src/theme';
 import { UserAvatar } from '@/src/components/ui/UserAvatar';
+import { ComingSoon } from '@/src/components/ui/ComingSoon';
 
 /**
  * Encabezado de Inicio al estilo Mercado Pago (ver spec "pestañas de cuentas"
@@ -32,6 +33,8 @@ export type AccountHero = {
   subline: SublinePart[];
   actions: QuickAction[];
   onDetail?: () => void;
+  /** Pestaña bloqueada: en vez del monto se ve el cartel "Próximamente" con este texto. */
+  comingSoon?: string;
 };
 
 type Props = {
@@ -226,6 +229,9 @@ export function AccountsHeader(props: Props) {
 
         <View style={[s.card, { backgroundColor: colors.surface, borderTopLeftRadius: activeIndex === 0 ? 0 : 24 }]}>
           <Animated.View key={props.activeTab} entering={FadeIn.duration(220)} style={{ gap: 16 }}>
+            {props.hero.comingSoon ? (
+              <View style={s.bleed}><ComingSoon body={props.hero.comingSoon} /></View>
+            ) : (<>
             {props.hero.caption ? (
               <Text style={[s.caption, { color: colors.textSecondary }]}>{props.hero.caption}</Text>
             ) : null}
@@ -284,6 +290,7 @@ export function AccountsHeader(props: Props) {
                 </Pressable>
               ))}
             </View>
+            </>)}
           </Animated.View>
         </View>
       </View>
@@ -350,6 +357,8 @@ const styles = StyleSheet.create({
     paddingTop: 22,
     paddingBottom: 18,
   },
+  // El cartel ocupa la tarjeta entera (sin su relleno) y las cintas se recortan en sus bordes.
+  bleed: { marginHorizontal: -18, marginTop: -22, marginBottom: -18, borderRadius: 24, overflow: 'hidden' },
   caption: { fontSize: 13.5, fontFamily: FontFamily.medium, marginBottom: -8 },
   amountRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   amount: { flexDirection: 'row', alignItems: 'flex-start', flexShrink: 1 },

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import {
+  BackHandler,
   Platform,
   Pressable,
   StyleSheet,
@@ -91,6 +92,16 @@ function FabSheet() {
       backdropOpacity.value = withTiming(0, { duration: 160 });
     }
   }, [fabOpen]);
+
+  // "Atrás" del celular cierra el menú en vez de salir de la pantalla (como el Sidebar).
+  useEffect(() => {
+    if (!fabOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeFab();
+      return true;
+    });
+    return () => sub.remove();
+  }, [fabOpen, closeFab]);
 
   const sheetStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: translateY.value }],

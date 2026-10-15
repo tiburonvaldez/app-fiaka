@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CustomTabBar, TABS } from '@/src/components/layout/CustomTabBar';
 import { Sidebar } from '@/src/components/layout/Sidebar';
+import { useDailyReminders } from '@/src/hooks/useDailyReminders';
 import { useTheme } from '@/src/hooks/useTheme';
 import { useSidebarStore } from '@/src/stores/sidebar.store';
 import { useFabStore } from '@/src/stores/fab.store';
@@ -26,6 +27,7 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const { isOpen, close } = useSidebarStore();
   const { fabOpen, closeFab } = useFabStore();
+  useDailyReminders();
 
   // ── Swipe between tabs (Inicio ↔ Movimientos ↔ Hogar ↔ Presupuestos) ────────
   const currentTabIndex = TABS.findIndex((tab) => {

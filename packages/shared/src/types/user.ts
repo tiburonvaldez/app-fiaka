@@ -7,6 +7,8 @@ export type NotificationsConfig = {
   gasto_compartido: boolean;
   resumen_semanal: boolean;
   limite_personalizado: boolean;
+  /** Recordatorios diarios (14 y 21 h) para cargar gastos. Opcional: si falta, cuenta como activado. */
+  recordatorio_diario?: boolean;
 };
 
 export type User = {

@@ -98,6 +98,7 @@ export type Database = {
           created_at: string
           fecha: string
           id: string
+          motivo: string | null
           monto: number
           payment_method_id: string
           saldo_anterior: number
@@ -108,6 +109,7 @@ export type Database = {
           created_at?: string
           fecha?: string
           id?: string
+          motivo?: string | null
           monto: number
           payment_method_id: string
           saldo_anterior: number
@@ -118,6 +120,7 @@ export type Database = {
           created_at?: string
           fecha?: string
           id?: string
+          motivo?: string | null
           monto?: number
           payment_method_id?: string
           saldo_anterior?: number
@@ -209,6 +212,7 @@ export type Database = {
           color: string
           created_at: string
           es_sistema: boolean
+          es_ahorro: boolean
           fecha_objetivo: string | null
           household_id: string | null
           icono: string
@@ -225,6 +229,7 @@ export type Database = {
           color: string
           created_at?: string
           es_sistema?: boolean
+          es_ahorro?: boolean
           fecha_objetivo?: string | null
           household_id?: string | null
           icono: string
@@ -241,6 +246,7 @@ export type Database = {
           color?: string
           created_at?: string
           es_sistema?: boolean
+          es_ahorro?: boolean
           fecha_objetivo?: string | null
           household_id?: string | null
           icono?: string
@@ -858,6 +864,57 @@ export type Database = {
           },
         ]
       }
+      savings_adjustments: {
+        Row: {
+          created_at: string
+          fecha: string
+          goal_id: string | null
+          id: string
+          motivo: string | null
+          monto: number
+          saldo_anterior: number
+          saldo_nuevo: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          fecha?: string
+          goal_id?: string | null
+          id?: string
+          motivo?: string | null
+          monto: number
+          saldo_anterior: number
+          saldo_nuevo: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          fecha?: string
+          goal_id?: string | null
+          id?: string
+          motivo?: string | null
+          monto?: number
+          saldo_anterior?: number
+          saldo_nuevo?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "savings_adjustments_goal_id_fkey"
+            columns: ["goal_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "savings_adjustments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       transaction_splits: {
         Row: {
           fecha_pago: string | null
@@ -1222,6 +1279,10 @@ export type Database = {
         Args: { p_payment_method_id: string; p_saldo_real: number }
         Returns: number
       }
+      adjust_savings: {
+        Args: { p_goal_id: string; p_saldo_real: number; p_motivo?: string }
+        Returns: number
+      }
       approve_member: {
         Args: { p_household_id: string; p_user_id: string }
         Returns: undefined
@@ -1333,6 +1394,10 @@ export type Database = {
       }
       reject_member: {
         Args: { p_household_id: string; p_user_id: string }
+        Returns: undefined
+      }
+      withdraw_savings: {
+        Args: { p_ahorro_id: string; p_monto: number; p_payment_method_id: string }
         Returns: undefined
       }
       undo_recurring_occurrence: {

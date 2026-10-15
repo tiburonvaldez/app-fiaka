@@ -64,6 +64,7 @@ const NOTIFICATION_OPTIONS: {
   label: string;
   description: string;
 }[] = [
+  { key: 'recordatorio_diario', icon: 'alarm-outline', label: 'Recordatorio diario', description: 'A las 14 y a las 21, si todavía no cargaste nada ese día' },
   { key: 'egresos_recurrentes', icon: 'repeat-outline', label: 'Egresos recurrentes', description: 'Recordatorio antes de cada egreso programado' },
   { key: 'presupuesto_80', icon: 'flash-outline', label: 'Alerta al 80% del presupuesto', description: 'Cuando el gasto supera el 80% del límite' },
   { key: 'presupuesto_100', icon: 'warning-outline', label: 'Presupuesto superado', description: 'Cuando el gasto supera el límite mensual' },
@@ -577,7 +578,8 @@ export default function PerfilScreen() {
             </Text>
 
             {NOTIFICATION_OPTIONS.map((opt, i) => {
-              const value = user?.notificaciones_config?.[opt.key] ?? false;
+              // El recordatorio diario viene activado aunque la clave no exista todavía.
+              const value = user?.notificaciones_config?.[opt.key] ?? (opt.key === 'recordatorio_diario');
               const isLast = i === NOTIFICATION_OPTIONS.length - 1;
               return (
                 <View

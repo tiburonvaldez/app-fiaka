@@ -13,7 +13,7 @@ import {
   type HouseholdKind,
 } from '@fiaka/shared';
 
-import { HouseholdService } from '@/src/services/household.service';
+import { HouseholdService, type Settlement } from '@/src/services/household.service';
 import { TransactionsService } from '@/src/services/transactions.service';
 import { BudgetService, type BudgetRow } from '@/src/services/budget.service';
 import { GoalService, type GoalRow } from '@/src/services/goal.service';
@@ -31,7 +31,8 @@ import { DONUT_COLORS } from '@/src/components/ui/DonutChart';
 import { notifyError, notifySuccess } from '@/src/utils/notify';
 import { haptic } from '@/src/utils/haptics';
 import { pickSquarePhoto } from '@/src/utils/pickPhoto';
-import { householdBalance } from '@/src/utils/householdBalance';
+import { householdBalance, type HouseholdBalance } from '@/src/utils/householdBalance';
+import { SettleModal, type SettleRequest } from './SettleModal';
 
 // Hogar rediseñado (prototipo aprobado el 2026-10-15): un resumen del hogar
 // con lo de TODOS los miembros, en tres pestañas (Resumen · Gastos ·
@@ -52,7 +53,7 @@ const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 
 const MAX_CATEGORIES = 5;
 
 type Tab = 'resumen' | 'gastos' | 'miembros';
-type Confirm = { type: 'reject' | 'remove' | 'leave' | 'regen'; id: string; label: string };
+type Confirm = { type: 'reject' | 'remove' | 'leave' | 'regen' | 'undoSettle'; id: string; label: string };
 
 type Member = {
   id: string;
@@ -104,6 +105,10 @@ export function HouseholdOverview() {
   const [budgets, setBudgets] = useState<BudgetRow[]>([]);
   const [goals, setGoals] = useState<GoalRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // "Saldar": pagos del mes y los que esperan que YO elija mi cuenta.
+  const [settlements, setSettlements] = useState<Settlement[]>([]);
+  const [mySettlePending, setMySettlePending] = useState<Settlement[]>([]);
+  const [settle, setSettle] = useState<(SettleRequest & { otherId: string; settlementId?: string }) | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
   const [editing, setEditing] = useState(false);
@@ -129,15 +134,17 @@ export function HouseholdOverview() {
   }, [hh?.foto_path]);
 
   const load = useCallback(async () => {
-    if (!hh) return;
+    if (!hh || !user) return;
     const { from, to } = monthRange(monthOffset);
     try {
-      const [mem, tx, bud, gol, pend] = await Promise.all([
+      const [mem, tx, bud, gol, pend, sets, mine] = await Promise.all([
         HouseholdService.getMembers(hh.id),
         TransactionsService.getHousehold(hh.id, { from, to }),
         BudgetService.getForHousehold(hh.id).catch(() => [] as BudgetRow[]),
         GoalService.getForHousehold(hh.id).catch(() => [] as GoalRow[]),
         isAdmin ? HouseholdService.getPendingMembers(hh.id) : Promise.resolve([]),
+        HouseholdService.getSettlements(hh.id, from, from),
+        HouseholdService.getPendingSettlements(hh.id, user.id),
       ]);
       // Admin primero, después por antigüedad: así cada uno conserva su color.
       const accepted = (mem as Member[])
@@ -148,12 +155,14 @@ export function HouseholdOverview() {
       setBudgets(bud);
       setGoals(gol);
       setPending(pend as PendingMember[]);
+      setSettlements(sets);
+      setMySettlePending(mine);
     } catch {
       notifyError('No se pudieron cargar los datos');
     } finally {
       setIsLoading(false);
     }
-  }, [hh, isAdmin, monthOffset]);
+  }, [hh, user, isAdmin, monthOffset]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -174,6 +183,8 @@ export function HouseholdOverview() {
         spent,
         count: own.length,
         pct: total > 0 ? Math.round((spent / total) * 100) : 0,
+        // Lo que le pagó a otros menos lo que recibió con "Saldar" (no es gasto).
+        settled: settlements.reduce((a, x) => a + (x.from_user_id === m.user_id ? x.monto : x.to_user_id === m.user_id ? -x.monto : 0), 0),
       };
     });
 
@@ -194,11 +205,15 @@ export function HouseholdOverview() {
       : sorted;
 
     return { gastos, total, people, cats, each: (monto: number) => Number(monto) / n };
-  }, [txs, members, user?.id, colors.primary, colors.textTertiary]);
+  }, [txs, members, settlements, user?.id, colors.primary, colors.textTertiary]);
 
   const colorOf = (userId: string) => data.people.find((p) => p.user_id === userId)?.color ?? colors.textTertiary;
 
-  const balance = useMemo(() => householdBalance(data.people, month.name, money), [data, month.name]);
+  const balance = useMemo(
+    () => householdBalance(data.people.map((p) => ({ id: p.user_id, name: p.name, isMe: p.isMe, spent: p.spent, settled: p.settled })), month.name, money),
+    [data, month.name],
+  );
+  const nameOf = (userId: string) => data.people.find((p) => p.user_id === userId)?.name ?? 'Un miembro';
 
   if (!hh || !user) return null;
   const s = styles(colors);
@@ -248,6 +263,26 @@ export function HouseholdOverview() {
     });
   }
 
+  function openSettle(debt: NonNullable<HouseholdBalance['debt']>) {
+    if (!user) return;
+    const iPaid = debt.fromId === user.id;
+    setSettle({ mode: 'new', iPaid, amount: debt.amount, otherId: iPaid ? debt.toId : debt.fromId, otherName: iPaid ? debt.toName : debt.fromName });
+  }
+
+  async function confirmSettle(monto: number, paymentMethodId: string) {
+    if (!hh || !settle) return;
+    if (settle.mode === 'new') {
+      await HouseholdService.settle({
+        householdId: hh.id, otherUserId: settle.otherId, iPaid: settle.iPaid, monto, periodo: month.from, paymentMethodId,
+      });
+    } else {
+      await HouseholdService.completeSettlement(settle.settlementId!, paymentMethodId);
+    }
+    await haptic.success();
+    notifySuccess(settle.mode === 'new' ? 'Pago registrado' : 'Listo, quedó en tu cuenta');
+    await load();
+  }
+
   async function approve(userId: string) {
     if (!hh) return;
     try {
@@ -266,6 +301,7 @@ export function HouseholdOverview() {
       if (confirm.type === 'reject') await HouseholdService.rejectMember(hh.id, confirm.id);
       if (confirm.type === 'remove') await HouseholdService.removeMember(hh.id, confirm.id);
       if (confirm.type === 'regen') setCurrentHousehold(await HouseholdService.regenerateInviteCode(hh.id));
+      if (confirm.type === 'undoSettle') await HouseholdService.undoSettlement(confirm.id);
       if (confirm.type === 'leave') {
         await HouseholdService.removeMember(hh.id, user!.id);
         setConfirm(null);
@@ -323,6 +359,36 @@ export function HouseholdOverview() {
       </Pressable>
     );
   };
+
+  const settleRow = (st: Settlement, i: number) => {
+    const from = nameOf(st.from_user_id);
+    const to = nameOf(st.to_user_id);
+    const title = st.from_user_id === user.id ? `Le pagaste a ${to}` : st.to_user_id === user.id ? `${from} te pagó` : `${from} le pagó a ${to}`;
+    // Quién todavía no eligió su cuenta (null = ya están las dos).
+    const missingId = !st.from_payment_method_id ? st.from_user_id : !st.to_payment_method_id ? st.to_user_id : null;
+    const status = !missingId ? 'no es gasto' : missingId === user.id ? 'falta que elijas tu cuenta' : `falta que ${nameOf(missingId)} elija su cuenta`;
+    return (
+      <Pressable
+        key={st.id}
+        onPress={() => setConfirm({ type: 'undoSettle', id: st.id, label: title })}
+        style={({ pressed }) => [s.txRow, i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }, pressed && { opacity: 0.6 }]}
+        accessibilityHint="Tocá para deshacer el pago"
+      >
+        <View style={[s.txIcon, { backgroundColor: colors.primaryLight }]}>
+          <Ionicons name="swap-horizontal-outline" size={18} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+          <Text style={[s.txTitle, { color: colors.textPrimary }]} numberOfLines={1}>{title}</Text>
+          <Text style={[s.small, { color: colors.textSecondary }]} numberOfLines={1}>
+            {parseYMD(st.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })} · {status}
+          </Text>
+        </View>
+        <Text style={[s.txAmount, { color: colors.primary }]}>{money(st.monto)}</Text>
+      </Pressable>
+    );
+  };
+
+  const visiblesSettle = filter === 'todos' ? settlements : settlements.filter((x) => x.from_user_id === filter || x.to_user_id === filter);
 
   const emptyGastos = (
     <View style={[s.card, { alignItems: 'center', gap: 8, paddingVertical: 28 }]}>
@@ -397,6 +463,31 @@ export function HouseholdOverview() {
           <ScreenLoader />
         ) : (
           <View style={s.content}>
+            {/* Pagos que esperan que elijas tu cuenta (los cargó el otro miembro). */}
+            {mySettlePending.map((p) => {
+              const iPaid = p.from_user_id === user.id;
+              const other = nameOf(iPaid ? p.to_user_id : p.from_user_id);
+              return (
+                <View key={p.id} style={[s.balance, { backgroundColor: colors.warningLight }]}>
+                  <View style={[s.balanceIcon, { backgroundColor: colors.surface }]}>
+                    <Ionicons name="wallet-outline" size={20} color={colors.warning} />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[s.bodyStrong, { color: colors.textPrimary }]}>
+                      {iPaid ? `${other} marcó que le pagaste ${money(p.monto)}` : `${other} marcó que te pagó ${money(p.monto)}`}
+                    </Text>
+                    <Text style={[s.small, { color: colors.textSecondary }]}>{iPaid ? '¿De qué cuenta salió?' : '¿En qué cuenta entró?'}</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => setSettle({ mode: 'complete', iPaid, amount: p.monto, otherName: other, otherId: iPaid ? p.to_user_id : p.from_user_id, settlementId: p.id })}
+                    style={({ pressed }) => [s.smallBtn, { borderColor: colors.warning, backgroundColor: colors.surface }, pressed && { opacity: 0.7 }]}
+                  >
+                    <Text style={[s.smallBtnLabel, { color: colors.warning }]}>Elegir</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+
             {/* ── Resumen ─────────────────────────────────────────────── */}
             {tab === 'resumen' && (
               <>
@@ -443,6 +534,14 @@ export function HouseholdOverview() {
                       <Text style={[s.bodyStrong, { color: colors.textPrimary }]}>{balance.title}</Text>
                       <Text style={[s.small, { color: colors.textSecondary }]}>{balance.sub}</Text>
                     </View>
+                    {balance.debt && (balance.debt.fromId === user.id || balance.debt.toId === user.id) && (
+                      <Pressable
+                        onPress={() => openSettle(balance.debt!)}
+                        style={({ pressed }) => [s.smallBtn, { borderColor: colors.primary, backgroundColor: colors.surface }, pressed && { opacity: 0.7 }]}
+                      >
+                        <Text style={[s.smallBtnLabel, { color: colors.primary }]}>Saldar</Text>
+                      </Pressable>
+                    )}
                   </View>
                 )}
 
@@ -556,6 +655,13 @@ export function HouseholdOverview() {
                 )}
 
                 {visibles.length === 0 ? emptyGastos : <View style={[s.card, s.listCard]}>{visibles.map(txRow)}</View>}
+
+                {visiblesSettle.length > 0 && (
+                  <>
+                    <Text style={[s.overline, { color: colors.textSecondary, paddingHorizontal: 4 }]}>PAGOS ENTRE USTEDES</Text>
+                    <View style={[s.card, s.listCard]}>{visiblesSettle.map(settleRow)}</View>
+                  </>
+                )}
 
                 <Pressable
                   onPress={() => router.push('/transaction/new?compartida=true' as Parameters<typeof router.push>[0])}
@@ -744,20 +850,24 @@ export function HouseholdOverview() {
           confirm?.type === 'reject' ? 'Rechazar solicitud'
             : confirm?.type === 'remove' ? `Quitar a ${confirm.label}`
             : confirm?.type === 'regen' ? 'Nuevo código'
+            : confirm?.type === 'undoSettle' ? 'Deshacer pago'
             : `Salir ${kind.de}`
         }
         message={
           confirm?.type === 'reject' ? `¿Rechazar a ${confirm.label || 'esta persona'}?`
             : confirm?.type === 'remove' ? `Deja de ver los gastos ${kind.de}. Sus gastos ya cargados quedan.`
             : confirm?.type === 'regen' ? 'El código actual deja de funcionar. Los que ya están adentro siguen igual.'
+            : confirm?.type === 'undoSettle' ? `"${confirm.label}". La plata vuelve a las cuentas de los dos.`
             : `Dejás de ver los gastos ${kind.de}. Para volver, te tienen que invitar de nuevo.`
         }
-        confirmLabel={confirm?.type === 'regen' ? 'Generar' : confirm?.type === 'leave' ? 'Salir' : confirm?.type === 'reject' ? 'Rechazar' : 'Quitar'}
+        confirmLabel={confirm?.type === 'regen' ? 'Generar' : confirm?.type === 'leave' ? 'Salir' : confirm?.type === 'reject' ? 'Rechazar' : confirm?.type === 'undoSettle' ? 'Deshacer' : 'Quitar'}
         destructive={confirm?.type !== 'regen'}
         loading={isConfirming}
         onConfirm={runConfirm}
         onCancel={() => setConfirm(null)}
       />
+
+      <SettleModal request={settle} onClose={() => setSettle(null)} onConfirm={confirmSettle} />
     </View>
   );
 }
@@ -799,6 +909,8 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     fill: { height: 6, borderRadius: 3 },
 
     balance: { borderRadius: 22, padding: 18, flexDirection: 'row', alignItems: 'center', gap: 14 },
+    smallBtn: { height: 40, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+    smallBtnLabel: { fontSize: 14, fontFamily: FontFamily.semiBold },
     balanceIcon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
 
     miniRow: { flexDirection: 'row', gap: 12 },

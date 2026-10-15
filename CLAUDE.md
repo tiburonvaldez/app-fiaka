@@ -379,6 +379,7 @@ turbo build
 16. `20261015000001_savings_vs_goals.sql` — `categories.es_ahorro`, `motivo` en los dos tipos de ajuste, `adjust_savings` con motivo, RPC `withdraw_savings`, `get_account_ledger` muestra el motivo, y mudanza de lo cargado en "Ahorro" a secas a un ahorro "Mi ahorro" por usuario. (La UI de ahorros quedó bloqueada, ver sección "Ahorros: BLOQUEADO".)
 17. `20261015000002_household_kind.sql` — `households.tipo` (hogar, departamento, casa, pareja, familia, amigos).
 18. `20261015000003_household_settlements.sql` — "Saldar" en Hogar: tabla `household_settlements` y RPCs `settle_household`, `complete_settlement`, `undo_settlement` (ver sección Hogar).
+19. `20261015000004_delete_account.sql` — **borrado real de cuenta** (Google Play + Ley 25.326; antes solo marcaba `users.deleted_at`). `delete_account_data(uid)` (solo `service_role`) borra lo que la cascada no puede (splits, deudas, transferencias, ajustes, movimientos incluida la papelera) y resuelve los hogares que administra: pasan al miembro aceptado más antiguo o, si queda solo, se borran (devuelve las fotos a borrar). Lo llama la **Edge Function `delete-account`** (`supabase/functions/delete-account`, desplegada con verify_jwt): verifica la sesión, llama la función, borra avatar y fotos por la API de Storage (la base no deja borrarlos por SQL) y `auth.admin.deleteUser`, que arrastra el resto. App: Perfil → Eliminar cuenta (`UserService.deleteAccount`, también cancela los avisos locales); el botón muerto de Ajustes se sacó. Web: `/eliminar-cuenta`, **pública** (Play pide una URL para pedir la baja), con confirmación escribiendo ELIMINAR; el login acepta `?next=` (validado con `safeNext`). **Si se agrega una tabla con FK a `users` sin cascada, sumarla a `delete_account_data`.** Probada con usuarios simulados y rollback.
 11. `20261002000001_account_balances.sql` — saldo inicial y archivado en métodos de pago, método obligatorio en movimientos, tabla `transfers`, RPC `get_account_balances` (ver spec de pestañas de cuentas). Entre la 10 y esta hay otras migraciones (presupuestos personales, objetivos, recurrentes) que no estaban listadas acá.
 
 ## Estado de implementación por paso
@@ -414,7 +415,7 @@ turbo build
 - No usar `any` en TypeScript
 - No hardcodear credenciales ni API keys
 - No hacer fetch directo desde componentes, siempre usar los servicios de `/src/services/`
-- No borrar físicamente transacciones, siempre soft delete (campo `deleted_at`)
+- No borrar físicamente transacciones, siempre soft delete (campo `deleted_at`). Única excepción: eliminar la cuenta (`delete_account_data`)
 - No servir URLs de adjuntos directamente, siempre URLs firmadas de Supabase Storage
 - No commitear archivos `.env`
 - No usar console.log en código de producción

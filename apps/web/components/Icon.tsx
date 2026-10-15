@@ -26,6 +26,7 @@ const PATHS = {
   card: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18"/>',
   wallet: '<path d="M5 7.5A2.5 2.5 0 0 1 7.5 5H17v2.5"/><rect x="4" y="7.5" width="16" height="12" rx="2"/><path d="M16 13.5h.01"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  trash: '<path d="M4.5 7h15M10 11v5.5M14 11v5.5"/><path d="M6 7l.9 11.1a2 2 0 0 0 2 1.9h6.2a2 2 0 0 0 2-1.9L18 7M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

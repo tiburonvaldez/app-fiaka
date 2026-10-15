@@ -517,6 +517,57 @@ export type Database = {
           },
         ]
       }
+      household_settlements: {
+        Row: {
+          created_at: string
+          created_by: string
+          deleted_at: string | null
+          fecha: string
+          from_adjustment_id: string | null
+          from_payment_method_id: string | null
+          from_user_id: string
+          household_id: string
+          id: string
+          monto: number
+          periodo: string
+          to_adjustment_id: string | null
+          to_payment_method_id: string | null
+          to_user_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          deleted_at?: string | null
+          fecha?: string
+          from_adjustment_id?: string | null
+          from_payment_method_id?: string | null
+          from_user_id: string
+          household_id: string
+          id?: string
+          monto: number
+          periodo: string
+          to_adjustment_id?: string | null
+          to_payment_method_id?: string | null
+          to_user_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          deleted_at?: string | null
+          fecha?: string
+          from_adjustment_id?: string | null
+          from_payment_method_id?: string | null
+          from_user_id?: string
+          household_id?: string
+          id?: string
+          monto?: number
+          periodo?: string
+          to_adjustment_id?: string | null
+          to_payment_method_id?: string | null
+          to_user_id?: string
+        }
+        Relationships: []
+      }
       households: {
         Row: {
           admin_user_id: string
@@ -1398,6 +1449,25 @@ export type Database = {
       }
       reject_member: {
         Args: { p_household_id: string; p_user_id: string }
+        Returns: undefined
+      }
+      settle_household: {
+        Args: {
+          p_household_id: string
+          p_i_paid: boolean
+          p_monto: number
+          p_other_user_id: string
+          p_payment_method_id: string
+          p_periodo: string
+        }
+        Returns: string
+      }
+      complete_settlement: {
+        Args: { p_payment_method_id: string; p_settlement_id: string }
+        Returns: undefined
+      }
+      undo_settlement: {
+        Args: { p_settlement_id: string }
         Returns: undefined
       }
       withdraw_savings: {

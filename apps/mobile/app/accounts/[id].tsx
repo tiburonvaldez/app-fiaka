@@ -124,7 +124,7 @@ export default function AccountDetailScreen() {
     if (r.kind === 'ajuste') {
       return {
         icon: 'create-outline', iconColor: colors.textSecondary, iconBg: colors.surfaceElevated,
-        title: 'Ajuste de saldo', sub: 'Corrección manual · no es ingreso ni gasto', amountColor: colors.textSecondary,
+        title: r.descripcion ?? 'Ajuste de saldo', sub: r.descripcion ? 'No es ingreso ni gasto' : 'Corrección manual · no es ingreso ni gasto', amountColor: colors.textSecondary,
       };
     }
     if (r.kind === 'transferencia') {

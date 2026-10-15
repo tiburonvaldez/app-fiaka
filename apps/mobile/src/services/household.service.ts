@@ -1,10 +1,31 @@
 import * as FileSystem from 'expo-file-system/legacy';
 
-import { UpdateHouseholdSchema, type CreateHouseholdInput, type Household, type UpdateHouseholdInput } from '@fiaka/shared';
+import {
+  SettleHouseholdSchema,
+  UpdateHouseholdSchema,
+  type CreateHouseholdInput,
+  type Household,
+  type SettleHouseholdInput,
+  type UpdateHouseholdInput,
+} from '@fiaka/shared';
 
 import { supabase } from './supabase';
 
 const PHOTO_BUCKET = 'household-photos';
+
+/** Un pago entre miembros ("Saldar"). Una cuenta en null = ese miembro todavía no eligió la suya. */
+export type Settlement = {
+  id: string;
+  periodo: string;
+  fecha: string;
+  monto: number;
+  from_user_id: string;
+  to_user_id: string;
+  from_payment_method_id: string | null;
+  to_payment_method_id: string | null;
+};
+
+const SETTLEMENT_COLUMNS = 'id, periodo, fecha, monto, from_user_id, to_user_id, from_payment_method_id, to_payment_method_id';
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const MIME_TO_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
@@ -188,6 +209,58 @@ export const HouseholdService = {
     const { data, error } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrl(path, 60 * 60);
     if (error) return null;
     return data.signedUrl;
+  },
+
+  /** Pagos entre miembros de los meses entre `from` y `to` (fechas YYYY-MM-DD). */
+  async getSettlements(householdId: string, from: string, to: string): Promise<Settlement[]> {
+    const { data, error } = await supabase
+      .from('household_settlements')
+      .select(SETTLEMENT_COLUMNS)
+      .eq('household_id', householdId)
+      .is('deleted_at', null)
+      .gte('periodo', from)
+      .lte('periodo', to)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((r) => ({ ...r, monto: Number(r.monto) }));
+  },
+
+  /** Pagos donde falta que `userId` elija su cuenta (de dónde salió o dónde entró). */
+  async getPendingSettlements(householdId: string, userId: string): Promise<Settlement[]> {
+    const { data, error } = await supabase
+      .from('household_settlements')
+      .select(SETTLEMENT_COLUMNS)
+      .eq('household_id', householdId)
+      .is('deleted_at', null)
+      .or(`and(from_user_id.eq.${userId},from_payment_method_id.is.null),and(to_user_id.eq.${userId},to_payment_method_id.is.null)`);
+    if (error) throw error;
+    return (data ?? []).map((r) => ({ ...r, monto: Number(r.monto) }));
+  },
+
+  /** Carga un pago: mueve la plata en la cuenta de quien lo carga (no es gasto ni ingreso). */
+  async settle(input: SettleHouseholdInput): Promise<void> {
+    const p = SettleHouseholdSchema.parse(input);
+    const { error } = await supabase.rpc('settle_household', {
+      p_household_id: p.householdId,
+      p_other_user_id: p.otherUserId,
+      p_i_paid: p.iPaid,
+      p_monto: p.monto,
+      p_periodo: p.periodo,
+      p_payment_method_id: p.paymentMethodId,
+    });
+    if (error) throw error;
+  },
+
+  /** El otro miembro elige su cuenta y se mueve su lado de la plata. */
+  async completeSettlement(settlementId: string, paymentMethodId: string): Promise<void> {
+    const { error } = await supabase.rpc('complete_settlement', { p_settlement_id: settlementId, p_payment_method_id: paymentMethodId });
+    if (error) throw error;
+  },
+
+  /** Deshace el pago y devuelve la plata a las dos cuentas. */
+  async undoSettlement(settlementId: string): Promise<void> {
+    const { error } = await supabase.rpc('undo_settlement', { p_settlement_id: settlementId });
+    if (error) throw error;
   },
 
   async getPendingMembers(householdId: string) {

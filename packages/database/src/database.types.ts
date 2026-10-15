@@ -527,6 +527,7 @@ export type Database = {
           id: string
           link_invitacion: string
           nombre: string
+          tipo: string
         }
         Insert: {
           admin_user_id: string
@@ -537,6 +538,7 @@ export type Database = {
           id?: string
           link_invitacion?: string
           nombre: string
+          tipo?: string
         }
         Update: {
           admin_user_id?: string
@@ -547,6 +549,7 @@ export type Database = {
           id?: string
           link_invitacion?: string
           nombre?: string
+          tipo?: string
         }
         Relationships: [
           {
@@ -1384,6 +1387,7 @@ export type Database = {
           id: string
           link_invitacion: string
           nombre: string
+          tipo: string
         }
         SetofOptions: {
           from: "*"

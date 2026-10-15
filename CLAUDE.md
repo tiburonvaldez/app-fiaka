@@ -222,6 +222,16 @@ Prototipo aprobado: https://claude.ai/artifact/M1MWovAE4GrkZvEKkKxSeZ (v2, répl
   - **Varias monedas**: dólar y euro además de pesos (su ahorro real está en dólares).
   - Ahorros y objetivos no se mezclan.
 
+## Hogar rediseñado (2026-10-15) — prototipo aprobado
+Prototipo: https://claude.ai/artifact/41abrqdUWa24DTBDhyr2Tn ("me encanta, pasalo a la app"). **No re-preguntar el diseño.**
+- `app/(tabs)/hogar.tsx` quedó solo con "sin hogar" (crear / unirse); con hogar monta `src/components/household/HouseholdOverview.tsx`.
+- Encabezado verde (`colors.brand`, token nuevo) con foto, **tipo** arriba del nombre, avatares de los miembros y pestañas tipo carpeta **Resumen · Gastos · Miembros** (como el Inicio).
+- **Resumen** = el mes de TODOS los miembros: total gastado, "Quién puso cuánto" (barra partida), **balance mitad y mitad** calculado con los gastos del mes (`utils/householdBalance.ts`, con tests), "En qué se fue" (top 5 categorías), presupuesto más cargado + objetivo del hogar, últimos 3 gastos.
+- **Gastos**: por mes (flechas), filtro por quién pagó, "c/u" = monto / cantidad de miembros, botón "Agregar gasto compartido".
+- **Miembros**: tarjeta por persona (rol, cuánto puso, cuántos gastos cargó), "Quitar" (admin), solicitudes, código de invitación (Compartir / Nuevo código), "Salir del …" (no admin).
+- **Tipo de hogar**: `households.tipo` (migración `20261015000002`): hogar · departamento · casa · pareja · familia · amigos. Lo edita el admin (lápiz → nombre, foto, tipo, descripción; `HouseholdService.update` valida con `UpdateHouseholdSchema`). Solo cambia los textos de la pantalla ("Gastado en el departamento", "Salir de la casa").
+- **Deudas**: la tabla `debts` nunca se llenaba (el formulario no manda `miembros_split`): se sacaron `getDebts`/`markDebtPaid` y la sección. **"Saldar" quedó afuera** (necesita registrar el pago entre miembros): pendiente de definir con el usuario.
+
 ## QA completo en dispositivo (2026-10-10) — decisiones y reglas que salieron
 - **Nunca esperar llamadas a Supabase dentro de `onAuthStateChange`** (2026-10-14): supabase-js corre ese callback con el lock de auth tomado (p. ej. en `exchangeCodeForSession` del login con Google) y cualquier query necesita el mismo lock → deadlock, la app queda en el loader para siempre. Lo que haya que cargar va en `setTimeout(..., 0)` (ver `useAuth.ts`). El código de OAuth se intercambia una sola vez con `exchangeOAuthCode` (`auth.service.ts`), compartido entre el navegador y `app/auth/callback.tsx`; esa pantalla muestra un mensaje si a los 15 s no entró.
 - **Toasts dentro de los Modal**: en Android cada `<Modal>` es una ventana aparte y el `<Toast />` de la raíz queda DETRÁS (las validaciones "no hacían nada"). Todo `<Modal>` lleva su propio `<Toast />` antes de `</Modal>`. **Cualquier Modal nuevo tiene que llevarlo.**
@@ -230,7 +240,8 @@ Prototipo aprobado: https://claude.ai/artifact/M1MWovAE4GrkZvEKkKxSeZ (v2, répl
 - **Recurrentes llevan medio de pago** (obligatorio en el form). Si es TU tarjeta de crédito, al confirmar se fecha al vencimiento del resumen (`cardDueDateFor` en `recurring.service`). Si la confirma otro miembro del hogar, la base usa su Efectivo.
 - **Cambiar contraseña se sacó de Perfil** (pedido del usuario: "es inútil"; además llamaba a un método inexistente). Recuperar contraseña sigue por `(auth)/forgot-password` → `(auth)/reset-password`.
 - **"Escanear ticket" se sacó del menú +**: el OCR nunca se implementó.
-- **Notificaciones** (`app/notifications.tsx`): se calculan al abrir (no hay tabla): presupuestos ≥80%/100%, recurrentes pendientes, tarjetas que vencen en ≤7 días. Respetan `notificaciones_config`.
+- **Notificaciones / avisos** (rehecho 2026-10-15): una sola fuente, `src/services/alerts.service.ts` (`getFeed`), para la campanita (`app/notifications.tsx`, nuevos arriba / anteriores abajo; al abrirla quedan vistos), el **número rojo** de la campanita en Inicio (`getUnreadCount`) y los **avisos que llegan solos** (`sync`, todos LOCALES: no hay servidor de push). Presupuesto 80/100% → al momento, una vez por mes (la primera vez solo anota los ya cruzados, sin ráfaga). Recurrente pendiente → el día que toca, 10 h. Tarjeta → 2 días antes y el día del vencimiento, 10 h. Resumen semanal → si está activado. Todo se reprograma al abrir/volver a la app, al cambiar Perfil → Notificaciones y al guardar un movimiento (`useLocalNotifications` en `(tabs)/_layout`, que también abre `data.route` al tocar un aviso). Respetan `notificaciones_config`. "Nuevo gasto compartido" figura como **Próximamente**: necesita push desde el servidor (Firebase + `eas.projectId`, hoy `REEMPLAZAR_CON_PROJECT_ID`; 0 filas en `push_tokens`) — se hará junto con WhatsApp.
+- **Recordatorios diarios**: 14 y 21 h (el usuario los quiere ahí), 24 mensajes con tonos variados pero siempre "entrá y anotá tus gastos".
 - **Inicio**: "gasto mayor" sale del desglose del mes y excluye Ahorro/objetivos; la proyección dice "en el mes vas a gastar"; en modo Hogar la pestaña "Este mes" muestra categorías y "Por persona" quién gastó; "Últimos movimientos" muestra una compra en cuotas con su fecha de carga + "cuota 1/N".
 - **Alta de cuenta** pide "¿Cuánto tenés hoy?" (opcional → `saldo_inicial`).
 - **Hogar → "+ Agregar" / "Gasto"** abren el form con `?compartida=true` (arranca como gasto del hogar).

@@ -11,6 +11,8 @@ export const Colors = {
     subText: '#6B6358',
     primary: '#1F5B3A',
     primaryLight: '#EBF5F0',
+    // Fondo verde de los encabezados (Inicio, Hogar); en oscuro, uno más apagado.
+    brand: '#1F5B3A',
     income: '#1F5B3A',
     incomeLight: '#EBF5F0',
     expense: '#7A1F1F',
@@ -46,6 +48,7 @@ export const Colors = {
     subText: '#A8A090',
     primary: '#2E7D4F',
     primaryLight: '#162B20',
+    brand: '#1B4A30',
     income: '#2E7D4F',
     incomeLight: '#162B20',
     expense: '#9A2F2F',

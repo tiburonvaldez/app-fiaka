@@ -30,6 +30,7 @@ import { formatCurrency, parseYMD, resolveCategoryIcon, iconContrastColor } from
 
 import { TransactionsService } from '@/src/services/transactions.service';
 import { BudgetService, type BudgetRow } from '@/src/services/budget.service';
+import { AlertsService } from '@/src/services/alerts.service';
 import { PaymentMethodService } from '@/src/services/payment-method.service';
 import { AccountsService, type AccountBalance } from '@/src/services/accounts.service';
 import { InstallmentsService } from '@/src/services/installments.service';
@@ -328,6 +329,8 @@ export default function HomeScreen() {
   const [cardIndex, setCardIndex] = useState(0);
   const [goals, setGoals] = useState<GoalRow[]>([]);
   const [memberSpend, setMemberSpend] = useState<{ user_id: string; nombre: string; total: number }[]>([]);
+  // Número rojo de la campanita: avisos que todavía no se vieron.
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
   const [recentTxs, setRecentTxs] = useState<RecentTx[]>([]);
   const [activeTab, setActiveTab] = useState<TabId>(isHouseholdContext ? 'hogar' : 'total');
   const [hidden, setHidden] = useState(false);
@@ -520,6 +523,10 @@ export default function HomeScreen() {
 
   useEffect(() => { loadData(); }, [user, isHouseholdContext]);
   useFocusEffect(useCallback(() => { loadData(); }, [user, currentHousehold?.id, isHouseholdContext]));
+  useFocusEffect(useCallback(() => {
+    if (!user) return;
+    AlertsService.getUnreadCount(user, currentHousehold?.id ?? null).then(setUnreadAlerts).catch(() => {});
+  }, [user, currentHousehold?.id]));
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -841,6 +848,7 @@ export default function HomeScreen() {
             onAvatar={() => go('/(tabs)/perfil')}
             onMenu={openSidebar}
             onNotifications={() => go('/notifications')}
+            unreadCount={unreadAlerts}
             tabs={useHousehold ? HOUSEHOLD_TABS : PERSONAL_TABS}
             activeTab={activeTab}
             onTabChange={(id) => setActiveTab(id as TabId)}

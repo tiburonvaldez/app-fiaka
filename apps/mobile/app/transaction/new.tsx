@@ -24,6 +24,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CreateTransactionSchema, CreateRecurringTemplateSchema, buildInstallmentPlan, installmentDates, interestSurchargePct, formatCurrency, resolveCategoryIcon } from '@fiaka/shared';
 
 import { DailyReminderService } from '@/src/services/dailyReminder.service';
+import { AlertsService } from '@/src/services/alerts.service';
 import { TransactionsService } from '@/src/services/transactions.service';
 import { RecurringService } from '@/src/services/recurring.service';
 import { CategoryService } from '@/src/services/category.service';
@@ -401,6 +402,13 @@ export default function NewTransactionScreen() {
       .catch(() => { /* sin dato útil: la confirmación se muestra igual */ });
   }
 
+  /** Después de guardar: no recordar más por hoy (si es nuevo) y avisar si se cruzó un presupuesto. */
+  function syncNotifications(isNew: boolean) {
+    if (!user) return;
+    if (isNew) DailyReminderService.sync(user.id, DailyReminderService.isEnabled(user.notificaciones_config), { registeredToday: true });
+    AlertsService.sync(user, currentHousehold?.id ?? null);
+  }
+
   async function handleSave() {
     if (!categoriaId) {
       notifyError('Elegí una categoría para continuar');
@@ -498,6 +506,7 @@ export default function NewTransactionScreen() {
           },
           user.id,
         );
+        syncNotifications(true);
         await haptic.success();
         const montoCadaCuota = sinInteres ? montoNum / cuotas : cuotaNum!;
         let primeraCuota: string | null = null;
@@ -560,9 +569,8 @@ export default function NewTransactionScreen() {
         await TransactionsService.update(editId, result.data);
       } else {
         await TransactionsService.create(result.data, user.id);
-        // Ya cargó algo hoy: no hace falta recordárselo más tarde.
-        DailyReminderService.sync(user.id, DailyReminderService.isEnabled(user.notificaciones_config), { registeredToday: true });
       }
+      syncNotifications(!editId);
       await haptic.success();
 
       const detail = [categoryName(categoriaId), methodName()].filter(Boolean).join(' · ');

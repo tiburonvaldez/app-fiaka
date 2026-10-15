@@ -5,11 +5,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { formatCurrency, parseYMD } from '@fiaka/shared';
-
-import { BudgetService, type BudgetRow } from '@/src/services/budget.service';
-import { RecurringService, type OccurrenceRow } from '@/src/services/recurring.service';
-import { AccountsService } from '@/src/services/accounts.service';
+import { AlertsService, type AlertItem, type AlertTone } from '@/src/services/alerts.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
@@ -17,28 +13,8 @@ import { Typography, FontFamily } from '@/src/theme';
 import { BackLabel } from '@/src/components/ui/BackLabel';
 import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
 
-// Avisos de Fiaka calculados con los datos actuales (no hay una tabla de
-// notificaciones todavía): presupuestos al 80%/100%, recurrentes pendientes
-// de confirmar y tarjetas que vencen en los próximos 7 días. Respeta las
-// preferencias de Perfil → Notificaciones.
-
-type Tone = 'error' | 'warning' | 'info';
-type Item = {
-  key: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  tone: Tone;
-  title: string;
-  body: string;
-  route: string;
-};
-
-const CARD_DUE_DAYS = 7;
-
-function daysUntil(ymd: string): number {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return Math.round((parseYMD(ymd).getTime() - today.getTime()) / 86400000);
-}
+// Campanita: los avisos de Fiaka (ver alerts.service) con los nuevos arriba.
+// Al abrirla quedan todos vistos y el número rojo del Inicio vuelve a cero.
 
 export default function NotificationsScreen() {
   const { colors } = useTheme();
@@ -47,79 +23,21 @@ export default function NotificationsScreen() {
   const { user } = useAuthStore();
   const { currentHousehold } = useHouseholdStore();
 
-  const [items, setItems] = useState<Item[]>([]);
+  const [items, setItems] = useState<AlertItem[]>([]);
+  // Lo visto ANTES de abrir: separa "nuevos" de "anteriores" mientras la pantalla está abierta.
+  const [seen, setSeen] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
 
   const load = useCallback(async () => {
     if (!user) return;
-    const prefs = user.notificaciones_config;
-    const hhId = currentHousehold?.id ?? null;
-    const money = (n: number) => formatCurrency(n, 'ARS');
-
     try {
-      const [ownBudgets, hhBudgets, balances] = await Promise.all([
-        BudgetService.getForUser(user.id).catch(() => [] as BudgetRow[]),
-        hhId ? BudgetService.getForHousehold(hhId).catch(() => [] as BudgetRow[]) : Promise.resolve([] as BudgetRow[]),
-        AccountsService.getBalances().catch(() => []),
+      const [feed, seenBefore] = await Promise.all([
+        AlertsService.getFeed(user, currentHousehold?.id ?? null),
+        AlertsService.getSeen(),
       ]);
-
-      // Recurrentes: generar las del período (igual que Inicio) y leer pendientes.
-      const pending: OccurrenceRow[] = [];
-      if (prefs?.egresos_recurrentes !== false) {
-        for (const [u, h] of [[user.id, null], [null, hhId]] as const) {
-          if (!u && !h) continue;
-          try {
-            await RecurringService.ensureOccurrencesForCurrentPeriod(u, h);
-            pending.push(...(await RecurringService.getPendingOccurrences(u, h)));
-          } catch { /* un plus: si falla, no bloquea el resto */ }
-        }
-      }
-
-      const next: Item[] = [];
-
-      for (const b of [...ownBudgets, ...hhBudgets]) {
-        const where = b.household_id ? ' (hogar)' : '';
-        if (b.porcentaje >= 100 && prefs?.presupuesto_100 !== false) {
-          next.push({
-            key: `b100-${b.id}`, icon: 'alert-circle-outline', tone: 'error',
-            title: `Te pasaste del presupuesto de ${b.category.nombre}${where}`,
-            body: `Gastaste ${money(b.gastado)} de ${money(b.monto_limite)} este mes.`,
-            route: '/(tabs)/presupuestos',
-          });
-        } else if (b.porcentaje >= 80 && prefs?.presupuesto_80 !== false) {
-          next.push({
-            key: `b80-${b.id}`, icon: 'warning-outline', tone: 'warning',
-            title: `Cerca del límite en ${b.category.nombre}${where}`,
-            body: `Llevás el ${b.porcentaje}%: ${money(b.gastado)} de ${money(b.monto_limite)}.`,
-            route: '/(tabs)/presupuestos',
-          });
-        }
-      }
-
-      for (const o of pending) {
-        const label = o.template.descripcion ?? o.template.categories?.nombre ?? 'Recurrente';
-        next.push({
-          key: `rec-${o.id}`, icon: 'repeat-outline', tone: 'info',
-          title: `Pendiente de confirmar: ${label}`,
-          body: `${money(Number(o.template.monto))} · día ${o.template.dia_del_mes}. Confirmalo desde Inicio.`,
-          route: '/(tabs)',
-        });
-      }
-
-      for (const c of balances) {
-        if (c.tipo !== 'credito' || !c.proximo_vencimiento || !(c.a_pagar_proximo && c.a_pagar_proximo > 0)) continue;
-        const d = daysUntil(c.proximo_vencimiento);
-        if (d < 0 || d > CARD_DUE_DAYS) continue;
-        next.push({
-          key: `card-${c.payment_method_id}`, icon: 'card-outline', tone: d <= 2 ? 'warning' : 'info',
-          title: `Vence ${c.nombre} ${d === 0 ? 'hoy' : d === 1 ? 'mañana' : `en ${d} días`}`,
-          body: `A pagar: ${money(c.a_pagar_proximo)}.`,
-          route: `/cards/${c.payment_method_id}`,
-        });
-      }
-
-      const order: Record<Tone, number> = { error: 0, warning: 1, info: 2 };
-      setItems(next.sort((a, b) => order[a.tone] - order[b.tone]));
+      setItems(feed);
+      setSeen(seenBefore);
+      AlertsService.markSeen(feed);
     } finally {
       setIsLoading(false);
     }
@@ -128,8 +46,8 @@ export default function NotificationsScreen() {
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const s = styles(colors);
-  const toneColor = (t: Tone) => (t === 'error' ? colors.error : t === 'warning' ? colors.warning : colors.primary);
-  const toneBg = (t: Tone) => (t === 'error' ? colors.errorLight : t === 'warning' ? colors.warningLight : colors.primaryLight);
+  const toneColor = (t: AlertTone) => (t === 'error' ? colors.error : t === 'warning' ? colors.warning : colors.primary);
+  const toneBg = (t: AlertTone) => (t === 'error' ? colors.errorLight : t === 'warning' ? colors.warningLight : colors.primaryLight);
 
   return (
     <View style={[s.container, { paddingTop: insets.top + 48 }]}>
@@ -154,7 +72,9 @@ export default function NotificationsScreen() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}>
-          {items.map((it) => (
+          {groups(items, seen).map((it) => typeof it === 'string' ? (
+            <Text key={it} style={[s.section, { color: colors.textTertiary }]}>{it}</Text>
+          ) : (
             <Pressable
               key={it.key}
               onPress={() => router.push(it.route as Parameters<typeof router.push>[0])}
@@ -176,6 +96,14 @@ export default function NotificationsScreen() {
   );
 }
 
+/** Nuevos primero; los títulos de sección solo si hay de los dos tipos. */
+function groups(items: AlertItem[], seen: Set<string>): (AlertItem | string)[] {
+  const nuevos = items.filter((i) => !seen.has(i.key));
+  const anteriores = items.filter((i) => seen.has(i.key));
+  if (nuevos.length === 0 || anteriores.length === 0) return items;
+  return ['NUEVOS', ...nuevos, 'ANTERIORES', ...anteriores];
+}
+
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
@@ -190,6 +118,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     // extremo usa el mismo estilo para que el título quede realmente centrado.
     backBtn: { width: 90 },
     hairline: { height: 0.5 },
+    section: { fontSize: 11, fontFamily: FontFamily.semiBold, letterSpacing: 1.2, marginHorizontal: 20, marginTop: 20, marginBottom: 2 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, paddingVertical: 14, borderBottomWidth: 0.5 },
     icon: { width: 36, height: 36, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
     title: { fontSize: 15, fontFamily: FontFamily.semiBold },

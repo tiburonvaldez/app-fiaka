@@ -19,15 +19,33 @@ const PREFIX = 'daily-reminder-';
 const HOURS = [14, 21];
 const DAYS_AHEAD = 14;
 
+// Siempre el mismo mensaje (entrá y anotá tus gastos) con tonos variados:
+// directo, con humor, motivador y bien argentino (pedido del usuario, 2026-10-15).
 const MESSAGES = [
   '¿Guardaste tus gastos de hoy?',
-  'Dos minutos para anotar lo de hoy y listo.',
-  '¿Compraste algo hoy? Cargalo antes de que se te olvide.',
-  'Tu yo del mes que viene te lo va a agradecer: anotá lo de hoy.',
+  '¿Cargaste lo de hoy? Entrá y anotalo en un minuto.',
+  'Anotá tus gastos del día y cerrá tranquilo.',
+  'Tu billetera pregunta qué hiciste hoy 👀 Contale a Fiaka.',
+  'Si no lo anotás, ¿pasó? Entrá y cargá lo de hoy.',
   'Un café, el súper, la nafta... ¿ya está todo en Fiaka?',
+  'Tu yo del mes que viene te lo va a agradecer: anotá lo de hoy.',
+  'Un minuto hoy, un mes ordenado. ¿Cargamos tus gastos?',
+  'Vas bien: sumá lo de hoy y seguí con el hábito.',
+  'Che, ¿qué gastaste hoy? Dale, que en dos minutos lo dejás al día.',
+  'Dale que es un toque: entrá y anotá lo de hoy.',
   '¿Pagaste con tarjeta hoy? Anotalo y el resumen no te sorprende.',
-  'Cerrá el día en orden: ¿te falta cargar algún gasto?',
   'Lo que no se anota se olvida. ¿Cargamos lo de hoy?',
+  'Fiaka tiene hambre de datos 🍽️ Pasale tus gastos de hoy.',
+  'Cerrá el día en orden: ¿te falta cargar algún gasto?',
+  'Hoy también cuenta: entrá y registrá tus gastos.',
+  'Ojo que el mes se te escapa: anotá lo de hoy.',
+  'Un gastito acá, otro allá... ¿los anotaste?',
+  'Dos minutos ahora te ahorran sorpresas a fin de mes. Entrá y anotá.',
+  'Tus gastos de hoy te están esperando en Fiaka.',
+  'Mirá que después no te acordás: cargá lo de hoy.',
+  'Pequeño hábito, gran diferencia. Anotá tus gastos de hoy.',
+  '¿Ya le contaste a Fiaka en qué se fue la plata hoy?',
+  'Último aviso del día (prometido 😅): ¿anotaste tus gastos?',
 ];
 
 function ymd(d: Date): string {
@@ -94,7 +112,7 @@ export const DailyReminderService = {
             content: {
               title: 'Fiaka',
               body: MESSAGES[(dayNumber(at) * HOURS.length + slot) % MESSAGES.length],
-              data: { screen: 'nuevo' },
+              data: { route: '/transaction/new?tipo=egreso' },
             },
             trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
           });

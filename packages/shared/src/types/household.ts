@@ -1,3 +1,5 @@
+import type { HouseholdKind } from '../schemas/household.schema';
+
 export type HouseholdMemberRole = 'admin' | 'miembro';
 
 export type Household = {
@@ -10,6 +12,8 @@ export type Household = {
   descripcion: string | null;
   /** Ruta en el bucket privado `household-photos` (no una URL: se firma al mostrarla). */
   foto_path: string | null;
+  /** Cómo se nombra en la pantalla: hogar, departamento, casa… (lo elige el admin). */
+  tipo: HouseholdKind;
   created_at: string;
 };
 

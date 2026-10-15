@@ -23,6 +23,7 @@ import { useBiometricToggle } from '@/src/hooks/useBiometricToggle';
 import { UserAvatar } from '@/src/components/ui/UserAvatar';
 import * as ImagePicker from 'expo-image-picker';
 import { UserService } from '@/src/services/user.service';
+import { AlertsService } from '@/src/services/alerts.service';
 import { HouseholdService } from '@/src/services/household.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
@@ -63,11 +64,14 @@ const NOTIFICATION_OPTIONS: {
   icon: IconName;
   label: string;
   description: string;
+  /** Todavía no funciona (necesita el servidor de avisos): se muestra "Próximamente". */
+  soon?: boolean;
 }[] = [
-  { key: 'egresos_recurrentes', icon: 'repeat-outline', label: 'Egresos recurrentes', description: 'Recordatorio antes de cada egreso programado' },
+  { key: 'recordatorio_diario', icon: 'alarm-outline', label: 'Recordatorio diario', description: 'A las 14 y a las 21, si todavía no cargaste nada ese día' },
+  { key: 'egresos_recurrentes', icon: 'repeat-outline', label: 'Egresos recurrentes', description: 'El día que toca cada recurrente, a las 10' },
   { key: 'presupuesto_80', icon: 'flash-outline', label: 'Alerta al 80% del presupuesto', description: 'Cuando el gasto supera el 80% del límite' },
   { key: 'presupuesto_100', icon: 'warning-outline', label: 'Presupuesto superado', description: 'Cuando el gasto supera el límite mensual' },
-  { key: 'gasto_compartido', icon: 'home-outline', label: 'Nuevo gasto compartido', description: 'Cuando un miembro del hogar registra un gasto' },
+  { key: 'gasto_compartido', icon: 'home-outline', label: 'Nuevo gasto compartido', description: 'Cuando un miembro del hogar registra un gasto', soon: true },
   { key: 'resumen_semanal', icon: 'stats-chart-outline', label: 'Resumen semanal', description: 'Todos los lunes a las 9:00 AM' },
 ];
 
@@ -577,7 +581,8 @@ export default function PerfilScreen() {
             </Text>
 
             {NOTIFICATION_OPTIONS.map((opt, i) => {
-              const value = user?.notificaciones_config?.[opt.key] ?? false;
+              // El recordatorio diario viene activado aunque la clave no exista todavía.
+              const value = user?.notificaciones_config?.[opt.key] ?? (opt.key === 'recordatorio_diario');
               const isLast = i === NOTIFICATION_OPTIONS.length - 1;
               return (
                 <View
@@ -596,13 +601,27 @@ export default function PerfilScreen() {
                     <Text style={[Typography.bodyMedium, { color: colors.textPrimary }]}>{opt.label}</Text>
                     <Text style={[Typography.caption, { color: colors.textTertiary }]}>{opt.description}</Text>
                   </View>
-                  <AppSwitch
-                    value={value}
-                    onValueChange={(v) => updateNotificationConfig(opt.key, v)}
-                  />
+                  {opt.soon ? (
+                    <Text style={[Typography.caption, { color: colors.textTertiary }]}>Próximamente</Text>
+                  ) : (
+                    <AppSwitch
+                      value={value}
+                      onValueChange={(v) => updateNotificationConfig(opt.key, v)}
+                    />
+                  )}
                 </View>
               );
             })}
+
+            <Pressable
+              onPress={async () => {
+                if (!(await AlertsService.sendExamples())) notifyError('Activá las notificaciones de Fiaka en los ajustes del celular');
+              }}
+              style={({ pressed }) => [{ paddingVertical: Spacing[2], alignSelf: 'center' }, pressed && { opacity: 0.6 }]}
+              accessibilityRole="button"
+            >
+              <Text style={[Typography.label, { color: colors.primary }]}>Enviarme un ejemplo de cada aviso</Text>
+            </Pressable>
 
             <View style={[s.modalActions, { marginTop: Spacing[2] }]}>
               <Pressable

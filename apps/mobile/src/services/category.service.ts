@@ -44,6 +44,8 @@ export const CategoryService = {
       .from('categories')
       .select('*')
       .eq('archivada', false)
+      // Ahorros bloqueados mientras se rehacen (2026-10-15): no se listan ni se eligen.
+      .eq('es_ahorro', false)
       .or(`es_sistema.eq.true,user_id.eq.${userId}`)
       .order('es_sistema', { ascending: false })
       .order('nombre');
@@ -76,6 +78,7 @@ export const CategoryService = {
       .select('*')
       .eq('parent_id', parentId)
       .eq('archivada', false)
+      .eq('es_ahorro', false)
       .order('nombre');
 
     if (error) throw error;

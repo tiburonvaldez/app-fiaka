@@ -9,6 +9,7 @@ export const NotificationsConfigSchema = z.object({
   gasto_compartido: z.boolean(),
   resumen_semanal: z.boolean(),
   limite_personalizado: z.boolean(),
+  recordatorio_diario: z.boolean().optional(),
 });
 
 export const UpdateProfileSchema = z.object({

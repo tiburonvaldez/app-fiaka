@@ -11,6 +11,8 @@ export const Colors = {
     subText: '#6B6358',
     primary: '#1F5B3A',
     primaryLight: '#EBF5F0',
+    // Fondo verde de los encabezados (Inicio, Hogar); en oscuro, uno más apagado.
+    brand: '#1F5B3A',
     income: '#1F5B3A',
     incomeLight: '#EBF5F0',
     expense: '#7A1F1F',
@@ -30,6 +32,9 @@ export const Colors = {
     // Borde claro suave para el botón Guardar (brillo sutil, no un aro marcado).
     glassBorderSoft: 'rgba(255,255,255,0.18)',
     glassBackdrop: 'rgba(26,26,21,0.18)',
+    // Cinta de obra del cartel "Próximamente" (igual en los dos temas).
+    tapeYellow: '#F2C230',
+    tapeBlack: '#1A1A15',
   },
   dark: {
     background: '#0F0F0C',
@@ -43,6 +48,7 @@ export const Colors = {
     subText: '#A8A090',
     primary: '#2E7D4F',
     primaryLight: '#162B20',
+    brand: '#1B4A30',
     income: '#2E7D4F',
     incomeLight: '#162B20',
     expense: '#9A2F2F',
@@ -60,6 +66,8 @@ export const Colors = {
     glassBorder: 'rgba(255,255,255,0.12)',
     glassBorderSoft: 'rgba(255,255,255,0.05)',
     glassBackdrop: 'rgba(0,0,0,0.35)',
+    tapeYellow: '#F2C230',
+    tapeBlack: '#1A1A15',
   },
 } as const;
 

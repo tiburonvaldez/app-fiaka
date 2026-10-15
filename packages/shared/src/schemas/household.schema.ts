@@ -5,6 +5,16 @@ export const CreateHouseholdSchema = z.object({
   descripcion: z.string().max(280, 'La descripción puede tener hasta 280 caracteres').nullable().optional(),
 });
 
+/** Tipos de hogar: cambia cómo se nombra en la pantalla (2026-10-15). */
+export const HOUSEHOLD_KINDS = ['hogar', 'departamento', 'casa', 'pareja', 'familia', 'amigos'] as const;
+export type HouseholdKind = (typeof HOUSEHOLD_KINDS)[number];
+
+export const UpdateHouseholdSchema = z.object({
+  nombre: z.string().trim().min(1, 'Poné un nombre').max(100),
+  descripcion: z.string().max(280, 'La descripción puede tener hasta 280 caracteres').nullable(),
+  tipo: z.enum(HOUSEHOLD_KINDS),
+});
+
 export const JoinHouseholdSchema = z.object({
   codigo_invitacion: z
     .string()
@@ -17,5 +27,6 @@ export const JoinHouseholdByLinkSchema = z.object({
 });
 
 export type CreateHouseholdInput = z.infer<typeof CreateHouseholdSchema>;
+export type UpdateHouseholdInput = z.infer<typeof UpdateHouseholdSchema>;
 export type JoinHouseholdInput = z.infer<typeof JoinHouseholdSchema>;
 export type JoinHouseholdByLinkInput = z.infer<typeof JoinHouseholdByLinkSchema>;

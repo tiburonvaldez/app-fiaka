@@ -74,8 +74,6 @@ export default function PresupuestosScreen() {
   const [isLoading, setIsLoading] = useState(true);
 
   const [goals, setGoals] = useState<GoalRow[]>([]);
-  // Ahorro general: lo guardado en Ahorro sin objetivo (solo en modo personal).
-  const [generalSaved, setGeneralSaved] = useState(0);
   const [isLoadingGoals, setIsLoadingGoals] = useState(true);
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [editingGoal, setEditingGoal] = useState<GoalRow | null>(null);
@@ -119,14 +117,10 @@ export default function PresupuestosScreen() {
     if (!user) { setIsLoadingGoals(false); return; }
     if (isHouseholdContext && !currentHousehold) { setIsLoadingGoals(false); setGoals([]); return; }
     try {
-      const [data, general] = await Promise.all([
-        isHouseholdContext
-          ? GoalService.getForHousehold(currentHousehold!.id)
-          : GoalService.getForUser(user.id),
-        isHouseholdContext ? Promise.resolve(0) : GoalService.getGeneralSaved(user.id).catch(() => 0),
-      ]);
+      const data = isHouseholdContext
+        ? await GoalService.getForHousehold(currentHousehold!.id)
+        : await GoalService.getForUser(user.id);
       setGoals(data);
-      setGeneralSaved(general);
     } catch {
       notifyError('No se pudieron cargar los objetivos');
     } finally {
@@ -460,31 +454,6 @@ export default function PresupuestosScreen() {
           isLoadingGoals ? (
             <ScreenLoader />
           ) : (<>
-          {generalSaved > 0 && (
-            <Pressable
-              onPress={() => router.push('/savings/general' as Parameters<typeof router.push>[0])}
-              style={({ pressed }) => [s.budgetCard, { backgroundColor: colors.surface }, pressed && { opacity: 0.8 }]}
-            >
-              <View style={s.budgetHeader}>
-                <View style={[s.budgetTitle, { flex: 1 }]}>
-                  <View style={[s.catIcon, { backgroundColor: colors.primaryLight }]}>
-                    <Ionicons name="wallet-outline" size={16} color={colors.primary} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>Ahorro general</Text>
-                    <Text style={[Typography.label, { color: colors.textSecondary }]}>Guardado en Ahorro sin elegir objetivo</Text>
-                  </View>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
-              </View>
-              <View style={s.budgetAmountCol}>
-                <Text style={[Typography.label, { color: colors.textSecondary }]}>Ahorrado</Text>
-                <Text style={[Typography.amountSmall, { color: colors.income }]} numberOfLines={1} adjustsFontSizeToFit>
-                  {formatCurrency(generalSaved, currency)}
-                </Text>
-              </View>
-            </Pressable>
-          )}
           {goals.length === 0 ? (
             <View style={s.emptyInline}>
               <Ionicons name="flag-outline" size={44} color={colors.textTertiary} />
@@ -723,6 +692,7 @@ export default function PresupuestosScreen() {
         onConfirm={confirmDeactivate}
         onCancel={() => setDeactivateTarget(null)}
       />
+
 
       {/* Modal crear/editar objetivo */}
       <GoalModal

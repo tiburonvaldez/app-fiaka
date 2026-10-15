@@ -32,6 +32,13 @@ function parseAmount(formatted: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/** Como parseAmount pero acepta 0 (vaciar lo ahorrado); vacío = no tocar. */
+function parseSaved(formatted: string): number | null {
+  if (!formatted.trim()) return null;
+  const n = Number(formatted.replace(/\./g, '').replace(',', '.'));
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 type Props = {
   visible: boolean;
   editingGoal: GoalRow | null;
@@ -46,6 +53,10 @@ export function GoalModal({ visible, editingGoal, currency, householdId, userId,
   const { colors } = useTheme();
   const [nombre, setNombre] = useState('');
   const [montoObjetivo, setMontoObjetivo] = useState('');
+  // "¿Cuánto tenés ya ahorrado?" — como "¿Cuánto tenés hoy?" en las cuentas.
+  // Solo objetivos personales: adjust_savings no ajusta los del hogar.
+  const [yaAhorrado, setYaAhorrado] = useState('');
+  const showSaved = !householdId && !editingGoal?.household_id;
   const [icono, setIcono] = useState('flag-outline');
   const [color, setColor] = useState(COLOR_LIST[9] ?? '#3b82f6');
   const [mes, setMes] = useState<number | null>(null);
@@ -60,6 +71,7 @@ export function GoalModal({ visible, editingGoal, currency, householdId, userId,
     if (editingGoal) {
       setNombre(editingGoal.nombre);
       setMontoObjetivo(formatAmountInput(String(editingGoal.monto_objetivo).replace('.', ',')));
+      setYaAhorrado(formatAmountInput(String(editingGoal.ahorrado).replace('.', ',')) || '0');
       setIcono(editingGoal.icono);
       setColor(editingGoal.color);
       if (editingGoal.fecha_objetivo) {
@@ -73,6 +85,7 @@ export function GoalModal({ visible, editingGoal, currency, householdId, userId,
     } else {
       setNombre('');
       setMontoObjetivo('');
+      setYaAhorrado('');
       setIcono('flag-outline');
       setColor(COLOR_LIST[9] ?? '#3b82f6');
       setMes(null);
@@ -102,6 +115,12 @@ export function GoalModal({ visible, editingGoal, currency, householdId, userId,
       return;
     }
 
+    const saved = showSaved ? parseSaved(yaAhorrado) : null;
+    if (showSaved && yaAhorrado.trim() && saved === null) {
+      notifyError('Revisá cuánto tenés ya ahorrado');
+      return;
+    }
+
     setIsSaving(true);
     try {
       if (editingGoal) {
@@ -112,8 +131,11 @@ export function GoalModal({ visible, editingGoal, currency, householdId, userId,
           monto_objetivo: input.monto_objetivo,
           fecha_objetivo: input.fecha_objetivo,
         });
+        // Si cambió, la diferencia queda como ajuste en el historial (no es gasto).
+        if (saved !== null && saved !== editingGoal.ahorrado) await GoalService.adjust(editingGoal.id, saved);
       } else {
-        await GoalService.create(result.data);
+        const id = await GoalService.create(result.data);
+        if (saved) await GoalService.adjust(id, saved);
       }
       await onSaved();
       onClose();
@@ -201,6 +223,26 @@ export function GoalModal({ visible, editingGoal, currency, householdId, userId,
               keyboardType="decimal-pad"
               onBlur={() => {}}
             />
+
+            {showSaved && (
+              <>
+                <Text style={[s.overline, { color: colors.textTertiary, marginTop: Spacing[5], marginBottom: Spacing[2] }]}>
+                  ¿Cuánto tenés ya ahorrado? (opcional)
+                </Text>
+                <TextInput
+                  style={[s.input, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.background }]}
+                  placeholder="0"
+                  placeholderTextColor={colors.textTertiary}
+                  value={yaAhorrado}
+                  onChangeText={(t) => setYaAhorrado(formatAmountInput(t))}
+                  keyboardType="decimal-pad"
+                  onBlur={() => {}}
+                />
+                <Text style={[Typography.caption, { color: colors.textTertiary, marginTop: Spacing[1] }]}>
+                  Lo que ya tenías guardado para esto. No cuenta como gasto.
+                </Text>
+              </>
+            )}
 
             {/* Fecha objetivo (opcional) */}
             <Text style={[s.overline, { color: colors.textTertiary, marginTop: Spacing[5], marginBottom: Spacing[2] }]}>

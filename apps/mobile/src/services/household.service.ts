@@ -1,6 +1,6 @@
 import * as FileSystem from 'expo-file-system/legacy';
 
-import type { CreateHouseholdInput } from '@fiaka/shared';
+import { UpdateHouseholdSchema, type CreateHouseholdInput, type Household, type UpdateHouseholdInput } from '@fiaka/shared';
 
 import { supabase } from './supabase';
 
@@ -40,7 +40,7 @@ export const HouseholdService = {
 
     if (memberError) throw memberError;
 
-    return household;
+    return household as Household;
   },
 
   async joinByCode(codigo: string, userId: string) {
@@ -64,7 +64,7 @@ export const HouseholdService = {
       throw error;
     }
 
-    return { household, pendingApproval: true };
+    return { household: household as Household, pendingApproval: true };
   },
 
   async joinByLink(linkId: string, userId: string) {
@@ -88,7 +88,20 @@ export const HouseholdService = {
       throw error;
     }
 
-    return { household, pendingApproval: true };
+    return { household: household as Household, pendingApproval: true };
+  },
+
+  /** Nombre, descripción y tipo (solo el admin: lo exige la política de la tabla). */
+  async update(householdId: string, input: UpdateHouseholdInput): Promise<Household> {
+    const parsed = UpdateHouseholdSchema.parse(input);
+    const { data, error } = await supabase
+      .from('households')
+      .update({ nombre: parsed.nombre, descripcion: parsed.descripcion?.trim() || null, tipo: parsed.tipo })
+      .eq('id', householdId)
+      .select()
+      .single();
+    if (error) throw error;
+    return data as Household;
   },
 
   async getMyHousehold(userId: string) {
@@ -127,7 +140,7 @@ export const HouseholdService = {
     // crypto.randomUUID(), que no existe en el celular y hacía fallar todo.
     const { data, error } = await supabase.rpc('regenerate_household_invite', { p_household_id: householdId });
     if (error) throw error;
-    return data;
+    return data as Household;
   },
 
   /**
@@ -177,17 +190,6 @@ export const HouseholdService = {
     return data.signedUrl;
   },
 
-  async getDebts(householdId: string) {
-    const { data, error } = await supabase
-      .from('debts')
-      .select('*, deudor:users!deudor_user_id(nombre, avatar_url), acreedor:users!acreedor_user_id(nombre, avatar_url)')
-      .eq('household_id', householdId)
-      .eq('pagada', false);
-
-    if (error) throw error;
-    return data ?? [];
-  },
-
   async getPendingMembers(householdId: string) {
     const { data, error } = await supabase
       .from('household_members')
@@ -212,15 +214,6 @@ export const HouseholdService = {
       p_household_id: householdId,
       p_user_id: userId,
     });
-    if (error) throw error;
-  },
-
-  async markDebtPaid(debtId: string) {
-    const { error } = await supabase
-      .from('debts')
-      .update({ pagada: true, fecha_pago: new Date().toISOString() })
-      .eq('id', debtId);
-
     if (error) throw error;
   },
 };

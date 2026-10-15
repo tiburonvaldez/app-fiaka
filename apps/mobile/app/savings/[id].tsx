@@ -14,9 +14,9 @@ import { useTheme } from '@/src/hooks/useTheme';
 import { Typography, FontFamily } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
 
-// Detalle de un ahorro: un objetivo (id = categoría del objetivo) o el
-// "Ahorro general" (id = 'general': lo guardado en Ahorro sin objetivo).
-// Total ahorrado, meta y progreso si es objetivo, y cada aporte.
+// Detalle de un objetivo (meta con monto): lo ahorrado, el progreso y cada
+// movimiento: aportes (gastos) y ajustes ("¿cuánto ya tenés?").
+// Los ahorros están bloqueados mientras se rehacen (2026-10-15): no se llega acá.
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
@@ -27,7 +27,6 @@ function dateLabel(ymd: string) {
 
 export default function SavingsDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const isGeneral = id === 'general';
   const { colors } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -41,8 +40,8 @@ export default function SavingsDetailScreen() {
     if (!user || !id) return;
     try {
       const [g, contributions] = await Promise.all([
-        isGeneral ? Promise.resolve(null) : GoalService.getById(id),
-        GoalService.getContributions(isGeneral ? null : id, user.id),
+        GoalService.getById(id),
+        GoalService.getContributions(id, user.id),
       ]);
       setGoal(g);
       setItems(contributions);
@@ -51,14 +50,15 @@ export default function SavingsDetailScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [user, id, isGeneral]);
+  }, [user, id]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const s = styles(colors);
   if (isLoading) return <View style={s.root}><ScreenLoader /></View>;
 
-  const total = isGeneral ? items.reduce((a, r) => a + r.monto, 0) : goal?.ahorrado ?? 0;
+  const isSaving = !!goal?.es_ahorro;
+  const total = goal?.ahorrado ?? 0;
   const accent = goal?.color ?? colors.primary;
   const pct = goal ? Math.min(goal.porcentaje, 100) : 0;
   const falta = goal ? Math.max(goal.monto_objetivo - goal.ahorrado, 0) : 0;
@@ -70,7 +70,7 @@ export default function SavingsDetailScreen() {
         <Pressable onPress={() => router.back()} style={s.headerSide} hitSlop={10} accessibilityRole="button" accessibilityLabel="Volver">
           <BackLabel />
         </Pressable>
-        <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>{isGeneral ? 'Ahorro' : 'Objetivo'}</Text>
+        <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>{isSaving ? 'Ahorro' : 'Objetivo'}</Text>
         <View style={s.headerSide} />
       </View>
       <View style={[s.hairline, { backgroundColor: colors.border }]} />
@@ -78,16 +78,16 @@ export default function SavingsDetailScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: 110 + insets.bottom }}>
         <View style={s.hero}>
           <View style={s.identity}>
-            <View style={[s.icon, { backgroundColor: isGeneral ? colors.primaryLight : accent + '25' }]}>
-              {isGeneral
+            <View style={[s.icon, { backgroundColor: isSaving ? colors.primaryLight : accent + '25' }]}>
+              {isSaving
                 ? <Ionicons name="wallet-outline" size={20} color={colors.primary} />
                 : <Ionicons name={resolveCategoryIcon(goal?.icono ?? 'flag-outline')} size={20} color={iconContrastColor(accent)} />}
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[s.name, { color: colors.textPrimary }]} numberOfLines={1}>{isGeneral ? 'Ahorro general' : goal?.nombre}</Text>
+              <Text style={[s.name, { color: colors.textPrimary }]} numberOfLines={1}>{goal?.nombre}</Text>
               <Text style={[s.sub, { color: colors.textSecondary }]} numberOfLines={2}>
-                {isGeneral
-                  ? 'Lo que guardaste en Ahorro sin elegir un objetivo'
+                {isSaving
+                  ? 'Plata guardada: no resta de tus cuentas'
                   : goal?.fecha_objetivo ? `Meta para el ${dateLabel(goal.fecha_objetivo)}` : isHousehold ? 'Objetivo del hogar' : 'Objetivo personal'}
               </Text>
             </View>
@@ -98,7 +98,7 @@ export default function SavingsDetailScreen() {
             {formatCurrency(total, 'ARS')}
           </Text>
 
-          {goal && (
+          {goal && !isSaving && (
             <>
               <View style={[s.track, { backgroundColor: colors.border }]}>
                 <View style={[s.fill, { width: `${pct}%`, backgroundColor: colors.income }]} />
@@ -113,16 +113,29 @@ export default function SavingsDetailScreen() {
         <View style={[s.hairline, { backgroundColor: colors.border }]} />
 
         <Text style={[s.overline, s.listTitle, { color: colors.textTertiary }]}>
-          APORTES · {items.length}
+          MOVIMIENTOS · {items.length}
         </Text>
 
         {items.length === 0 ? (
           <View style={s.empty}>
             <Ionicons name="wallet-outline" size={28} color={colors.textTertiary} />
-            <Text style={[s.emptyText, { color: colors.textSecondary }]}>Todavía no hay aportes</Text>
+            <Text style={[s.emptyText, { color: colors.textSecondary }]}>Todavía no hay movimientos</Text>
           </View>
         ) : (
-          items.map((r) => (
+          items.map((r) => r.kind === 'ajuste' ? (
+            // Un ajuste no es un movimiento: no abre nada, solo muestra el cambio.
+            <View key={r.id} style={[s.row, { borderBottomColor: colors.border }]}>
+              <View style={s.info}>
+                <Text style={[s.rowTitle, { color: colors.textPrimary }]} numberOfLines={1}>{r.descripcion ?? 'Ajuste'}</Text>
+                <Text style={[s.rowSub, { color: colors.subText }]} numberOfLines={1}>
+                  {dateLabel(r.fecha)} · no es gasto
+                </Text>
+              </View>
+              <Text style={[s.rowAmount, { color: r.monto < 0 ? colors.expense : colors.income }]}>
+                {r.monto < 0 ? '−' : '+'}{formatCurrency(Math.abs(r.monto), 'ARS')}
+              </Text>
+            </View>
+          ) : (
             <Pressable
               key={r.id}
               onPress={() => router.push(`/transaction/${r.id}` as Parameters<typeof router.push>[0])}
@@ -140,16 +153,17 @@ export default function SavingsDetailScreen() {
         )}
       </ScrollView>
 
-      <View style={[s.footer, { backgroundColor: colors.background, borderTopColor: colors.border, paddingBottom: 16 + insets.bottom }]}>
+      <View style={[s.footer, s.footerRow, { backgroundColor: colors.background, borderTopColor: colors.border, paddingBottom: 16 + insets.bottom }]}>
         <Pressable
-          onPress={() => router.push(`/transaction/new?tipo=egreso&ahorro=1${isGeneral ? '' : `&objetivo=${id}`}` as Parameters<typeof router.push>[0])}
-          style={({ pressed }) => [s.cta, { backgroundColor: colors.primary }, pressed && { opacity: 0.85 }]}
+          onPress={() => router.push(`/transaction/new?tipo=egreso&ahorro=1&objetivo=${id}` as Parameters<typeof router.push>[0])}
+          style={({ pressed }) => [s.cta, { flex: 1, backgroundColor: colors.primary }, pressed && { opacity: 0.85 }]}
           accessibilityRole="button"
         >
           <Ionicons name="arrow-down-circle-outline" size={18} color="#FFFFFF" />
           <Text style={s.ctaLabel}>Aportar</Text>
         </Pressable>
       </View>
+
     </View>
   );
 }
@@ -184,5 +198,6 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
 
     footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 0.5 },
     cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 15, borderRadius: 4 },
+    footerRow: { flexDirection: 'row', gap: 10 },
     ctaLabel: { color: '#FFFFFF', fontSize: 16, fontFamily: FontFamily.semiBold },
   });

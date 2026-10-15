@@ -18,4 +18,6 @@ export type Category = {
   monto_objetivo: number | null;
   /** Fecha límite opcional del objetivo de ahorro. */
   fecha_objetivo: string | null;
+  /** Subcategoría de "Ahorro" que es un ahorro (plata guardada) y no un objetivo. */
+  es_ahorro?: boolean;
 };

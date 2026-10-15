@@ -23,6 +23,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CreateTransactionSchema, CreateRecurringTemplateSchema, buildInstallmentPlan, installmentDates, interestSurchargePct, formatCurrency, resolveCategoryIcon } from '@fiaka/shared';
 
+import { DailyReminderService } from '@/src/services/dailyReminder.service';
+import { AlertsService } from '@/src/services/alerts.service';
 import { TransactionsService } from '@/src/services/transactions.service';
 import { RecurringService } from '@/src/services/recurring.service';
 import { CategoryService } from '@/src/services/category.service';
@@ -388,6 +390,7 @@ export default function NewTransactionScreen() {
   // ── Confirmación al guardar (pantalla breve con dato útil del mes) ──────
   const [confirmation, setConfirmation] = useState<SaveConfirmationData | null>(null);
   const money = (n: number) => formatCurrency(n, user?.moneda_preferida ?? 'ARS');
+  const parentIsAhorro = categories.some((c) => c.id === selectedParentId && c.es_sistema && c.nombre === 'Ahorro');
   const categoryName = (id: string) => [...categories, ...subcategories].find((c) => c.id === id)?.nombre ?? 'Sin categoría';
   const methodName = () => paymentMethods.find((m) => m.id === paymentMethodId)?.nombre ?? '';
 
@@ -399,9 +402,21 @@ export default function NewTransactionScreen() {
       .catch(() => { /* sin dato útil: la confirmación se muestra igual */ });
   }
 
+  /** Después de guardar: no recordar más por hoy (si es nuevo) y avisar si se cruzó un presupuesto. */
+  function syncNotifications(isNew: boolean) {
+    if (!user) return;
+    if (isNew) DailyReminderService.sync(user.id, DailyReminderService.isEnabled(user.notificaciones_config), { registeredToday: true });
+    AlertsService.sync(user, currentHousehold?.id ?? null);
+  }
+
   async function handleSave() {
     if (!categoriaId) {
       notifyError('Elegí una categoría para continuar');
+      return;
+    }
+    // Un aporte a Ahorro a secas no sumaría a ningún objetivo.
+    if (parentIsAhorro && !subcatId) {
+      notifyError(subcategories.length > 0 ? 'Elegí a qué objetivo va' : 'Primero creá un objetivo en Presupuestos');
       return;
     }
     const montoNum = parseFloat(monto.replace(/\./g, '').replace(',', '.'));
@@ -491,6 +506,7 @@ export default function NewTransactionScreen() {
           },
           user.id,
         );
+        syncNotifications(true);
         await haptic.success();
         const montoCadaCuota = sinInteres ? montoNum / cuotas : cuotaNum!;
         let primeraCuota: string | null = null;
@@ -554,6 +570,7 @@ export default function NewTransactionScreen() {
       } else {
         await TransactionsService.create(result.data, user.id);
       }
+      syncNotifications(!editId);
       await haptic.success();
 
       const detail = [categoryName(categoriaId), methodName()].filter(Boolean).join(' · ');
@@ -708,7 +725,7 @@ export default function NewTransactionScreen() {
 
           {subcategories.length > 0 && (
             <Animated.View style={[{ marginTop: 12 }, subRowStyle]}>
-              <Text style={[s.fieldLabel, { color: colors.textTertiary, marginBottom: 8 }]}>{ahorroMode ? 'OBJETIVO' : 'SUBCATEGORÍA'}</Text>
+              <Text style={[s.fieldLabel, { color: colors.textTertiary, marginBottom: 8 }]}>{parentIsAhorro ? 'OBJETIVO' : 'SUBCATEGORÍA'}</Text>
               <View style={s.categoryGrid}>
                 {subcategories.map((sub) => {
                   const active = subcatId === sub.id;

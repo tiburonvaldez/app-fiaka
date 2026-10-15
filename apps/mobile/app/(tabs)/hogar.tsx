@@ -1,38 +1,31 @@
-﻿import { useEffect, useState, useCallback } from 'react';
+﻿import { useState } from 'react';
 import {
   View,
   Text,
-  ScrollView,
   StyleSheet,
   Pressable,
   Modal,
   TextInput,
   Share,
   Image,
-  Platform,
 } from 'react-native';
 import { Spinner } from '@/src/components/ui/Spinner';
-import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
-import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 
-import { useRouter } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 
-import { formatCurrency, parseYMD } from '@fiaka/shared';
-import type { Debt, Household } from '@fiaka/shared';
+import type { Household } from '@fiaka/shared';
 
 import { HouseholdService } from '@/src/services/household.service';
-import { TransactionsService } from '@/src/services/transactions.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
+import { Typography, Spacing, BorderRadius } from '@/src/theme';
 import { notifyError, notifyInfo } from '@/src/utils/notify';
-import { UserAvatar } from '@/src/components/ui/UserAvatar';
 import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
 import { haptic } from '@/src/utils/haptics';
+import { pickSquarePhoto } from '@/src/utils/pickPhoto';
 import { Toast } from '@/src/components/ui/Toast';
+import { HouseholdOverview } from '@/src/components/household/HouseholdOverview';
 
 // Tipografía de esta pantalla, un escalón más grande que el resto de la
 // app a pedido — HT en vez de tocar el token compartido, que se usa en
@@ -56,46 +49,10 @@ const HT = {
   amountSmall: bump(BaseT.amountSmall, 1),
 };
 
-type Member = {
-  id: string;
-  user_id: string;
-  rol: 'admin' | 'miembro';
-  estado: string;
-  users: { id: string; nombre: string; avatar_url: string | null; email: string } | null;
-};
-
-type PendingMember = {
-  id: string;
-  user_id: string;
-  users: { nombre: string; email: string } | null;
-};
-
-type HouseholdTx = {
-  id: string;
-  tipo: string;
-  monto: number;
-  moneda: string;
-  descripcion: string | null;
-  fecha: string;
-  users: { nombre: string } | null;
-};
-
-type DebtWithUsers = Debt & {
-  deudor: { nombre: string };
-  acreedor: { nombre: string };
-};
-
 export default function HogarScreen() {
   const { colors } = useTheme();
-  const router = useRouter();
   const { user } = useAuthStore();
   const { currentHousehold, setCurrentHousehold } = useHouseholdStore();
-
-  const [members, setMembers] = useState<Member[]>([]);
-  const [debts, setDebts] = useState<DebtWithUsers[]>([]);
-  const [householdTxs, setHouseholdTxs] = useState<HouseholdTx[]>([]);
-  const [pendingMembers, setPendingMembers] = useState<PendingMember[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
 
   // Create modal
   const [showCreate, setShowCreate] = useState(false);
@@ -106,94 +63,15 @@ export default function HogarScreen() {
   // Después de crear, el mismo modal pasa a "invitá a los tuyos".
   const [createdHousehold, setCreatedHousehold] = useState<Household | null>(null);
 
-  // Foto del hogar (bucket privado → URL firmada)
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-
   // Join modal
   const [showJoin, setShowJoin] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [isJoining, setIsJoining] = useState(false);
 
-  // Confirm dialog (reject / remove member)
-  const [confirmAction, setConfirmAction] = useState<{ type: 'reject' | 'remove'; id: string; label: string } | null>(null);
-  const [isConfirmLoading, setIsConfirmLoading] = useState(false);
-
-  const isAdmin = currentHousehold?.admin_user_id === user?.id;
-
-  useEffect(() => {
-    let cancelled = false;
-    const path = currentHousehold?.foto_path;
-    if (!path) { setPhotoUrl(null); return; }
-    HouseholdService.getPhotoUrl(path).then((url) => { if (!cancelled) setPhotoUrl(url); });
-    return () => { cancelled = true; };
-  }, [currentHousehold?.foto_path]);
-
-  async function pickPhoto(): Promise<{ uri: string; mimeType: string } | null> {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        // Sin recorte en Android: ExpoCropImageActivity queda en blanco con edge-to-edge.
-        allowsEditing: Platform.OS === 'ios',
-        aspect: [1, 1],
-        quality: 0.6,
-      });
-      if (result.canceled || !result.assets[0]) return null;
-      const asset = result.assets[0];
-      return { uri: asset.uri, mimeType: asset.mimeType ?? 'image/jpeg' };
-    } catch {
-      notifyError('No se pudo abrir la galería');
-      return null;
-    }
-  }
-
-  // El admin puede cambiar la foto tocándola en la tarjeta del hogar.
-  async function handleChangePhoto() {
-    if (!currentHousehold || !isAdmin) return;
-    const picked = await pickPhoto();
-    if (!picked) return;
-    try {
-      const path = await HouseholdService.uploadPhoto(currentHousehold.id, picked.uri, picked.mimeType);
-      setCurrentHousehold({ ...currentHousehold, foto_path: path });
-      setPhotoUrl(picked.uri);
-    } catch (e) {
-      notifyError(e instanceof Error ? e.message : 'No se pudo subir la foto');
-    }
-  }
-
   function inviteMessage(h: Pick<Household, 'nombre' | 'codigo_invitacion' | 'descripcion'>) {
     return `Te invito a mi hogar "${h.nombre}" en Fiaka${h.descripcion ? ` (${h.descripcion})` : ''}. ` +
       `Abrí la app, entrá a Hogar → "Unirme con código" y poné: ${h.codigo_invitacion}`;
   }
-
-  const loadData = useCallback(async () => {
-    if (!currentHousehold) {
-      setIsLoading(false);
-      return;
-    }
-    try {
-      const promises: Promise<unknown>[] = [
-        HouseholdService.getMembers(currentHousehold.id),
-        HouseholdService.getDebts(currentHousehold.id),
-        TransactionsService.getHousehold(currentHousehold.id, {}),
-      ];
-      if (isAdmin) promises.push(HouseholdService.getPendingMembers(currentHousehold.id));
-
-      const [membersData, debtsData, txsData, pendingData] = await Promise.all(promises);
-      setMembers((membersData as Member[]).filter((m) => m.estado === 'aceptado'));
-      setDebts(debtsData as DebtWithUsers[]);
-      setHouseholdTxs(txsData as HouseholdTx[]);
-      if (pendingData) setPendingMembers(pendingData as PendingMember[]);
-    } catch {
-      notifyError('No se pudieron cargar los datos del hogar');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [currentHousehold, isAdmin]);
-
-  useEffect(() => {
-    setIsLoading(true);
-    loadData();
-  }, [loadData]);
 
   async function handleCreate() {
     if (!createName.trim() || !user) return;
@@ -246,58 +124,6 @@ export default function HogarScreen() {
       notifyError(e instanceof Error ? e.message : 'Código inválido');
     } finally {
       setIsJoining(false);
-    }
-  }
-
-  async function handleShareCode() {
-    if (!currentHousehold) return;
-    await Share.share({ message: inviteMessage(currentHousehold) });
-  }
-
-  async function handleApprove(userId: string) {
-    if (!currentHousehold) return;
-    try {
-      await HouseholdService.approveMember(currentHousehold.id, userId);
-      await haptic.success();
-      await loadData();
-    } catch {
-      notifyError('No se pudo aprobar el miembro');
-    }
-  }
-
-  function handleReject(userId: string) {
-    setConfirmAction({ type: 'reject', id: userId, label: '' });
-  }
-
-  function handleRemoveMember(memberId: string, memberName: string) {
-    setConfirmAction({ type: 'remove', id: memberId, label: memberName });
-  }
-
-  async function runConfirmAction() {
-    if (!currentHousehold || !confirmAction) return;
-    setIsConfirmLoading(true);
-    try {
-      if (confirmAction.type === 'reject') {
-        await HouseholdService.rejectMember(currentHousehold.id, confirmAction.id);
-      } else {
-        await HouseholdService.removeMember(currentHousehold.id, confirmAction.id);
-      }
-      await loadData();
-      setConfirmAction(null);
-    } catch {
-      notifyError(confirmAction.type === 'reject' ? 'No se pudo rechazar al miembro' : 'No se pudo expulsar al miembro');
-    } finally {
-      setIsConfirmLoading(false);
-    }
-  }
-
-  async function handleMarkDebtPaid(debtId: string) {
-    try {
-      await HouseholdService.markDebtPaid(debtId);
-      await haptic.success();
-      await loadData();
-    } catch {
-      notifyError('No se pudo marcar la deuda como saldada');
     }
   }
 
@@ -377,7 +203,7 @@ export default function HogarScreen() {
 
                   <Pressable
                     style={s.photoPicker}
-                    onPress={async () => { const p = await pickPhoto(); if (p) setCreatePhoto(p); }}
+                    onPress={async () => { const p = await pickSquarePhoto(); if (p) setCreatePhoto(p); }}
                     accessibilityLabel="Elegir foto del hogar"
                   >
                     {createPhoto ? (
@@ -476,251 +302,13 @@ export default function HogarScreen() {
     );
   }
 
-  // ── Con hogar ──────────────────────────────────────────────
-  if (isLoading) {
-    return (
-      <View style={[s.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ScreenLoader />
-      </View>
-    );
-  }
-
-  return (
-    <ScrollView
-      style={s.container}
-      contentContainerStyle={s.content}
-    >
-      {/* Tarjeta del hogar */}
-      <View style={[s.householdCard, { backgroundColor: colors.primary }]}>
-        <View style={s.householdTop}>
-          <Pressable onPress={handleChangePhoto} disabled={!isAdmin} accessibilityLabel="Foto del hogar">
-            {photoUrl ? (
-              <Image source={{ uri: photoUrl }} style={s.photoSmall} />
-            ) : (
-              <View style={[s.photoSmall, s.photoPlaceholder, { backgroundColor: 'rgba(255,255,255,0.18)' }]}>
-                <Ionicons name={isAdmin ? 'camera-outline' : 'home'} size={22} color="#fff" />
-              </View>
-            )}
-          </Pressable>
-          <View style={{ flex: 1 }}>
-            <Text style={[HT.caption, { color: 'rgba(255,255,255,0.75)' }]}>Mi hogar</Text>
-            <Text style={[HT.headingLarge, { color: '#fff', marginTop: 2 }]} numberOfLines={2}>
-              {currentHousehold.nombre}
-            </Text>
-          </View>
-        </View>
-        {currentHousehold.descripcion ? (
-          <Text style={[HT.bodySmall, { color: 'rgba(255,255,255,0.85)' }]}>{currentHousehold.descripcion}</Text>
-        ) : null}
-        <View style={s.codeRow}>
-          <View>
-            <Text style={[HT.caption, { color: 'rgba(255,255,255,0.6)' }]}>Código de invitación</Text>
-            <Text style={[HT.headingSmall, { color: '#fff', letterSpacing: 2 }]}>
-              {currentHousehold.codigo_invitacion}
-            </Text>
-          </View>
-          <Pressable style={s.shareBtn} onPress={handleShareCode}>
-            <Text style={[HT.label, { color: '#fff' }]}>Compartir</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Solicitudes pendientes (solo admin) */}
-      {isAdmin && pendingMembers.length > 0 && (
-        <View style={s.section}>
-          <Text style={[HT.headingSmall, { color: colors.textPrimary }]}>
-            Solicitudes pendientes ({pendingMembers.length})
-          </Text>
-          {pendingMembers.map((pm) => (
-            <View key={pm.id} style={[s.memberRow, { backgroundColor: colors.warningLight }]}>
-              <View style={[s.avatar, { backgroundColor: colors.warning + '40' }]}>
-                <Text style={[HT.headingSmall, { color: colors.warning }]}>
-                  {(pm.users?.nombre ?? '?').charAt(0).toUpperCase()}
-                </Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[HT.bodyMedium, { color: colors.textPrimary }]}>
-                  {pm.users?.nombre ?? 'Desconocido'}
-                </Text>
-                <Text style={[HT.caption, { color: colors.textSecondary }]}>
-                  {pm.users?.email}
-                </Text>
-              </View>
-              <View style={{ flexDirection: 'row', gap: Spacing[2] }}>
-                <Pressable
-                  style={[s.actionBtn, { backgroundColor: colors.successLight }]}
-                  onPress={() => handleApprove(pm.user_id)}
-                >
-                  <Ionicons name="checkmark" size={16} color={colors.success} />
-                </Pressable>
-                <Pressable
-                  style={[s.actionBtn, { backgroundColor: colors.errorLight }]}
-                  onPress={() => handleReject(pm.user_id)}
-                >
-                  <Ionicons name="close" size={16} color={colors.error} />
-                </Pressable>
-              </View>
-            </View>
-          ))}
-        </View>
-      )}
-
-      {/* Miembros */}
-      <View style={s.section}>
-        <Text style={[HT.headingSmall, { color: colors.textPrimary }]}>
-          Miembros ({members.length})
-        </Text>
-        <View style={[s.card, { backgroundColor: colors.surface }]}>
-          {members.map((member, i) => {
-            const isMe = member.user_id === user?.id;
-            const isAdminMember = member.rol === 'admin';
-            const nombre = member.users?.nombre ?? 'Desconocido';
-            const isLast = i === members.length - 1;
-            return (
-              <View
-                key={member.id}
-                style={[
-                  s.memberCard,
-                  !isLast && { borderBottomWidth: 1, borderBottomColor: colors.border },
-                ]}
-              >
-                <UserAvatar
-                  path={member.users?.avatar_url}
-                  name={nombre}
-                  size={40}
-                  radius={20}
-                  bg={isAdminMember ? colors.primaryLight : colors.surfaceElevated}
-                  letterColor={isAdminMember ? colors.primary : colors.textSecondary}
-                />
-                <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing[2] }}>
-                    <Text style={[HT.bodyMedium, { color: colors.textPrimary }]}>
-                      {nombre}{isMe ? ' (vos)' : ''}
-                    </Text>
-                    {isAdminMember && (
-                      <View style={[s.rolBadge, { backgroundColor: colors.primaryLight }]}>
-                        <Text style={[HT.caption, { color: colors.primary }]}>Admin</Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text style={[HT.caption, { color: colors.textTertiary }]}>
-                    {member.users?.email}
-                  </Text>
-                </View>
-                {isAdmin && !isMe && (
-                  <Pressable onPress={() => handleRemoveMember(member.user_id, nombre)}>
-                    <Text style={[HT.caption, { color: colors.error }]}>Expulsar</Text>
-                  </Pressable>
-                )}
-              </View>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Deudas */}
-      {debts.length > 0 && (
-        <View style={s.section}>
-          <Text style={[HT.headingSmall, { color: colors.textPrimary }]}>
-            Deudas entre miembros
-          </Text>
-          {debts.map((debt) => {
-            const isInvolved = debt.deudor_user_id === user?.id || debt.acreedor_user_id === user?.id;
-            return (
-              <View key={debt.id} style={[s.debtCard, { backgroundColor: colors.surface }]}>
-                <View style={s.debtInfo}>
-                  <Text style={[HT.bodyMedium, { color: colors.textPrimary }]}>
-                    <Text style={{ fontWeight: '700' }}>{debt.deudor.nombre}</Text>
-                    {' le debe a '}
-                    <Text style={{ fontWeight: '700' }}>{debt.acreedor.nombre}</Text>
-                  </Text>
-                  <Text style={[HT.amountSmall, { color: colors.expense }]}>
-                    {formatCurrency(debt.monto, debt.moneda)}
-                  </Text>
-                </View>
-                {isInvolved && (
-                  <Pressable
-                    style={[s.actionBtn, { backgroundColor: colors.successLight, paddingHorizontal: Spacing[3], flexDirection: 'row', gap: 4, width: 'auto' }]}
-                    onPress={() => handleMarkDebtPaid(debt.id)}
-                  >
-                    <Ionicons name="checkmark" size={14} color={colors.success} />
-                    <Text style={[HT.label, { color: colors.success }]}>Saldar</Text>
-                  </Pressable>
-                )}
-              </View>
-            );
-          })}
-        </View>
-      )}
-
-      {/* Gastos del hogar */}
-      <View style={s.section}>
-        <View style={s.sectionHeader}>
-          <Text style={[HT.headingSmall, { color: colors.textPrimary }]}>
-            Gastos del hogar
-          </Text>
-          <Pressable
-            onPress={() => router.push('/transaction/new?compartida=true' as Parameters<typeof router.push>[0])}
-          >
-            <Text style={[HT.label, { color: colors.primary }]}>+ Agregar</Text>
-          </Pressable>
-        </View>
-
-        {householdTxs.length === 0 ? (
-          <View style={[s.emptyInline, { backgroundColor: colors.surface }]}>
-            <Ionicons name="list-outline" size={32} color={colors.textSecondary} />
-            <Text style={[HT.bodySmall, { color: colors.textSecondary, textAlign: 'center' }]}>
-              Sin gastos del hogar todavía
-            </Text>
-          </View>
-        ) : (
-          householdTxs.slice(0, 10).map((t) => (
-            <Pressable
-              key={t.id}
-              style={[s.txRow, { backgroundColor: colors.surface }]}
-              onPress={() => router.push(`/transaction/${t.id}` as Parameters<typeof router.push>[0])}
-            >
-              <View style={[s.txIcon, { backgroundColor: t.tipo === 'ingreso' ? colors.incomeLight : colors.expenseLight }]}>
-                <Ionicons name="home-outline" size={18} color={t.tipo === 'ingreso' ? colors.income : colors.expense} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[HT.bodyMedium, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {t.descripcion ?? 'Sin descripción'}
-                </Text>
-                <Text style={[HT.caption, { color: colors.textSecondary }]}>
-                  {t.users?.nombre ?? 'Desconocido'} · {parseYMD(t.fecha).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}
-                </Text>
-              </View>
-              <Text style={[HT.amountSmall, { color: t.tipo === 'ingreso' ? colors.income : colors.expense }]}>
-                {t.tipo === 'egreso' ? '−' : '+'}{formatCurrency(t.monto, t.moneda as Parameters<typeof formatCurrency>[1])}
-              </Text>
-            </Pressable>
-          ))
-        )}
-      </View>
-
-      <ConfirmDialog
-        visible={!!confirmAction}
-        title={confirmAction?.type === 'reject' ? 'Rechazar solicitud' : 'Expulsar miembro'}
-        message={
-          confirmAction?.type === 'reject'
-            ? '¿Estás seguro?'
-            : `¿Expulsar a ${confirmAction?.label} del hogar?`
-        }
-        confirmLabel={confirmAction?.type === 'reject' ? 'Rechazar' : 'Expulsar'}
-        destructive
-        loading={isConfirmLoading}
-        onConfirm={runConfirmAction}
-        onCancel={() => setConfirmAction(null)}
-      />
-    </ScrollView>
-  );
+  // ── Con hogar: resumen de todos los miembros (src/components/household) ──
+  return <HouseholdOverview />;
 }
 
 const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    content: { padding: Spacing[4], paddingTop: Spacing[12], gap: Spacing[5], paddingBottom: 32 },
 
     emptyState: {
       flex: 1,
@@ -767,11 +355,9 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     modalLinkBtn: { alignItems: 'center', padding: Spacing[2] },
     photoPicker: { alignItems: 'center', gap: Spacing[2], marginBottom: Spacing[2] },
     photoLarge: { width: 84, height: 84, borderRadius: 42 },
-    photoSmall: { width: 52, height: 52, borderRadius: 26 },
     photoPlaceholder: { alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
     createdHeader: { alignItems: 'center', gap: Spacing[2] },
     codeBox: { borderWidth: 1, borderRadius: BorderRadius.lg, padding: Spacing[3], alignItems: 'center', gap: 2 },
-    householdTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing[3] },
     modalBtn: {
       flex: 1,
       padding: Spacing[3],
@@ -779,100 +365,10 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       alignItems: 'center',
     },
 
-    householdCard: {
-      borderRadius: BorderRadius['2xl'],
-      padding: Spacing[5],
-      gap: Spacing[3],
-      ...Shadow.lg,
-    },
-    codeRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-end',
-      justifyContent: 'space-between',
-      paddingTop: Spacing[2],
-      borderTopWidth: 1,
-      borderTopColor: 'rgba(255,255,255,0.2)',
-    },
-    shareBtn: {
-      backgroundColor: 'rgba(255,255,255,0.2)',
-      paddingHorizontal: Spacing[3],
-      paddingVertical: Spacing[2],
-      borderRadius: BorderRadius.full,
-    },
 
-    section: { gap: Spacing[3] },
-    sectionHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-    },
 
-    card: { borderRadius: BorderRadius.xl, overflow: 'hidden', ...Shadow.sm },
-    memberCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      padding: Spacing[4],
-      gap: Spacing[3],
-    },
-    memberRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      padding: Spacing[3],
-      borderRadius: BorderRadius.lg,
-      gap: Spacing[3],
-      ...Shadow.sm,
-    },
-    avatar: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    rolBadge: {
-      paddingHorizontal: Spacing[2],
-      paddingVertical: 2,
-      borderRadius: BorderRadius.sm,
-    },
-    actionBtn: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
 
-    debtCard: {
-      borderRadius: BorderRadius.lg,
-      padding: Spacing[4],
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: Spacing[3],
-      ...Shadow.sm,
-    },
-    debtInfo: { flex: 1, gap: Spacing[1] },
 
-    emptyInline: {
-      alignItems: 'center',
-      padding: Spacing[5],
-      borderRadius: BorderRadius.xl,
-      gap: Spacing[2],
-    },
 
-    txRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      padding: Spacing[3],
-      borderRadius: BorderRadius.lg,
-      gap: Spacing[3],
-      ...Shadow.sm,
-    },
-    txIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
   });
 

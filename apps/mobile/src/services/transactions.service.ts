@@ -98,7 +98,7 @@ export const TransactionsService = {
   async getHousehold(householdId: string, params?: { from?: string; to?: string }) {
     let query = supabase
       .from('transactions')
-      .select('*, users!inner(nombre, avatar_url)')
+      .select('*, users!inner(nombre, avatar_url), categories(nombre, icono, color)')
       .eq('household_id', householdId)
       .is('deleted_at', null)
       .order('fecha', { ascending: false });

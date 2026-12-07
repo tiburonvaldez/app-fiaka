@@ -31,6 +31,7 @@ import { Typography, Spacing, BorderRadius, Shadow, FontSize, FontFamily } from 
 import { notifyError } from '@/src/utils/notify';
 import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
 import { Toast } from '@/src/components/ui/Toast';
+import { handlePlanLimitError } from '@/src/utils/planLimit';
 
 // Auto-inserts "." as a thousands separator while the user types; "," (decimals) stays manual.
 function formatAmountInput(raw: string): string {
@@ -199,6 +200,7 @@ export default function PresupuestosScreen() {
       setShowModal(false);
       await loadBudgets();
     } catch (e) {
+      if (handlePlanLimitError(e)) return;
       notifyError(e instanceof Error ? e.message : 'No se pudo guardar el presupuesto');
     } finally {
       setIsSaving(false);

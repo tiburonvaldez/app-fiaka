@@ -20,6 +20,7 @@ import { TransactionsService } from '@/src/services/transactions.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useSidebarStore } from '@/src/stores/sidebar.store';
 import { useTheme } from '@/src/hooks/useTheme';
+import { openPlans, usePlan } from '@/src/hooks/usePlan';
 import { useHaptics } from '@/src/hooks/useHaptics';
 import { FontFamily, Typography, Spacing } from '@/src/theme';
 
@@ -78,6 +79,7 @@ function formatSectionDate(dateStr: string): string {
 
 export default function PersonalScreen() {
   const { colors, isDark } = useTheme();
+  const { limit } = usePlan();
   // Chip activo: oscuro en modo claro; en modo oscuro, verde (con textPrimary
   // quedaba una barra casi blanca con el texto crema invisible encima).
   const chipActiveBg = isDark ? colors.primary : colors.textPrimary;
@@ -116,6 +118,8 @@ export default function PersonalScreen() {
   useEffect(() => { setPaymentFilter('todos'); }, [selMonth, selYear]);
 
   function prevMonth() {
+    const back = (now.getFullYear() - selYear) * 12 + now.getMonth() - selMonth;
+    if (back + 1 >= limit('historial_meses')) { openPlans({ motivo: 'historial_meses' }); return; }
     if (selMonth === 0) { setSelMonth(11); setSelYear((y) => y - 1); }
     else setSelMonth((m) => m - 1);
   }

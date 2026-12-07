@@ -21,6 +21,7 @@ import type { LocalTransaction } from '@/src/services/transactions.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useSyncStore } from '@/src/stores/sync.store';
 import { useTheme } from '@/src/hooks/useTheme';
+import { openPlans, usePlan } from '@/src/hooks/usePlan';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
 import { BackLabel } from '@/src/components/ui/BackLabel';
@@ -93,6 +94,7 @@ const SUGGESTED_QUERIES = [
 
 export default function HistorialScreen() {
   const { colors } = useTheme();
+  const { can } = usePlan();
   const router = useRouter();
   const { user } = useAuthStore();
 
@@ -138,6 +140,7 @@ export default function HistorialScreen() {
   const handleAiSearch = useCallback(async () => {
     const q = aiQuery.trim();
     if (!q || !user) return;
+    if (!can('ia')) { openPlans({ motivo: 'ia', pagina: 3 }); return; }
     Keyboard.dismiss();
     setIsSearching(true);
     setAiResponse('');

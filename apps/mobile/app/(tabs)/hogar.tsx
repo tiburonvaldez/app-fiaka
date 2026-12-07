@@ -19,6 +19,7 @@ import { HouseholdService } from '@/src/services/household.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
+import { openPlans, usePlan } from '@/src/hooks/usePlan';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
 import { notifyError, notifyInfo } from '@/src/utils/notify';
 import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
@@ -51,6 +52,7 @@ const HT = {
 
 export default function HogarScreen() {
   const { colors } = useTheme();
+  const { can } = usePlan();
   const { user } = useAuthStore();
   const { currentHousehold, setCurrentHousehold } = useHouseholdStore();
 
@@ -144,7 +146,7 @@ export default function HogarScreen() {
           <View style={s.emptyActions}>
             <Pressable
               style={[s.emptyBtn, { backgroundColor: colors.primary }]}
-              onPress={() => setShowCreate(true)}
+              onPress={() => (can('hogar') ? setShowCreate(true) : openPlans({ motivo: 'hogar', pagina: 4 }))}
             >
               <Text style={[HT.headingSmall, { color: '#fff' }]}>+ Crear hogar</Text>
             </Pressable>

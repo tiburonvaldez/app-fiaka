@@ -42,6 +42,7 @@ import type { Category, PaymentMethod } from '@fiaka/shared';
 import { haptic } from '@/src/utils/haptics';
 import { AppSwitch } from '@/src/components/ui/AppSwitch';
 import { Toast } from '@/src/components/ui/Toast';
+import { handlePlanLimitError } from '@/src/utils/planLimit';
 
 const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
@@ -475,7 +476,8 @@ export default function NewTransactionScreen() {
           },
           Promise.resolve('Cuando llegue la fecha te la vamos a pedir confirmar.'),
         );
-      } catch {
+      } catch (planErr) {
+        if (handlePlanLimitError(planErr)) return;
         notifyError('No se pudo crear la recurrente');
       } finally {
         setIsLoading(false);
@@ -528,7 +530,8 @@ export default function NewTransactionScreen() {
           },
           Promise.resolve(primeraCuota ? `La primera cuota se paga ${monthPhrase(primeraCuota)}.` : null),
         );
-      } catch {
+      } catch (planErr) {
+        if (handlePlanLimitError(planErr)) return;
         notifyError('No se pudo guardar la compra en cuotas');
       } finally {
         setIsLoading(false);
@@ -598,7 +601,8 @@ export default function NewTransactionScreen() {
             .then((total) => `Llevás ${money(total)} en ${cat} ${monthPhrase(fechaFinal)}.`),
         );
       }
-    } catch {
+    } catch (planErr) {
+      if (handlePlanLimitError(planErr)) return;
       notifyError('No se pudo guardar la transacción');
     } finally {
       setIsLoading(false);

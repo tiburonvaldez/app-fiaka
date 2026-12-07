@@ -16,6 +16,7 @@ import { notifyError } from '@/src/utils/notify';
 import { KeyboardPaddingView } from '@/src/components/ui/KeyboardPaddingView';
 import { AppSwitch } from '@/src/components/ui/AppSwitch';
 import { Toast } from '@/src/components/ui/Toast';
+import { handlePlanLimitError } from '@/src/utils/planLimit';
 
 // Misma clave que el formulario de movimientos: el último medio que usaste.
 const LAST_PAYMENT_METHOD_KEY = 'fiaka_last_payment_method';
@@ -166,6 +167,7 @@ export function RecurringTemplateModal({ visible, editingTemplate, currency, hou
       await onSaved();
       onClose();
     } catch (e) {
+      if (handlePlanLimitError(e)) return;
       notifyError(e instanceof Error ? e.message : 'No se pudo guardar la plantilla');
     } finally {
       setIsSaving(false);

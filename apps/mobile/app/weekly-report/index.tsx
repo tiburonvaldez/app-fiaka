@@ -25,6 +25,7 @@ import { WeeklyReportService, type ReportScope } from '@/src/services/weeklyRepo
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
+import { usePlan } from '@/src/hooks/usePlan';
 import { FontFamily, Typography } from '@/src/theme';
 import { BackLabel } from '@/src/components/ui/BackLabel';
 import { ScreenLoader } from '@/src/components/ui/ScreenLoader';
@@ -45,6 +46,12 @@ export default function WeeklyReportScreen() {
   const { currentHousehold } = useHouseholdStore();
   const params = useLocalSearchParams<{ week?: string }>();
   const week = params.week ?? lastClosedWeekStart(today());
+  const { loaded: planLoaded, can } = usePlan();
+
+  // Informes: Premium, Pareja y Familia. Cubre todas las entradas (tarjeta de Inicio, aviso del lunes, historial).
+  useEffect(() => {
+    if (planLoaded && !can('informes')) router.replace({ pathname: '/planes', params: { motivo: 'informes', pagina: '3' } });
+  }, [planLoaded, can, router]);
 
   const [scopeKind, setScopeKind] = useState<'personal' | 'hogar'>('personal');
   const [report, setReport] = useState<WeeklyReport | null>(null);

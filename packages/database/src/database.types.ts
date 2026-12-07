@@ -1360,6 +1360,8 @@ export type Database = {
         Returns: undefined
       }
       generate_invite_code: { Args: never; Returns: string }
+      get_my_plan: { Args: never; Returns: Json }
+      start_trial: { Args: { p_plan: string }; Returns: Json }
       get_account_balances: {
         Args: { p_today?: string }
         Returns: {

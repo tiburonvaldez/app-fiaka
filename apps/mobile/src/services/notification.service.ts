@@ -27,6 +27,22 @@ export const NotificationService = {
     return status === 'granted';
   },
 
+  /**
+   * Pide el permiso de avisos solo si nunca se pidió. Se llama al cargar el
+   * primer movimiento (antes era un paso del onboarding, cuando el usuario
+   * todavía no sabía para qué servían).
+   */
+  async askOnFirstUse(userId: string): Promise<void> {
+    if (Platform.OS === 'web') return;
+    try {
+      const { status } = await Notifications.getPermissionsAsync();
+      if (status !== 'undetermined') return;
+      const { status: asked } = await Notifications.requestPermissionsAsync();
+      // Sin await: getExpoPushTokenAsync puede colgarse sin red o sin proyecto de push.
+      if (asked === 'granted') NotificationService.registerPushToken(userId).catch(() => {});
+    } catch { /* sin permiso la app anda igual */ }
+  },
+
   async registerPushToken(userId: string): Promise<void> {
     const granted = await NotificationService.requestPermissions();
     if (!granted) return;

@@ -59,6 +59,19 @@ export default function RegisterScreen() {
   const [values, setValues] = useState({ nombre: '', apellido: '', email: '', password: '', confirmPassword: '' });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+
+  async function handleGoogle() {
+    setIsGoogleLoading(true);
+    setError(null);
+    try {
+      await AuthService.signInWithGoogle();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo continuar con Google');
+    } finally {
+      setIsGoogleLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (!error) return;
@@ -150,6 +163,32 @@ export default function RegisterScreen() {
         {/* Título */}
         <Text style={s.title}>{current.title}</Text>
         <Text style={s.subtitle}>{current.subtitle}</Text>
+
+        {/* Google primero: es el camino más corto (no hay mail que confirmar) */}
+        {step === 0 && (
+          <>
+            <Pressable
+              style={({ pressed }) => [s.btnSocial, { borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.85 }]}
+              onPress={handleGoogle}
+              disabled={isGoogleLoading}
+              accessibilityRole="button"
+            >
+              {isGoogleLoading ? (
+                <Spinner color={colors.textPrimary} />
+              ) : (
+                <>
+                  <Ionicons name="logo-google" size={20} color={colors.textPrimary} />
+                  <Text style={s.socialText}>Continuar con Google</Text>
+                </>
+              )}
+            </Pressable>
+            <View style={s.dividerRow}>
+              <View style={[s.dividerLine, { backgroundColor: colors.border }]} />
+              <Text style={[Typography.caption, { color: colors.textSecondary, marginHorizontal: Spacing[3] }]}>o con tu mail</Text>
+              <View style={[s.dividerLine, { backgroundColor: colors.border }]} />
+            </View>
+          </>
+        )}
 
         {/* Input */}
         {step === 3 ? (
@@ -260,6 +299,19 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       borderRadius: 3,
     },
     scroll: { flex: 1 },
+    btnSocial: {
+      alignSelf: 'stretch',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Spacing[3],
+      borderWidth: 1,
+      borderRadius: BorderRadius.md,
+      paddingVertical: 14,
+    },
+    socialText: { ...Typography.bodyMedium, fontSize: 16, color: colors.textPrimary },
+    dividerRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', marginVertical: Spacing[5] },
+    dividerLine: { flex: 1, height: 1 },
     content: {
       flexGrow: 1,
       padding: Spacing[6],

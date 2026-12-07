@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
@@ -21,15 +21,15 @@ import { Spacing, Typography } from '@/src/theme';
 
 import OnboardingStep1 from './step1';
 import OnboardingStep2 from './step2';
-import OnboardingStep4 from './step4';
-import OnboardingStepTutorial from './step-tutorial';
-import OnboardingStepCategorias from './step-categorias';
 import OnboardingStepSaldos from './step-saldos';
+import OnboardingStepTarjeta from './step-tarjeta';
 import { haptic } from '@/src/utils/haptics';
 
-// Sin paso de moneda: por ahora Fiaka funciona solo en pesos (los dólares
-// van a venir en un paquete aparte), así que preguntarla confundía.
-const TOTAL_STEPS = 6;
+// Entrada corta (2026-12-06, prototipo aprobado): nombre → cuánto tenés →
+// tarjeta → hogar. Sin recorrido de pantallas (lo reemplaza "Primeros pasos"
+// en Inicio), sin categorías (vienen todas) y sin pedir avisos: se piden al
+// cargar el primer movimiento. Sin paso de moneda: por ahora solo pesos.
+const TOTAL_STEPS = 4;
 
 export default function OnboardingScreen() {
   const [step, setStep] = useState(1);
@@ -66,10 +66,6 @@ export default function OnboardingScreen() {
     try {
       if (userId) await UserService.completeOnboarding(userId);
     } catch { /* sin conexión o columna no existe aún — AsyncStorage ya lo cubre */ }
-  }
-
-  async function skipAll() {
-    await completeAndNavigate();
   }
 
   // Funciones definidas en el hilo JS para que runOnJS las llame correctamente
@@ -109,7 +105,7 @@ export default function OnboardingScreen() {
     if (step > 1) animateTo(step - 1);
   }
 
-  const progressFill = ((pendingStep - 1) / (TOTAL_STEPS - 1)) * 100;
+  const progressFill = (pendingStep / TOTAL_STEPS) * 100;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -122,39 +118,16 @@ export default function OnboardingScreen() {
             ]}
           />
         </View>
-        <View style={styles.dotsRow}>
-          <View style={styles.sideBtn} />
-
-          <View style={styles.dots}>
-            {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
-              <View
-                key={i}
-                style={[
-                  styles.dot,
-                  {
-                    backgroundColor: i < pendingStep ? colors.primary : colors.border,
-                    transform: [{ scale: i + 1 === pendingStep ? 1.3 : 1 }],
-                  },
-                ]}
-              />
-            ))}
-          </View>
-
-          <Pressable onPress={skipAll} style={styles.sideBtn} hitSlop={8}>
-            <Text style={[Typography.bodySmall, { color: colors.textTertiary }]}>
-              Saltar
-            </Text>
-          </Pressable>
-        </View>
+        <Text style={[Typography.caption, styles.stepLabel, { color: colors.textSecondary }]}>
+          PASO {pendingStep} DE {TOTAL_STEPS}
+        </Text>
       </View>
 
       <Animated.View style={animatedStyle}>
         {pendingStep === 1 && <OnboardingStep1 onNext={nextStep} />}
-        {pendingStep === 2 && <OnboardingStepTutorial onNext={nextStep} onBack={prevStep} />}
-        {pendingStep === 3 && <OnboardingStep2 onNext={nextStep} onBack={prevStep} />}
-        {pendingStep === 4 && <OnboardingStepCategorias onNext={nextStep} onBack={prevStep} />}
-        {pendingStep === 5 && <OnboardingStepSaldos onNext={nextStep} onBack={prevStep} />}
-        {pendingStep === 6 && <OnboardingStep4 onNext={nextStep} onBack={prevStep} />}
+        {pendingStep === 2 && <OnboardingStepSaldos onNext={nextStep} onBack={prevStep} />}
+        {pendingStep === 3 && <OnboardingStepTarjeta onNext={nextStep} onBack={prevStep} />}
+        {pendingStep === 4 && <OnboardingStep2 onNext={nextStep} onBack={prevStep} />}
       </Animated.View>
 
       <View style={{ height: insets.bottom }} />
@@ -171,18 +144,5 @@ const styles = StyleSheet.create({
   },
   progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 3 },
-  dotsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dots: {
-    flex: 1,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 10,
-  },
-  dot: { width: 9, height: 9, borderRadius: 4.5 },
-  sideBtn: { padding: Spacing[2], minWidth: 48 },
+  stepLabel: { letterSpacing: 1.2, textAlign: 'center' },
 });

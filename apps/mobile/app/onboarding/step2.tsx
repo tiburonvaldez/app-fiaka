@@ -67,19 +67,19 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
     return (
       <View style={s.container}>
         <Ionicons name="home-outline" size={48} color={colors.primary} style={{ marginBottom: Spacing[3] }} />
-        <Text style={s.title}>Tu hogar</Text>
+        <Text style={s.title}>¿Compartís gastos con alguien?</Text>
         <Text style={s.subtitle}>
-          Podés crear un hogar nuevo o unirte a uno existente con un código de invitación
+          Pareja, familia, compañeros de depto. Cada uno ve lo que puso y quién le debe a quién.
         </Text>
 
         <Pressable style={s.optionCard} onPress={() => setMode('create')}>
           <Ionicons name="sparkles-outline" size={28} color={colors.primary} style={s.optionIcon} />
           <View style={s.optionText}>
             <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
-              Crear nuevo hogar
+              Crear un hogar
             </Text>
             <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
-              Soy el primero de mi familia en usar Fiaka
+              Soy el primero en usar Fiaka y después invito al resto
             </Text>
           </View>
         </Pressable>
@@ -88,21 +88,21 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
           <Ionicons name="link-outline" size={28} color={colors.primary} style={s.optionIcon} />
           <View style={s.optionText}>
             <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
-              Unirme con código
+              Tengo un código de invitación
             </Text>
             <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
-              Tengo un código de invitación de mi familia
+              Me lo pasó alguien que ya usa Fiaka
             </Text>
           </View>
         </Pressable>
 
-        {/* Botón de saltar prominente */}
+        {/* Es el último paso: "Ahora no" termina el onboarding */}
         <Pressable
           style={[s.skipButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
           onPress={onNext}
         >
           <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
-            Configurar más tarde →
+            Ahora no
           </Text>
         </Pressable>
 

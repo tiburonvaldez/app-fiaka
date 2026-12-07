@@ -10,13 +10,14 @@ import { AccountsService, type AccountBalance } from './accounts.service';
 import { BudgetService, type BudgetRow } from './budget.service';
 import { NotificationService } from './notification.service';
 import { RecurringService, type OccurrenceRow } from './recurring.service';
+import { WeeklyReportService } from './weeklyReport.service';
 
 // Avisos de Fiaka (2026-10-15). Una sola fuente para tres cosas:
 //  · la campanita (lista + número rojo de no vistos),
 //  · los avisos que llegan solos al celular, programados localmente (no hay
 //    servidor de push todavía; igual que los recordatorios diarios, se
 //    reprograman al abrir la app y si no se abre por semanas se cortan),
-//  · el resumen semanal.
+//  · el aviso del informe semanal (ver weeklyReport.service).
 // Respeta las preferencias de Perfil → Notificaciones.
 
 export type AlertTone = 'error' | 'warning' | 'info';
@@ -181,7 +182,7 @@ const EXAMPLES: { title: string; body: string; route: string }[] = [
   { title: 'Hoy toca: Netflix', body: `${money(8999)}. Entrá a Fiaka y confirmalo.`, route: '/(tabs)' },
   { title: 'Visa vence en 2 días', body: `A pagar: ${money(185000)}.`, route: '/payment-methods' },
   { title: 'Hoy vence Visa', body: `A pagar: ${money(185000)}.`, route: '/payment-methods' },
-  { title: '📊 Resumen semanal de Fiaka', body: 'Revisá cómo te fue esta semana con tus finanzas', route: '/(tabs)' },
+  { title: 'Tu semana en Fiaka', body: 'Ya está tu informe del 30 de noviembre al 6 de diciembre.', route: '/weekly-report' },
 ];
 
 export const AlertsService = {
@@ -220,7 +221,7 @@ export const AlertsService = {
   /**
    * Programa los avisos que llegan solos: presupuestos al cruzar el 80/100%
    * (al momento, una vez por mes), recurrentes el día que tocan y tarjetas 2
-   * días antes y el día del vencimiento (a las 10), y el resumen semanal.
+   * días antes y el día del vencimiento (a las 10), y el informe semanal.
    */
   sync(user: User, householdId: string | null): Promise<void> {
     queue = queue.then(async () => {
@@ -256,8 +257,7 @@ export const AlertsService = {
       }
       await writeSet(NOTIFIED_KEY, budgets.map((i) => i.key));
 
-      if (user.notificaciones_config?.resumen_semanal !== false) await NotificationService.scheduleWeeklySummary();
-      else await NotificationService.cancelByIdentifier('weekly-summary');
+      await WeeklyReportService.syncNotification(user, householdId);
     }).catch(() => { /* best-effort: sin permisos o sin módulo nativo */ });
     return queue;
   },

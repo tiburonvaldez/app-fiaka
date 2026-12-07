@@ -58,26 +58,6 @@ export const NotificationService = {
     }
   },
 
-  async scheduleWeeklySummary(): Promise<string> {
-    // Cancela cualquier resumen semanal previo antes de programar uno nuevo
-    await NotificationService.cancelByIdentifier('weekly-summary');
-
-    return Notifications.scheduleNotificationAsync({
-      identifier: 'weekly-summary',
-      content: {
-        title: '📊 Resumen semanal de Fiaka',
-        body: 'Revisá cómo te fue esta semana con tus finanzas',
-        data: { route: '/(tabs)' },
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
-        weekday: 2, // Lunes (1=Dom, 2=Lun, ..., 7=Sáb)
-        hour: 9,
-        minute: 0,
-      },
-    });
-  },
-
   async scheduleBudgetWarning(categoryName: string, percentage: number): Promise<void> {
     const isExceeded = percentage >= 100;
     await Notifications.scheduleNotificationAsync({

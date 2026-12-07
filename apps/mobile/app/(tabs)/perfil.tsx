@@ -72,7 +72,7 @@ const NOTIFICATION_OPTIONS: {
   { key: 'presupuesto_80', icon: 'flash-outline', label: 'Alerta al 80% del presupuesto', description: 'Cuando el gasto supera el 80% del límite' },
   { key: 'presupuesto_100', icon: 'warning-outline', label: 'Presupuesto superado', description: 'Cuando el gasto supera el límite mensual' },
   { key: 'gasto_compartido', icon: 'home-outline', label: 'Nuevo gasto compartido', description: 'Cuando un miembro del hogar registra un gasto', soon: true },
-  { key: 'resumen_semanal', icon: 'stats-chart-outline', label: 'Resumen semanal', description: 'Todos los lunes a las 9:00 AM' },
+  { key: 'resumen_semanal', icon: 'stats-chart-outline', label: 'Informe semanal', description: 'Los lunes a las 8, si la semana tuvo movimientos' },
 ];
 
 export default function PerfilScreen() {

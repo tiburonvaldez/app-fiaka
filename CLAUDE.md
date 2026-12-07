@@ -247,6 +247,19 @@ Maqueta aprobada: https://claude.ai/artifact/DHAm6Qw8fNFxzKCwaetmQa ("me encant�
 - **Etapa 1 hecha (2026-10-15):** `apps/web` con login (mail/contraseña + Google), Resumen y Movimientos con datos reales (verificado en el navegador con la sesión del usuario), selector Personal/Hogar (cookie `fiaka_ctx`), tema Sistema/Claro/Oscuro. Las demás secciones figuran "Pronto". Correr: `npm run dev --workspace=@fiaka/web` (puerto 3000; `.claude/launch.json` → "web"), con `apps/web/.env.local` (copia de la URL y la anon key de la app, NO va a git). `@supabase/ssr` 0.6 no encaja con los genéricos de supabase-js 2.10x: los clientes se castean a `SupabaseClient<Database>` (ver `lib/supabase/*`). El build no corre ESLint (el del monorepo no es compatible con `next lint`); los tipos se validan con `npm run type-check`. Para el ingreso con Google en la web hay que agregar las Redirect URLs en Supabase (localhost:3000 y el dominio final).
 - `apps/web` usa **las mismas versiones** que `apps/admin` (Next 15.5, React 19.2, @supabase/ssr 0.6): ya están en el `node_modules` de la raíz, no se baja nada y no cambia el árbol que usa la app móvil. `apps/admin` es el panel de administración (usa la service key): **nunca** mezclarlo con el dashboard de usuarios.
 
+## Spec: informe semanal (definido con el usuario, 2026-12-06)
+
+Decisiones cerradas vía cuestionario. **No re-preguntar esto.** Resúmenes mensuales/anuales quedan para idear más adelante, a pedido del usuario.
+
+- **Feature para todos los usuarios**, no un informe personal fuera de la app. Semana **cerrada de lunes a domingo**; **personal y hogar en secciones separadas** (hogar = total del hogar, no "mi parte").
+- **Secciones:** resumen (ingresos/egresos/balance), gasto por categoría (dona), mayores gastos (top 5), gasto por día, comparación con la semana anterior, presupuestos, cuotas y recurrentes de la semana que empieza, gasto por medio de pago.
+- **Monedas separadas, sin convertir.** Las frases de análisis son **reglas fijas** (`weeklyInsights`), aisladas para poder pasarlas a Haiku más adelante.
+- **Reglas de cálculo:** cuotas en su fecha de vencimiento; afuera transferencias, recurrentes pendientes y papelera. Presupuestos del **mes del domingo de cierre** (R5). El informe se calcula **en vivo**, no se guarda (R6): corregir un movimiento viejo actualiza su semana. Contra una semana anterior en cero se muestra el monto, nunca un porcentaje (R7).
+- **Entrega:** aviso los lunes 8:00 (hora del celular) **solo si la semana tuvo movimientos**; tocarlo abre el informe (R3). Tarjeta "Tu semana está lista" en Inicio hasta abrirla. "Semanas anteriores" se abre desde el propio informe (R4). Se apaga desde Perfil → Notificaciones (`resumen_semanal`).
+- **Email: etapa 2**, bloqueado hasta tener dominio propio (sin dominio verificado los mails van a spam). Va a necesitar el informe del lado del servidor.
+
+**Implementación:** el cálculo es una función pura con tests (`buildWeeklyReport` en `packages/shared/src/utils/weeklyReport.ts`); `weeklyReport.service.ts` trae los datos y programa el aviso **local** (como el resto de los avisos: no hay servidor de push). Pantallas en `app/weekly-report/`. Se eliminó el viejo aviso fijo "Resumen semanal" de las 9:00, que llegaba aunque no hubiera datos; `syncNotification` lo cancela en los celulares que ya lo tenían.
+
 ## Nueva entrada + Premium (definido con el usuario, 2026-12-06)
 Prototipo aprobado: https://claude.ai/artifact/FbSwrmPsFvQpEj9K56FQNa. **No re-preguntar estas decisiones** (complementan la spec de dashboard web + suscripción):
 - **Prueba gratis:** 14 días de Premium al registrarse, **sin tarjeta**, manejada en nuestra base (no en Mercado Pago).

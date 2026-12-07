@@ -25,6 +25,7 @@ import { CreateTransactionSchema, CreateRecurringTemplateSchema, buildInstallmen
 
 import { DailyReminderService } from '@/src/services/dailyReminder.service';
 import { AlertsService } from '@/src/services/alerts.service';
+import { NotificationService } from '@/src/services/notification.service';
 import { TransactionsService } from '@/src/services/transactions.service';
 import { RecurringService } from '@/src/services/recurring.service';
 import { CategoryService } from '@/src/services/category.service';
@@ -405,8 +406,13 @@ export default function NewTransactionScreen() {
   /** Después de guardar: no recordar más por hoy (si es nuevo) y avisar si se cruzó un presupuesto. */
   function syncNotifications(isNew: boolean) {
     if (!user) return;
-    if (isNew) DailyReminderService.sync(user.id, DailyReminderService.isEnabled(user.notificaciones_config), { registeredToday: true });
-    AlertsService.sync(user, currentHousehold?.id ?? null);
+    const u = user;
+    // El permiso se pide con el primer movimiento; los avisos se programan después.
+    const ask = isNew ? NotificationService.askOnFirstUse(u.id) : Promise.resolve();
+    ask.finally(() => {
+      if (isNew) DailyReminderService.sync(u.id, DailyReminderService.isEnabled(u.notificaciones_config), { registeredToday: true });
+      AlertsService.sync(u, currentHousehold?.id ?? null);
+    });
   }
 
   async function handleSave() {

@@ -40,6 +40,7 @@ import { HouseholdService } from '@/src/services/household.service';
 import { AccountsHeader, type AccountHero, type AccountTab } from '@/src/components/home/AccountsHeader';
 import { AccountRows, SectionTitle, type AccountRowItem } from '@/src/components/home/HomeSections';
 import { AdjustBalanceModal } from '@/src/components/home/AdjustBalanceModal';
+import { FirstSteps } from '@/src/components/home/FirstSteps';
 import { PayCardModal } from '@/src/components/home/PayCardModal';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
@@ -905,6 +906,8 @@ export default function HomeScreen() {
             </Pressable>
           </FadeUp>
         )}
+        {/* Primeros pasos: solo para quien recién empieza; se oculta sola al completarse. */}
+        <FirstSteps />
 
         {/* Este wrapper agrupa todo lo que depende del contexto Personal/Hogar para
             poder animarlo junto. Necesita repetir el `gap` del contentContainer:

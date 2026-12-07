@@ -260,6 +260,24 @@ Decisiones cerradas vía cuestionario. **No re-preguntar esto.** Resúmenes mens
 
 **Implementación:** el cálculo es una función pura con tests (`buildWeeklyReport` en `packages/shared/src/utils/weeklyReport.ts`); `weeklyReport.service.ts` trae los datos y programa el aviso **local** (como el resto de los avisos: no hay servidor de push). Pantallas en `app/weekly-report/`. Se eliminó el viejo aviso fijo "Resumen semanal" de las 9:00, que llegaba aunque no hubiera datos; `syncNotification` lo cancela en los celulares que ya lo tenían.
 
+## Nueva entrada + Premium (definido con el usuario, 2026-12-06)
+Prototipo aprobado: https://claude.ai/artifact/FbSwrmPsFvQpEj9K56FQNa. **No re-preguntar estas decisiones** (complementan la spec de dashboard web + suscripción):
+- **Prueba gratis:** 14 días de Premium al registrarse, **sin tarjeta**, manejada en nuestra base (no en Mercado Pago).
+- **Hogar:** crearlo requiere Premium o prueba; **unirse** a un hogar cubierto por plan Hogar es gratis.
+- **Usuarios que ya existen:** Premium "fundador" gratis (una marca en la base).
+- **Nunca se cobra en el onboarding**; solo se ofrece la prueba.
+- **Cobro fallido:** 7 días de gracia. Vencido o cancelado: no se borra nada, lo Premium queda en solo lectura.
+- **Precios y descuento anual:** los define el usuario; hasta entonces `[PRECIO]` / `[DESCUENTO]`.
+
+**Etapa A hecha (rama `feat/nueva-entrada`) — la entrada, sin nada de Premium todavía:**
+- Sin sesión se arranca en **`(auth)/welcome`** (qué es Fiaka + "Crear cuenta" / "Ya tengo cuenta"), no en el login. `useAuth` y `app/index.tsx` redirigen ahí.
+- Registro: **"Continuar con Google"** arriba del primer paso.
+- Onboarding de **4 pasos**: nombre → **¿cuánto tenés hoy?** (dejarlo vacío muestra un aviso antes de seguir) → **tarjeta de crédito** (`step-tarjeta.tsx`, alta corta: banco, marca, nombre, cierre, vencimiento) → hogar ("Ahora no" termina). Sin botón "Saltar" global.
+- Se borraron el recorrido de pantallas (`step-tutorial`, `TutorialVisuals`), `step-categorias` (las categorías vienen todas; los presupuestos se ponen desde Inicio) y `step4` (avisos).
+- **El permiso de avisos se pide al cargar el primer movimiento** (`NotificationService.askOnFirstUse`, solo si nunca se pidió).
+- **"Primeros pasos"** en Inicio (`components/home/FirstSteps.tsx` + `firstSteps.service.ts`): saldo, primer gasto, presupuesto, hogar; se tachan con los datos reales y la tarjeta desaparece para siempre al completarse o con "Ocultar" (AsyncStorage `fiaka_first_steps_hidden_<uid>`).
+- **Falta (etapas B–D):** el aviso de la prueba en Inicio, la marca PREMIUM en "Crear un hogar" y "14 días gratis" en la bienvenida se suman cuando exista la tabla `subscriptions` (mostrarlos antes sería prometer algo que la app no hace).
+
 ## QA completo en dispositivo (2026-10-10) — decisiones y reglas que salieron
 - **Nunca esperar llamadas a Supabase dentro de `onAuthStateChange`** (2026-10-14): supabase-js corre ese callback con el lock de auth tomado (p. ej. en `exchangeCodeForSession` del login con Google) y cualquier query necesita el mismo lock → deadlock, la app queda en el loader para siempre. Lo que haya que cargar va en `setTimeout(..., 0)` (ver `useAuth.ts`). El código de OAuth se intercambia una sola vez con `exchangeOAuthCode` (`auth.service.ts`), compartido entre el navegador y `app/auth/callback.tsx`; esa pantalla muestra un mensaje si a los 15 s no entró.
 - **Toasts dentro de los Modal**: en Android cada `<Modal>` es una ventana aparte y el `<Toast />` de la raíz queda DETRÁS (las validaciones "no hacían nada"). Todo `<Modal>` lleva su propio `<Toast />` antes de `</Modal>`. **Cualquier Modal nuevo tiene que llevarlo.**

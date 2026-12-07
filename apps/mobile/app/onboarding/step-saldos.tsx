@@ -50,6 +50,8 @@ export default function OnboardingStepSaldos({ onNext, onBack }: Props) {
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  // Sin saldos el Total de Inicio arranca en $0: se avisa antes de seguir.
+  const [warnEmpty, setWarnEmpty] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -61,7 +63,7 @@ export default function OnboardingStepSaldos({ onNext, onBack }: Props) {
 
   async function handleSave() {
     const toSave = methods.filter((m) => parseAmount(amounts[m.id] ?? '') !== 0);
-    if (toSave.length === 0) { onNext(); return; }
+    if (toSave.length === 0) { setWarnEmpty(true); return; }
 
     setIsSaving(true);
     try {
@@ -114,15 +116,31 @@ export default function OnboardingStepSaldos({ onNext, onBack }: Props) {
             </View>
           ))}
           <Text style={[Typography.bodySmall, { color: colors.textTertiary, textAlign: 'center' }]}>
-            Las tarjetas de crédito y otras cuentas las podés sumar después en Métodos de pago.
+            Otras cuentas o billeteras las sumás después en Métodos de pago. La tarjeta de crédito va en el paso siguiente.
           </Text>
         </ScrollView>
+      )}
+
+      {warnEmpty && (
+        <View style={[s.warn, { backgroundColor: colors.warningLight, borderColor: colors.warning }]} accessibilityRole="alert">
+          <Text style={[Typography.bodySmall, { color: colors.warning }]}>
+            Si lo dejás vacío, tus cuentas arrancan en $0 y el Total de Inicio no va a coincidir con tu plata real.
+          </Text>
+          <Pressable onPress={onNext} hitSlop={8} accessibilityRole="button">
+            <Text style={[Typography.label, { color: colors.warning }]}>Seguir sin cargar</Text>
+          </Pressable>
+        </View>
       )}
 
       <View style={s.actions}>
         <Pressable style={s.button} onPress={handleSave} disabled={isSaving || isLoading}>
           {isSaving ? <Spinner color="#fff" /> : <Text style={s.buttonText}>Continuar</Text>}
         </Pressable>
+        {!warnEmpty && (
+          <Pressable style={s.backButton} onPress={() => setWarnEmpty(true)}>
+            <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>Lo cargo después</Text>
+          </Pressable>
+        )}
         <Pressable style={s.backButton} onPress={onBack}>
           <Text style={[Typography.bodyMedium, { color: colors.textTertiary }]}>Volver</Text>
         </Pressable>
@@ -161,6 +179,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     },
     input: { flex: 1, fontSize: 16, padding: 0, textAlign: 'right' },
     actions: { gap: Spacing[2], paddingTop: Spacing[4] },
+    warn: { marginTop: Spacing[3], gap: Spacing[2], borderWidth: 1, borderRadius: 14, padding: Spacing[4] },
     button: {
       backgroundColor: colors.primary,
       borderRadius: BorderRadius.md,

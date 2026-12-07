@@ -11,12 +11,12 @@ import { useHouseholdStore } from '@/src/stores/household.store';
 
 // Respuestas ya atendidas: useLastNotificationResponse devuelve la última aunque
 // ya se haya navegado, y no hay que abrir la pantalla dos veces. Va con la fecha
-// porque el resumen semanal repite el mismo identificador.
+// porque el informe semanal repite el mismo identificador.
 const handled = new Set<string>();
 
 /**
  * Mantiene programados los avisos locales (recordatorios diarios y avisos de
- * presupuestos, recurrentes, tarjetas y resumen semanal) y, al tocar uno, abre
+ * presupuestos, recurrentes, tarjetas e informe semanal) y, al tocar uno, abre
  * la pantalla que trae en `data.route`. Va en (tabs)/_layout: solo corre con
  * sesión iniciada.
  */

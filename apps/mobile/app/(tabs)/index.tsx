@@ -26,11 +26,12 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
-import { formatCurrency, parseYMD, resolveCategoryIcon, iconContrastColor } from '@fiaka/shared';
+import { formatCurrency, formatWeekLabel, parseYMD, resolveCategoryIcon, iconContrastColor } from '@fiaka/shared';
 
 import { TransactionsService } from '@/src/services/transactions.service';
 import { BudgetService, type BudgetRow } from '@/src/services/budget.service';
 import { AlertsService } from '@/src/services/alerts.service';
+import { WeeklyReportService } from '@/src/services/weeklyReport.service';
 import { PaymentMethodService } from '@/src/services/payment-method.service';
 import { AccountsService, type AccountBalance } from '@/src/services/accounts.service';
 import { InstallmentsService } from '@/src/services/installments.service';
@@ -333,6 +334,8 @@ export default function HomeScreen() {
   const [memberSpend, setMemberSpend] = useState<{ user_id: string; nombre: string; total: number }[]>([]);
   // Número rojo de la campanita: avisos que todavía no se vieron.
   const [unreadAlerts, setUnreadAlerts] = useState(0);
+  // Informe semanal: la última semana cerrada, si tuvo movimientos y no se abrió todavía.
+  const [unseenWeek, setUnseenWeek] = useState<string | null>(null);
   // Pendientes (recurrentes, saldos, tarjetas, solicitudes): la sección y el bloque que salta al abrir.
   const [pendingItems, setPendingItems] = useState<PendingItem[]>([]);
   const [deckItems, setDeckItems] = useState<PendingItem[] | null>(null);
@@ -531,6 +534,7 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => {
     if (!user) return;
     AlertsService.getUnreadCount(user, currentHousehold?.id ?? null).then(setUnreadAlerts).catch(() => {});
+    WeeklyReportService.getUnseenWeek(user.id, currentHousehold?.id ?? null).then(setUnseenWeek).catch(() => {});
   }, [user, currentHousehold?.id]));
 
   /** Carga los pendientes; con `canOpen`, abre el bloque si hay alguno nuevo (nunca mostrado). */
@@ -880,6 +884,27 @@ export default function HomeScreen() {
             onTabsLayout={measureSwipeZones}
           />
         </View>
+
+        {/* ── Informe semanal: visible hasta abrirlo o hasta que cierre otra semana ── */}
+        {unseenWeek && (
+          <FadeUp delay={60}>
+            <Pressable
+              onPress={() => { haptics.light(); router.push({ pathname: '/weekly-report', params: { week: unseenWeek } }); }}
+              style={({ pressed }) => [s.weeklyCard, { backgroundColor: colors.surface, borderColor: colors.border }, pressed && { opacity: 0.8 }]}
+              accessibilityRole="button"
+              accessibilityLabel={`Tu semana está lista: informe del ${formatWeekLabel(unseenWeek)}`}
+            >
+              <View style={[s.weeklyIcon, { backgroundColor: colors.primaryLight }]}>
+                <Ionicons name="stats-chart" size={19} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text style={[s.weeklyTitle, { color: colors.textPrimary }]}>Tu semana está lista</Text>
+                <Text style={[s.weeklySub, { color: colors.textSecondary }]} numberOfLines={1}>Informe del {formatWeekLabel(unseenWeek)}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+            </Pressable>
+          </FadeUp>
+        )}
 
         {/* Este wrapper agrupa todo lo que depende del contexto Personal/Hogar para
             poder animarlo junto. Necesita repetir el `gap` del contentContainer:
@@ -1348,6 +1373,10 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
     txEmptyText: { fontSize: 12, fontFamily: FontFamily.regular, textAlign: 'center', lineHeight: 18 },
     seeAll: { fontSize: 12, fontFamily: FontFamily.medium },
     emptyCta: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 20, padding: 18, gap: 8 },
+    weeklyCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, padding: 14 },
+    weeklyIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+    weeklyTitle: { fontSize: 15, fontFamily: FontFamily.semiBold },
+    weeklySub: { fontSize: 12.5, fontFamily: FontFamily.regular },
     emptyCtaText: { fontSize: 14, fontFamily: FontFamily.regular, lineHeight: 20 },
     emptyCtaLink: { fontSize: 14.5, fontFamily: FontFamily.semiBold },
 

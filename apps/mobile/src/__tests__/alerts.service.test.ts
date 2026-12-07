@@ -13,6 +13,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined) },
 }));
 vi.mock('../services/notification.service', () => ({ NotificationService: {} }));
+vi.mock('../services/weeklyReport.service', () => ({ WeeklyReportService: {} }));
 vi.mock('../services/budget.service', () => ({
   BudgetService: { getForUser: async () => budgets.own, getForHousehold: async () => [] },
 }));

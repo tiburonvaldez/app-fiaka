@@ -3,7 +3,7 @@ import { useCallback, useEffect } from 'react';
 import { router } from 'expo-router';
 import { create } from 'zustand';
 
-import { PLANS, planHas, planLimit, type PlanFeature, type PlanLimit } from '@fiaka/shared';
+import { historyStart, PLANS, planHas, planLimit, type PlanFeature, type PlanLimit } from '@fiaka/shared';
 
 import { PlanService, type MyPlan } from '@/src/services/plan.service';
 import { useAuthStore } from '@/src/stores/auth.store';
@@ -45,7 +45,7 @@ export function planLabel(plan: MyPlan | null): string {
 }
 
 /** Por qué se abre Planes: un límite de Gratis alcanzado o una función paga. */
-export type PlanReason = PlanLimit | Extract<PlanFeature, 'informes' | 'ia' | 'hogar'>;
+export type PlanReason = PlanLimit | 'personas' | Extract<PlanFeature, 'informes' | 'ia' | 'hogar'>;
 
 /** Abre la pantalla de Planes (opcional: en qué página y por qué). */
 export function openPlans(opts?: { pagina?: number; motivo?: PlanReason }): void {
@@ -71,5 +71,8 @@ export function usePlan() {
   const can = useCallback((feature: PlanFeature) => !plan || planHas(plan.plan, feature), [plan]);
   const limit = useCallback((name: PlanLimit) => (plan ? planLimit(plan.plan, name) : Infinity), [plan]);
 
-  return { plan, loaded: !!plan, can, limit, refresh: refreshPlan };
+  /** Desde qué fecha se muestra el historial (null = todo). */
+  const historyFrom = useCallback(() => (plan ? historyStart(plan.plan) : null), [plan]);
+
+  return { plan, loaded: !!plan, can, limit, historyFrom, refresh: refreshPlan };
 }

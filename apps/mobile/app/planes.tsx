@@ -36,6 +36,7 @@ const REASONS: Record<PlanReason, string> = {
   gastos_fijos: `En Gratis podés tener ${GRATIS_LIMITS.gastos_fijos} gastos fijos. Con un plan, todos los que quieras.`,
   topes: `En Gratis podés tener ${GRATIS_LIMITS.topes} tope. Con un plan, uno por cada categoría.`,
   historial_meses: `En Gratis ves los últimos ${GRATIS_LIMITS.historial_meses} meses. Lo anterior sigue guardado: con un plan lo ves todo.`,
+  personas: 'Tu hogar ya tiene todas las personas que entran en tu plan. Pareja es para 2 y Familia para hasta 5.',
   informes: 'Los informes vienen con Premium, Pareja y Familia.',
   ia: 'La búsqueda con IA viene con Premium, Pareja y Familia.',
   hogar: 'Compartir los gastos de la casa viene con Pareja y Familia.',

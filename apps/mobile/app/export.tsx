@@ -11,6 +11,7 @@ import { ExportService, EXPORT_COLUMNS, type ExportColumn, type ExportFormat, ty
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
 import { useHaptics } from '@/src/hooks/useHaptics';
+import { usePlan } from '@/src/hooks/usePlan';
 import { FontFamily, Typography } from '@/src/theme';
 import { notifyError, notifySuccess } from '@/src/utils/notify';
 import { BackLabel } from '@/src/components/ui/BackLabel';
@@ -97,6 +98,7 @@ export default function ExportScreen() {
   const insets = useSafeAreaInsets();
   const haptics = useHaptics();
   const { user } = useAuthStore();
+  const { historyFrom } = usePlan();
 
   const [format, setFormat] = useState<ExportFormat>('pdf');
   const [selectedRange, setSelectedRange] = useState(0);
@@ -140,7 +142,10 @@ export default function ExportScreen() {
     setBusy(action);
     try {
       const range = DATE_RANGES[selectedRange]!.getRange();
-      const data = await TransactionsService.getPersonal(user.id, { from: range.from, to: range.to });
+      // Gratis: solo los últimos 3 meses (lo anterior sigue guardado).
+      const desde = historyFrom();
+      const from = desde && desde > range.from ? desde : range.from;
+      const data = await TransactionsService.getPersonal(user.id, { from, to: range.to });
       const rows = (typeFilter === 'todos' ? data : data.filter((t) => t.tipo === typeFilter)) as unknown as ExportRow[];
 
       if (rows.length === 0) {

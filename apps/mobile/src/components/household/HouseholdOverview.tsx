@@ -33,6 +33,7 @@ import { haptic } from '@/src/utils/haptics';
 import { pickSquarePhoto } from '@/src/utils/pickPhoto';
 import { householdBalance, type HouseholdBalance } from '@/src/utils/householdBalance';
 import { SettleModal, type SettleRequest } from './SettleModal';
+import { handlePlanLimitError } from '@/src/utils/planLimit';
 
 // Hogar rediseñado (prototipo aprobado el 2026-10-15): un resumen del hogar
 // con lo de TODOS los miembros, en tres pestañas (Resumen · Gastos ·
@@ -286,7 +287,8 @@ export function HouseholdOverview() {
       await HouseholdService.approveMember(hh.id, userId);
       await haptic.success();
       await load();
-    } catch {
+    } catch (e) {
+      if (handlePlanLimitError(e)) return;
       notifyError('No se pudo aceptar la solicitud');
     }
   }

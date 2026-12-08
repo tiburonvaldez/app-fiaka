@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import {
   formatPlanPrice,
+  historyStart,
   planHas,
   planLimit,
   recommendPlan,
@@ -10,6 +11,12 @@ import {
 } from '../constants/plans';
 
 describe('planes', () => {
+  it('Gratis ve el mes actual y los 2 anteriores; los planes pagos, todo', () => {
+    expect(historyStart('gratis', new Date(2026, 11, 8))).toBe('2026-10-01');
+    expect(historyStart('gratis', new Date(2026, 1, 15))).toBe('2025-12-01');
+    expect(historyStart('premium', new Date(2026, 11, 8))).toBeNull();
+  });
+
   it('recomienda según cuántos son en casa', () => {
     expect(recommendPlan(1)).toBe('premium');
     expect(recommendPlan(2)).toBe('pareja');

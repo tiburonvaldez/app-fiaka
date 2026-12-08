@@ -105,6 +105,17 @@ export function planLimit(plan: PlanId, limit: PlanLimit): number {
   return plan === 'gratis' ? GRATIS_LIMITS[limit] : Infinity;
 }
 
+/**
+ * Primer día visible del historial ('YYYY-MM-DD'), o null si ve todo.
+ * Gratis: el mes actual y los 2 anteriores. Lo viejo queda guardado, solo no se muestra.
+ */
+export function historyStart(plan: PlanId, now: Date = new Date()): string | null {
+  const meses = planLimit(plan, 'historial_meses');
+  if (!Number.isFinite(meses)) return null;
+  const d = new Date(now.getFullYear(), now.getMonth() - (meses - 1), 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+}
+
 /** 1 persona → Premium, 2 → Pareja, 3 a 5 → Familia. */
 export function recommendPlan(personas: number): PaidPlanId {
   if (personas <= 1) return 'premium';

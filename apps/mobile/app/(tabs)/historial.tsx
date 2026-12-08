@@ -94,7 +94,7 @@ const SUGGESTED_QUERIES = [
 
 export default function HistorialScreen() {
   const { colors } = useTheme();
-  const { can } = usePlan();
+  const { can, historyFrom } = usePlan();
   const router = useRouter();
   const { user } = useAuthStore();
 
@@ -116,11 +116,12 @@ export default function HistorialScreen() {
     setIsSearching(true);
     setHasSearched(true);
     try {
+      const desde = historyFrom() ?? undefined;
       if (lastSyncedAt) {
         const local = await TransactionsService.searchLocal(user.id, q);
-        setResults(local);
+        setResults(desde ? local.filter((t) => t.fecha >= desde) : local);
       } else {
-        const data = await TransactionsService.getPersonal(user.id);
+        const data = await TransactionsService.getPersonal(user.id, { from: desde });
         const lower = q.toLowerCase();
         const filtered = (data as TxWithCategory[]).filter((t) => {
           const inDesc = t.descripcion?.toLowerCase().includes(lower) ?? false;
@@ -135,7 +136,7 @@ export default function HistorialScreen() {
     } finally {
       setIsSearching(false);
     }
-  }, [query, user, lastSyncedAt]);
+  }, [query, user, lastSyncedAt, historyFrom]);
 
   const handleAiSearch = useCallback(async () => {
     const q = aiQuery.trim();
@@ -168,7 +169,7 @@ export default function HistorialScreen() {
     } finally {
       setIsSearching(false);
     }
-  }, [aiQuery, user]);
+  }, [aiQuery, user, can]);
 
   function handleModeSwitch(m: SearchMode) {
     setMode(m);

@@ -1,8 +1,6 @@
-import type { PlanLimit } from '@fiaka/shared';
+import { openPlans, type PlanReason } from '@/src/hooks/usePlan';
 
-import { openPlans } from '@/src/hooks/usePlan';
-
-const LIMITS: readonly PlanLimit[] = ['movimientos_mes', 'gastos_fijos', 'topes', 'historial_meses'];
+const LIMITS: readonly PlanReason[] = ['movimientos_mes', 'gastos_fijos', 'topes', 'historial_meses', 'personas'];
 
 /**
  * Si el error es un límite de Gratis ('plan_limit:<nombre>', lo tira la base)
@@ -13,6 +11,7 @@ export function handlePlanLimitError(err: unknown): boolean {
   const msg = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : String(err ?? '');
   const name = LIMITS.find((l) => msg.includes(`plan_limit:${l}`));
   if (!name) return false;
-  openPlans({ motivo: name });
+  // Personas: lo que sirve es un plan con más lugar (Familia).
+  openPlans({ motivo: name, ...(name === 'personas' ? { pagina: 5 } : {}) });
   return true;
 }

@@ -249,3 +249,60 @@ drop trigger if exists gratis_limit_budgets on public.budgets;
 create trigger gratis_limit_budgets
   before insert on public.budgets
   for each row execute function private.enforce_gratis_limits();
+
+-- ── Personas por plan ─────────────────────────────────────────────────────
+-- El hogar entra en el plan de quien lo administra: Gratis y Premium 1,
+-- Pareja 2, Familia 5 (fundadores = Familia). Se controla al ACEPTAR a
+-- alguien (alta directa o approve_member), no al pedir unirse: la solicitud
+-- queda pendiente hasta que el admin pase a un plan con lugar.
+-- No saca a nadie que ya esté adentro.
+
+create or replace function private.plan_seats(p_plan text)
+returns int
+language sql
+immutable
+as $$
+  select case p_plan when 'familia' then 5 when 'pareja' then 2 else 1 end;
+$$;
+
+create or replace function private.enforce_household_seats()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_admin uuid;
+  v_count int;
+begin
+  if auth.uid() is null or new.estado <> 'aceptado' then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and old.estado = 'aceptado' then
+    return new;
+  end if;
+
+  select admin_user_id into v_admin from public.households where id = new.household_id;
+  -- Quien crea el hogar entra solo: siempre hay lugar para el admin.
+  if v_admin = new.user_id then
+    return new;
+  end if;
+
+  select count(*) into v_count
+  from public.household_members m
+  where m.household_id = new.household_id
+    and m.estado = 'aceptado'
+    and m.user_id <> new.user_id;
+
+  if v_count >= private.plan_seats(private.own_plan(v_admin)) then
+    raise exception 'plan_limit:personas' using errcode = 'P0001';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists plan_seats_household_members on public.household_members;
+create trigger plan_seats_household_members
+  before insert or update of estado on public.household_members
+  for each row execute function private.enforce_household_seats();

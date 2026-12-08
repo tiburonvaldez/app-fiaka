@@ -17,6 +17,7 @@ import { Spinner } from '@/src/components/ui/Spinner';
 import { Toast } from '@/src/components/ui/Toast';
 import { haptic } from '@/src/utils/haptics';
 import { notifyError, notifySuccess, notifySuccessAction } from '@/src/utils/notify';
+import { handlePlanLimitError } from '@/src/utils/planLimit';
 
 // Bloque de pendientes (prototipo aprobado el 2026-10-15): aparece centrado al
 // abrir la app cuando hay algo nuevo, muestra un pendiente por vez y cada uno
@@ -136,6 +137,7 @@ export function PendingDeck({
       onChanged();
       advance('done');
     } catch (e) {
+      if (handlePlanLimitError(e)) return;
       notifyError(e instanceof Error ? e.message : 'No se pudo completar');
     } finally {
       setBusy(false);

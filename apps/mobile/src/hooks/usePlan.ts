@@ -3,7 +3,7 @@ import { useCallback, useEffect } from 'react';
 import { router } from 'expo-router';
 import { create } from 'zustand';
 
-import { planHas, planLimit, type PlanFeature, type PlanLimit } from '@fiaka/shared';
+import { PLANS, planHas, planLimit, type PlanFeature, type PlanLimit } from '@fiaka/shared';
 
 import { PlanService, type MyPlan } from '@/src/services/plan.service';
 import { useAuthStore } from '@/src/stores/auth.store';
@@ -34,6 +34,14 @@ export async function refreshPlan(): Promise<void> {
 
 export function setPlan(plan: MyPlan): void {
   usePlanStore.getState().set(plan, useAuthStore.getState().user?.id ?? null);
+}
+
+/** "Prueba de Pareja · 5 días", "Fundador", "Premium", "Gratis". */
+export function planLabel(plan: MyPlan | null): string {
+  if (!plan) return '';
+  if (plan.fundador) return 'Fundador';
+  const nombre = PLANS[plan.plan].nombre;
+  return plan.enPrueba ? `Prueba de ${nombre} · ${plan.diasPrueba} ${plan.diasPrueba === 1 ? 'día' : 'días'}` : nombre;
 }
 
 /** Por qué se abre Planes: un límite de Gratis alcanzado o una función paga. */

@@ -41,6 +41,9 @@ import { AccountsHeader, type AccountHero, type AccountTab } from '@/src/compone
 import { AccountRows, SectionTitle, type AccountRowItem } from '@/src/components/home/HomeSections';
 import { AdjustBalanceModal } from '@/src/components/home/AdjustBalanceModal';
 import { FirstSteps } from '@/src/components/home/FirstSteps';
+import { AdBanner } from '@/src/components/plans/AdBanner';
+import { TrialEndingSheet } from '@/src/components/plans/TrialEndingSheet';
+import { refreshPlan } from '@/src/hooks/usePlan';
 import { PayCardModal } from '@/src/components/home/PayCardModal';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
@@ -329,6 +332,7 @@ export default function HomeScreen() {
 
   // ── Cuentas ───────────────────────────────────────────────────────────────
   const [balances, setBalances] = useState<AccountBalance[]>([]);
+  // Carrusel: primero las cuentas (débito, billeteras, transferencia) y después las tarjetas de crédito.
   const [cards, setCards] = useState<{ card: PaymentMethod; total: number; fecha: string | null }[]>([]);
   const [cardIndex, setCardIndex] = useState(0);
   const [goals, setGoals] = useState<GoalRow[]>([]);
@@ -483,15 +487,18 @@ export default function HomeScreen() {
       setRecentTxs(recent as unknown as RecentTx[]);
     } catch { /* silent */ }
 
-    // Tarjetas de crédito — siempre personales, independiente del contexto Hogar
+    // Cuentas y tarjetas de crédito — siempre personales, independiente del contexto Hogar.
+    // Antes solo entraban las de crédito: una billetera o cuenta nueva no aparecía nunca.
     try {
-      const pms = await PaymentMethodService.getCards(user.id);
+      const all = await PaymentMethodService.getForUser(user.id);
+      const pms = [...all.filter((m) => CUENTA_TIPOS.has(m.tipo)), ...all.filter((m) => m.tipo === 'credito')];
       if (pms.length === 0) {
         setCards([]);
       } else {
         const hoy = todayISO();
         const withTotals = await Promise.all(
           pms.map(async (pm) => {
+            if (pm.tipo !== 'credito') return { card: pm, total: 0, fecha: null };
             try {
               const { total, fecha } = await InstallmentsService.getNextStatementTotal(pm.id, hoy);
               return { card: pm, total, fecha };
@@ -534,6 +541,7 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => { loadData(); }, [user, currentHousehold?.id, isHouseholdContext]));
   useFocusEffect(useCallback(() => {
     if (!user) return;
+    refreshPlan();
     AlertsService.getUnreadCount(user, currentHousehold?.id ?? null).then(setUnreadAlerts).catch(() => {});
     WeeklyReportService.getUnseenWeek(user.id, currentHousehold?.id ?? null).then(setUnseenWeek).catch(() => {});
   }, [user, currentHousehold?.id]));
@@ -908,6 +916,8 @@ export default function HomeScreen() {
         )}
         {/* Primeros pasos: solo para quien recién empieza; se oculta sola al completarse. */}
         <FirstSteps />
+        {/* Solo en Gratis. */}
+        <AdBanner />
 
         {/* Este wrapper agrupa todo lo que depende del contexto Personal/Hogar para
             poder animarlo junto. Necesita repetir el `gap` del contentContainer:
@@ -1070,18 +1080,20 @@ export default function HomeScreen() {
                 const bank = bankById(card.banco);
                 const accent = card.color ?? bank?.color ?? colors.primary;
                 const mesLabel = fecha ? MONTHS[Number(fecha.slice(5, 7)) - 1] ?? '' : null;
+                const isCredit = card.tipo === 'credito';
+                const saldo = balances.find((b) => b.payment_method_id === card.id)?.saldo ?? 0;
                 return (
                   <Pressable
                     key={card.id}
                     style={{ width: CARD_ITEM_WIDTH, marginRight: CARD_GAP }}
-                    onPress={() => { haptics.light(); router.push(`/cards/${card.id}` as Parameters<typeof router.push>[0]); }}
+                    onPress={() => { haptics.light(); router.push((isCredit ? `/cards/${card.id}` : `/accounts/${card.id}`) as Parameters<typeof router.push>[0]); }}
                   >
-                    <CreditCardFace bank={bank} marca={card.marca} accent={accent} nombre={card.nombre} style={s.cardTile}>
+                    <CreditCardFace bank={bank} marca={isCredit ? card.marca : null} accent={accent} nombre={card.nombre} style={s.cardTile}>
                       <View style={s.cardTileFooter}>
                         <Text style={s.cardTileLabel}>
-                          {mesLabel ? `PRÓXIMO RESUMEN · ${mesLabel.toUpperCase()}` : 'PRÓXIMO RESUMEN'}
+                          {!isCredit ? 'SALDO' : mesLabel ? `PRÓXIMO RESUMEN · ${mesLabel.toUpperCase()}` : 'PRÓXIMO RESUMEN'}
                         </Text>
-                        <Text style={s.cardTileAmount}>{formatCurrency(total, currency)}</Text>
+                        <Text style={s.cardTileAmount}>{isCredit ? formatCurrency(total, currency) : money(saldo)}</Text>
                       </View>
                     </CreditCardFace>
                   </Pressable>
@@ -1249,6 +1261,7 @@ export default function HomeScreen() {
         onClose={() => setDeckItems(null)}
         onChanged={() => { loadPending(false); loadData(); }}
       />
+      <TrialEndingSheet blocked={!!deckItems} />
       <PayCardModal card={payCard} sources={liquidAccts} onClose={() => setPayCard(null)} onPaid={loadData} />
     </View>
   );

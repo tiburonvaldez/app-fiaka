@@ -19,6 +19,7 @@ import { useHouseholdStore } from '@/src/stores/household.store';
 import { useThemeStore } from '@/src/stores/theme.store';
 import { useSettingsStore } from '@/src/stores/settings.store';
 import { useTheme } from '@/src/hooks/useTheme';
+import { openPlans, planLabel, usePlan } from '@/src/hooks/usePlan';
 import { notifyError, notifySuccess } from '@/src/utils/notify';
 import { useBiometricToggle } from '@/src/hooks/useBiometricToggle';
 import { Typography, Spacing, BorderRadius } from '@/src/theme';
@@ -27,6 +28,7 @@ import { AppSwitch } from '@/src/components/ui/AppSwitch';
 
 export default function AjustesScreen() {
   const { colors, isDark } = useTheme();
+  const { plan } = usePlan();
   const router = useRouter();
   const { user } = useAuthStore();
   const { currentHousehold, setCurrentHousehold } = useHouseholdStore();
@@ -105,6 +107,9 @@ export default function AjustesScreen() {
           CUENTA
         </Text>
         <View style={[s.group, { backgroundColor: colors.surface }]}>
+          {settingRow('sparkles-outline', 'Tu plan', () => openPlans(), (
+            <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>{planLabel(plan)}</Text>
+          ))}
           {settingRow('person-outline', 'Editar perfil', () => router.push('/perfil' as Parameters<typeof router.push>[0]))}
           {settingRow('pricetag-outline', 'Categorías', () => router.push('/categories' as Parameters<typeof router.push>[0]))}
           {settingRow('card-outline', 'Métodos de pago', () => router.push('/payment-methods' as Parameters<typeof router.push>[0]))}

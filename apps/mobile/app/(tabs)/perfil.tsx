@@ -29,6 +29,7 @@ import { useAuthStore } from '@/src/stores/auth.store';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useThemeStore } from '@/src/stores/theme.store';
 import { useTheme } from '@/src/hooks/useTheme';
+import { openPlans, planLabel, usePlan } from '@/src/hooks/usePlan';
 import { Typography, Spacing, BorderRadius, Shadow } from '@/src/theme';
 import { notifyError, notifySuccess } from '@/src/utils/notify';
 import type { Currency, User, NotificationsConfig } from '@fiaka/shared';
@@ -77,6 +78,7 @@ const NOTIFICATION_OPTIONS: {
 
 export default function PerfilScreen() {
   const { colors } = useTheme();
+  const { plan } = usePlan();
   const router = useRouter();
   const { user, setUser } = useAuthStore();
   const { currentHousehold, setCurrentHousehold } = useHouseholdStore();
@@ -298,6 +300,13 @@ export default function PerfilScreen() {
         {/* MI CUENTA */}
         <SectionTitle label="MI CUENTA" colors={colors} />
         <View style={[s.group, { backgroundColor: colors.surface }]}>
+          <SettingRow
+            icon="sparkles-outline"
+            label="Tu plan"
+            value={planLabel(plan)}
+            onPress={() => openPlans()}
+            colors={colors}
+          />
           <SettingRow
             icon="notifications-outline"
             label="Notificaciones"

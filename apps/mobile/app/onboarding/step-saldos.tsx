@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, TextInput, ScrollView } from 'react-native';
+import { View, Text, Pressable, StyleSheet, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Animated from 'react-native-reanimated';
 
 import type { PaymentMethod } from '@fiaka/shared';
 
+import { EntryButton, EntryScreen, SheetFooter, entryStyles, rise } from '@/src/components/entry/EntryUI';
 import { Spinner } from '@/src/components/ui/Spinner';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { PaymentMethodService } from '@/src/services/payment-method.service';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { FontFamily } from '@/src/theme';
 import { notifyError } from '@/src/utils/notify';
 
 type Props = { onNext: () => void; onBack: () => void };
@@ -78,114 +80,104 @@ export default function OnboardingStepSaldos({ onNext, onBack }: Props) {
     }
   }
 
-  const s = styles(colors);
+  const total = methods.reduce((sum, m) => sum + parseAmount(amounts[m.id] ?? ''), 0);
 
   return (
-    <View style={s.container}>
-      <Ionicons name="wallet-outline" size={48} color={colors.primary} style={s.icon} />
-      <Text style={s.title}>¿Cuánto tenés hoy?</Text>
-      <Text style={s.subtitle}>
-        Así Fiaka arranca con tus saldos reales. Si no sabés el número exacto, poné uno aproximado:
-        lo podés ajustar cuando quieras.
-      </Text>
+    <EntryScreen
+      step={2}
+      onBack={onBack}
+      title="¿Cuánto tenés hoy?"
+      topExtra={
+        <View style={s.totalBox}>
+          <Text style={[s.totalLabel, { color: colors.onBrandMuted }]}>Tu total arranca en</Text>
+          <Text style={[s.total, entryStyles.num, { color: colors.onBrand }]} accessibilityLiveRegion="polite">
+            $ {formatAmountInput(String(Math.round(total)))}
+          </Text>
+        </View>
+      }
+    >
+      <Animated.Text entering={rise(0)} style={[s.intro, { color: colors.textSecondary }]}>
+        Un número aproximado alcanza. Lo ajustás cuando quieras.
+      </Animated.Text>
 
       {isLoading ? (
         <View style={s.loading}><Spinner color={colors.primary} /></View>
       ) : (
-        <ScrollView style={s.list} contentContainerStyle={{ gap: Spacing[3] }} keyboardShouldPersistTaps="handled">
-          {methods.map((m) => (
-            <View key={m.id} style={[s.row, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-              <View style={[s.rowIcon, { backgroundColor: colors.primaryLight }]}>
-                <Ionicons name={ICON_BY_TIPO[m.tipo] ?? 'wallet-outline'} size={18} color={colors.primary} />
-              </View>
-              <Text style={[Typography.bodyMedium, { color: colors.textPrimary, flex: 1 }]} numberOfLines={1}>
-                {m.nombre}
-              </Text>
-              <View style={[s.inputWrap, { borderColor: colors.border, backgroundColor: colors.background }]}>
-                <Text style={{ color: colors.textSecondary }}>$</Text>
-                <TextInput
-                  style={[s.input, { color: colors.textPrimary }]}
-                  value={amounts[m.id] ?? ''}
-                  onChangeText={(t) => setAmounts((prev) => ({ ...prev, [m.id]: formatAmountInput(t) }))}
-                  placeholder="0"
-                  placeholderTextColor={colors.textTertiary}
-                  keyboardType="decimal-pad"
-                  onBlur={() => {}}
-                />
-              </View>
-            </View>
+        <Animated.View entering={rise(1)} style={[entryStyles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          {methods.map((m, i) => (
+            <AmountRow
+              key={m.id}
+              icon={ICON_BY_TIPO[m.tipo] ?? 'wallet-outline'}
+              name={m.nombre}
+              value={amounts[m.id] ?? ''}
+              onChange={(t) => setAmounts((prev) => ({ ...prev, [m.id]: formatAmountInput(t) }))}
+              first={i === 0}
+            />
           ))}
-          <Text style={[Typography.bodySmall, { color: colors.textTertiary, textAlign: 'center' }]}>
-            Otras cuentas o billeteras las sumás después en Métodos de pago. La tarjeta de crédito va en el paso siguiente.
+          <Text style={[s.groupHint, { color: colors.textSecondary, borderTopColor: colors.border }]}>
+            Otras cuentas o billeteras las sumás después.
           </Text>
-        </ScrollView>
+        </Animated.View>
       )}
 
       {warnEmpty && (
-        <View style={[s.warn, { backgroundColor: colors.warningLight, borderColor: colors.warning }]} accessibilityRole="alert">
-          <Text style={[Typography.bodySmall, { color: colors.warning }]}>
-            Si lo dejás vacío, tus cuentas arrancan en $0 y el Total de Inicio no va a coincidir con tu plata real.
+        <Animated.View entering={rise()} style={[s.warn, { backgroundColor: colors.warningLight, borderColor: colors.warning }]} accessibilityRole="alert">
+          <Text style={[s.warnText, { color: colors.warning }]}>
+            Si lo dejás vacío, tus cuentas arrancan en $ 0 y el total no va a coincidir con tu plata real.
           </Text>
-          <Pressable onPress={onNext} hitSlop={8} accessibilityRole="button">
-            <Text style={[Typography.label, { color: colors.warning }]}>Seguir sin cargar</Text>
+          <Pressable onPress={onNext} hitSlop={8} accessibilityRole="button" style={s.warnAction}>
+            <Text style={[s.warnLink, { color: colors.warning }]}>Seguir sin cargar</Text>
           </Pressable>
-        </View>
+        </Animated.View>
       )}
 
-      <View style={s.actions}>
-        <Pressable style={s.button} onPress={handleSave} disabled={isSaving || isLoading}>
-          {isSaving ? <Spinner color="#fff" /> : <Text style={s.buttonText}>Continuar</Text>}
-        </Pressable>
-        {!warnEmpty && (
-          <Pressable style={s.backButton} onPress={() => setWarnEmpty(true)}>
-            <Text style={[Typography.bodyMedium, { color: colors.textSecondary }]}>Lo cargo después</Text>
-          </Pressable>
-        )}
-        <Pressable style={s.backButton} onPress={onBack}>
-          <Text style={[Typography.bodyMedium, { color: colors.textTertiary }]}>Volver</Text>
-        </Pressable>
+      <SheetFooter>
+        <EntryButton label="Continuar" onPress={handleSave} loading={isSaving} disabled={isLoading} />
+        {!warnEmpty && <EntryButton variant="quiet" label="Lo cargo después" onPress={() => setWarnEmpty(true)} />}
+      </SheetFooter>
+    </EntryScreen>
+  );
+}
+
+function AmountRow({ icon, name, value, onChange, first }: { icon: IconName; name: string; value: string; onChange: (t: string) => void; first: boolean }) {
+  const { colors } = useTheme();
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={[s.row, !first && { borderTopWidth: 1, borderTopColor: colors.border }, focused && { backgroundColor: colors.primaryLight }]}>
+      <View style={[s.rowIcon, { backgroundColor: colors.primaryLight }]}>
+        <Ionicons name={icon} size={20} color={colors.primary} />
       </View>
+      <Text style={[s.rowName, { color: colors.textPrimary }]} numberOfLines={1}>{name}</Text>
+      <Text style={[s.currency, { color: colors.textSecondary }]}>$</Text>
+      <TextInput
+        style={[s.amount, entryStyles.num, { color: colors.textPrimary }]}
+        value={value}
+        onChangeText={onChange}
+        placeholder="0"
+        placeholderTextColor={colors.textTertiary}
+        keyboardType="decimal-pad"
+        accessibilityLabel={name}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+      />
     </View>
   );
 }
 
-const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
-  StyleSheet.create({
-    container: { flex: 1, padding: Spacing[6] },
-    icon: { alignSelf: 'center', marginTop: Spacing[6], marginBottom: Spacing[3] },
-    title: { ...Typography.headingLarge, color: colors.textPrimary, textAlign: 'center', marginBottom: Spacing[2] },
-    subtitle: { ...Typography.bodyMedium, color: colors.textSecondary, textAlign: 'center', marginBottom: Spacing[6] },
-    loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    list: { flex: 1 },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: Spacing[3],
-      borderWidth: 1,
-      borderRadius: 14,
-      paddingHorizontal: Spacing[3],
-      paddingVertical: Spacing[3],
-    },
-    rowIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-    inputWrap: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      borderWidth: 1,
-      borderRadius: 10,
-      paddingHorizontal: Spacing[2],
-      paddingVertical: 6,
-      minWidth: 120,
-    },
-    input: { flex: 1, fontSize: 16, padding: 0, textAlign: 'right' },
-    actions: { gap: Spacing[2], paddingTop: Spacing[4] },
-    warn: { marginTop: Spacing[3], gap: Spacing[2], borderWidth: 1, borderRadius: 14, padding: Spacing[4] },
-    button: {
-      backgroundColor: colors.primary,
-      borderRadius: BorderRadius.md,
-      padding: Spacing[4],
-      alignItems: 'center',
-    },
-    buttonText: { ...Typography.headingSmall, color: '#FFFFFF' },
-    backButton: { alignItems: 'center', padding: Spacing[2] },
-  });
+const s = StyleSheet.create({
+  totalBox: { marginTop: 20 },
+  totalLabel: { fontFamily: FontFamily.regular, fontSize: 15 },
+  total: { marginTop: 2, fontFamily: FontFamily.bold, fontSize: 44, lineHeight: 50, letterSpacing: -1.3 },
+  intro: { marginBottom: 16, fontFamily: FontFamily.regular, fontSize: 15, lineHeight: 22 },
+  loading: { paddingVertical: 32, alignItems: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  rowIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  rowName: { flex: 1, fontFamily: FontFamily.medium, fontSize: 16 },
+  currency: { fontFamily: FontFamily.semiBold, fontSize: 20 },
+  amount: { minWidth: 96, maxWidth: 150, padding: 0, textAlign: 'right', fontFamily: FontFamily.semiBold, fontSize: 20 },
+  groupHint: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, fontFamily: FontFamily.regular, fontSize: 13 },
+  warn: { marginTop: 16, gap: 8, borderWidth: 1, borderRadius: 16, padding: 16 },
+  warnText: { fontFamily: FontFamily.regular, fontSize: 14, lineHeight: 20 },
+  warnAction: { alignSelf: 'flex-start' },
+  warnLink: { fontFamily: FontFamily.semiBold, fontSize: 14 },
+});

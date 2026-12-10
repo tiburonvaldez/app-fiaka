@@ -1130,7 +1130,7 @@ export default function HomeScreen() {
         {/* ── Movimientos Recientes ─────────────────────────────────────── */}
         <FadeUp delay={250}>
           <View style={s.sectionHeader}>
-            <Text style={[s.sectionLabel, { color: colors.textTertiary }]}>ÚLTIMOS MOVIMIENTOS</Text>
+            <Text style={[s.sectionLabel, { color: colors.textPrimary }]}>Últimos movimientos</Text>
             <Pressable onPress={() => { haptics.light(); router.push('/(tabs)/personal'); }}>
               <Text style={[s.seeAll, { color: colors.primary }]}>Ver todos</Text>
             </Pressable>
@@ -1339,7 +1339,7 @@ const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
       justifyContent: 'space-between',
       alignItems: 'center',
     },
-    sectionLabel: { fontSize: 12, fontFamily: FontFamily.semiBold, letterSpacing: 1.2 },
+    sectionLabel: { fontSize: 17, fontFamily: FontFamily.bold, letterSpacing: -0.3 },
 
     // Transactions
     txList: {

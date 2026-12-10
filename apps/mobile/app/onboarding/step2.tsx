@@ -1,35 +1,40 @@
 import { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-} from 'react-native';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Animated from 'react-native-reanimated';
 
-import { Spinner } from '@/src/components/ui/Spinner';
-
+import { EntryButton, EntryField, EntryScreen, SheetFooter, entryStyles, rise } from '@/src/components/entry/EntryUI';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { HouseholdService } from '@/src/services/household.service';
 import { useHouseholdStore } from '@/src/stores/household.store';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius } from '@/src/theme';
+import { FontFamily } from '@/src/theme';
 import { notifyError, notifyInfo } from '@/src/utils/notify';
 
 type Props = { onNext: () => void; onBack: () => void };
+type Pick = 'crear' | 'unirme' | 'no';
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+const OPTIONS: { id: Pick; title: string; sub: string; icon: IconName }[] = [
+  { id: 'crear', title: 'Crear un hogar', sub: 'Invitás a los demás con un código.', icon: 'home-outline' },
+  { id: 'unirme', title: 'Tengo un código', sub: 'Alguien ya lo creó y te invitó.', icon: 'key-outline' },
+  { id: 'no', title: 'Ahora no', sub: 'Lo armás cuando quieras desde Hogar.', icon: 'remove-outline' },
+];
+const CTA: Record<Pick, string> = { crear: 'Crear hogar y terminar', unirme: 'Unirme y terminar', no: 'Terminar' };
 
 export default function OnboardingStep2({ onNext, onBack }: Props) {
   const { colors } = useTheme();
   const { user } = useAuthStore();
   const { setCurrentHousehold } = useHouseholdStore();
-  const [mode, setMode] = useState<'choose' | 'create' | 'join'>('choose');
-  const [householdName, setHouseholdName] = useState('');
+  const [pick, setPick] = useState<Pick>('crear');
+  const firstName = (user?.apodo || user?.nombre || '').split(' ')[0];
+  const [householdName, setHouseholdName] = useState(firstName ? `Casa de ${firstName}` : '');
   const [inviteCode, setInviteCode] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   async function handleCreate() {
-    if (!householdName.trim() || !user) return;
+    if (!user) return;
+    if (!householdName.trim()) { notifyError('Ponele un nombre al hogar'); return; }
     setIsLoading(true);
     try {
       const household = await HouseholdService.create({ nombre: householdName.trim() }, user.id);
@@ -43,7 +48,8 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
   }
 
   async function handleJoin() {
-    if (!inviteCode.trim() || !user) return;
+    if (!user) return;
+    if (!inviteCode.trim()) { notifyError('Escribí el código que te pasaron'); return; }
     setIsLoading(true);
     try {
       const result = await HouseholdService.joinByCode(inviteCode.trim(), user.id);
@@ -61,153 +67,97 @@ export default function OnboardingStep2({ onNext, onBack }: Props) {
     }
   }
 
-  const s = styles(colors);
-
-  if (mode === 'choose') {
-    return (
-      <View style={s.container}>
-        <Ionicons name="home-outline" size={48} color={colors.primary} style={{ marginBottom: Spacing[3] }} />
-        <Text style={s.title}>¿Compartís gastos con alguien?</Text>
-        <Text style={s.subtitle}>
-          Pareja, familia, compañeros de depto. Cada uno ve lo que puso y quién le debe a quién.
-        </Text>
-
-        <Pressable style={s.optionCard} onPress={() => setMode('create')}>
-          <Ionicons name="sparkles-outline" size={28} color={colors.primary} style={s.optionIcon} />
-          <View style={s.optionText}>
-            <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
-              Crear un hogar
-            </Text>
-            <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
-              Soy el primero en usar Fiaka y después invito al resto
-            </Text>
-          </View>
-        </Pressable>
-
-        <Pressable style={s.optionCard} onPress={() => setMode('join')}>
-          <Ionicons name="link-outline" size={28} color={colors.primary} style={s.optionIcon} />
-          <View style={s.optionText}>
-            <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
-              Tengo un código de invitación
-            </Text>
-            <Text style={[Typography.bodySmall, { color: colors.textSecondary }]}>
-              Me lo pasó alguien que ya usa Fiaka
-            </Text>
-          </View>
-        </Pressable>
-
-        {/* Es el último paso: "Ahora no" termina el onboarding */}
-        <Pressable
-          style={[s.skipButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          onPress={onNext}
-        >
-          <Text style={[Typography.headingSmall, { color: colors.textPrimary }]}>
-            Ahora no
-          </Text>
-        </Pressable>
-
-        <Pressable style={s.backButton} onPress={onBack}>
-          <Text style={[Typography.bodySmall, { color: colors.textTertiary }]}>Volver</Text>
-        </Pressable>
-      </View>
-    );
-  }
-
-  if (mode === 'create') {
-    return (
-      <View style={s.container}>
-        <Ionicons name="sparkles-outline" size={48} color={colors.primary} style={{ marginBottom: Spacing[3] }} />
-        <Text style={s.title}>Crear hogar</Text>
-        <TextInput
-          style={s.input}
-          placeholder="Nombre del hogar (ej: Familia García)"
-          placeholderTextColor={colors.textTertiary}
-          value={householdName}
-          onChangeText={setHouseholdName}
-          autoFocus
-          onBlur={() => {}}
-        />
-        <Pressable style={s.button} onPress={handleCreate} disabled={isLoading}>
-          {isLoading ? <Spinner color="#fff" /> : <Text style={s.buttonText}>Crear</Text>}
-        </Pressable>
-        <Pressable style={s.backButton} onPress={() => setMode('choose')}>
-          <Text style={[Typography.bodyMedium, { color: colors.textTertiary }]}>Volver</Text>
-        </Pressable>
-      </View>
-    );
+  function handleFinish() {
+    if (pick === 'crear') handleCreate();
+    else if (pick === 'unirme') handleJoin();
+    else onNext();
   }
 
   return (
-    <View style={s.container}>
-      <Ionicons name="link-outline" size={48} color={colors.primary} style={{ marginBottom: Spacing[3] }} />
-      <Text style={s.title}>Unirme a un hogar</Text>
-      <TextInput
-        style={s.input}
-        placeholder="Código de 6 dígitos"
-        placeholderTextColor={colors.textTertiary}
-        value={inviteCode}
-        onChangeText={setInviteCode}
-        keyboardType="number-pad"
-        maxLength={6}
-        autoFocus
-        onBlur={() => {}}
-      />
-      <Pressable style={s.button} onPress={handleJoin} disabled={isLoading}>
-        {isLoading ? <Spinner color="#fff" /> : <Text style={s.buttonText}>Unirme</Text>}
-      </Pressable>
-      <Pressable style={s.backButton} onPress={() => setMode('choose')}>
-        <Text style={[Typography.bodyMedium, { color: colors.textTertiary }]}>Volver</Text>
-      </Pressable>
-    </View>
+    <EntryScreen
+      step={4}
+      onBack={onBack}
+      title="¿Compartís gastos con alguien?"
+      topExtra={
+        <View style={s.people}>
+          <View style={s.avatars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View style={[s.av, { backgroundColor: colors.onBrandSurface }]}><Text style={[s.avText, { color: colors.entryMid }]}>{(firstName || 'A').charAt(0).toUpperCase()}</Text></View>
+            <View style={[s.av, s.avOverlap, { backgroundColor: colors.accentAmber }]}><Text style={[s.avText, { color: colors.brandDeep }]}>T</Text></View>
+            <View style={[s.av, s.avOverlap, { backgroundColor: colors.entryMid, borderWidth: 1.5, borderColor: colors.onBrandMuted }]}>
+              <Text style={[s.avText, { color: colors.onBrandMuted }]}>+</Text>
+            </View>
+          </View>
+          <Text style={[s.peopleText, { color: colors.onBrandMuted }]}>Pareja, familia o gente con la que vivís.</Text>
+        </View>
+      }
+    >
+      <Animated.View
+        entering={rise(0)}
+        style={[entryStyles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        accessibilityRole="radiogroup"
+      >
+        {OPTIONS.map((o, i) => {
+          const on = pick === o.id;
+          return (
+            <View key={o.id} style={i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }}>
+              <Pressable
+                onPress={() => setPick(o.id)}
+                style={[s.opt, on && { backgroundColor: colors.primaryLight }]}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+              >
+                <View style={[s.ico, { backgroundColor: on ? colors.primary : colors.primaryLight }]}>
+                  <Ionicons name={o.icon} size={22} color={on ? colors.onBrand : colors.primary} />
+                </View>
+                <View style={s.optText}>
+                  <Text style={[s.optTitle, { color: colors.textPrimary }]}>{o.title}</Text>
+                  <Text style={[s.optSub, { color: colors.textSecondary }]}>{o.sub}</Text>
+                </View>
+                <View style={[s.radio, { borderColor: on ? colors.primary : colors.border, borderWidth: on ? 7 : 1.5, backgroundColor: colors.surface }]} />
+              </Pressable>
+              {on && o.id === 'crear' && (
+                <Animated.View entering={rise()} style={s.extra}>
+                  <EntryField label="Nombre del hogar" value={householdName} onChangeText={setHouseholdName} placeholder="Casa de Ana" autoCapitalize="sentences" />
+                </Animated.View>
+              )}
+              {on && o.id === 'unirme' && (
+                <Animated.View entering={rise()} style={s.extra}>
+                  <EntryField
+                    label="Código de invitación"
+                    value={inviteCode}
+                    onChangeText={setInviteCode}
+                    placeholder="6 números"
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    autoFocus
+                    inputStyle={entryStyles.num}
+                  />
+                </Animated.View>
+              )}
+            </View>
+          );
+        })}
+      </Animated.View>
+
+      <SheetFooter>
+        <EntryButton label={CTA[pick]} onPress={handleFinish} loading={isLoading} />
+      </SheetFooter>
+    </EntryScreen>
   );
 }
 
-const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
-  StyleSheet.create({
-    container: { flex: 1, padding: Spacing[6], alignItems: 'center', justifyContent: 'center' },
-    title: { ...Typography.headingLarge, color: colors.textPrimary, textAlign: 'center', marginBottom: Spacing[2] },
-    subtitle: { ...Typography.bodyMedium, color: colors.textSecondary, textAlign: 'center', marginBottom: Spacing[6] },
-    optionCard: {
-      width: '100%',
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: colors.surface,
-      borderRadius: BorderRadius.lg,
-      padding: Spacing[4],
-      marginBottom: Spacing[3],
-      borderWidth: 1,
-      borderColor: colors.border,
-      gap: Spacing[3],
-    },
-    optionIcon: { width: 32, textAlign: 'center' },
-    optionText: { flex: 1, gap: 2 },
-    input: {
-      width: '100%',
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: BorderRadius.md,
-      padding: Spacing[5],
-      ...Typography.bodyLarge,
-      color: colors.textPrimary,
-      marginBottom: Spacing[4],
-    },
-    button: {
-      width: '100%',
-      backgroundColor: colors.primary,
-      borderRadius: BorderRadius.md,
-      padding: Spacing[4],
-      alignItems: 'center',
-      marginBottom: Spacing[3],
-    },
-    buttonText: { ...Typography.headingSmall, color: '#FFFFFF' },
-    skipButton: {
-      width: '100%',
-      borderWidth: 1,
-      borderRadius: BorderRadius.md,
-      padding: Spacing[4],
-      alignItems: 'center',
-      marginTop: Spacing[4],
-    },
-    backButton: { padding: Spacing[3] },
-  });
+const s = StyleSheet.create({
+  people: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatars: { flexDirection: 'row' },
+  av: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  avOverlap: { marginLeft: -8 },
+  avText: { fontFamily: FontFamily.bold, fontSize: 14 },
+  peopleText: { flex: 1, fontFamily: FontFamily.regular, fontSize: 15, lineHeight: 21 },
+  opt: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16 },
+  ico: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  optText: { flex: 1, gap: 2 },
+  optTitle: { fontFamily: FontFamily.semiBold, fontSize: 16 },
+  optSub: { fontFamily: FontFamily.regular, fontSize: 14, lineHeight: 19 },
+  radio: { width: 22, height: 22, borderRadius: 11 },
+  extra: { paddingHorizontal: 16, paddingBottom: 16, paddingLeft: 72 },
+});

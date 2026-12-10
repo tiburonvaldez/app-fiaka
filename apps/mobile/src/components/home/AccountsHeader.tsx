@@ -143,7 +143,7 @@ export function AccountsHeader(props: Props) {
       </Svg>
 
       {/* Encabezado y saludo como eran antes del rediseño (hamburguesa animada,
-          campanita, avatar cuadrado; "BUENOS DÍAS" + nombre grande). Solo
+          campanita, avatar cuadrado; "Buenos días" + nombre grande). Solo
           cambia el color del texto, que va en blanco sobre el verde. */}
       <View style={s.topRow}>
         <Pressable
@@ -180,7 +180,7 @@ export function AccountsHeader(props: Props) {
       </View>
 
       <View style={s.greeting}>
-        <Text style={s.greetingOverline}>{props.greeting.toUpperCase()}</Text>
+        <Text style={s.greetingOverline}>{props.greeting}</Text>
         <Text style={s.greetingName} numberOfLines={1}>{props.firstName || 'Bienvenido'}</Text>
       </View>
 
@@ -310,8 +310,8 @@ const styles = StyleSheet.create({
   avatar: { width: 38, height: 38, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   avatarLetter: { fontSize: 15, fontFamily: FontFamily.bold },
   greeting: { gap: 2, paddingTop: 10 },
-  greetingOverline: { fontSize: 12, fontFamily: FontFamily.semiBold, letterSpacing: 1.2, color: 'rgba(255,255,255,0.75)' },
-  greetingName: { fontSize: 30, fontFamily: FontFamily.bold, letterSpacing: -0.5, lineHeight: 34, color: '#FFFFFF' },
+  greetingOverline: { fontSize: 15, fontFamily: FontFamily.medium, color: 'rgba(255,255,255,0.8)' },
+  greetingName: { fontSize: 30, fontFamily: FontFamily.bold, letterSpacing: -0.6, lineHeight: 34, color: '#FFFFFF' },
   badge: {
     position: 'absolute',
     top: -5,

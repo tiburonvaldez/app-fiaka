@@ -1,23 +1,15 @@
 import { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  ScrollView,
-} from 'react-native';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
 
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import Animated from 'react-native-reanimated';
 
-import { Spinner } from '@/src/components/ui/Spinner';
-import { PasswordInput } from '@/src/components/ui/PasswordInput';
 import { LoginSchema } from '@fiaka/shared';
+import { Divider, EntryButton, EntryField, EntryNotice, EntryScreen, SheetFooter, rise } from '@/src/components/entry/EntryUI';
 import { AuthService } from '@/src/services/auth.service';
 import { useAuthStore } from '@/src/stores/auth.store';
 import { useTheme } from '@/src/hooks/useTheme';
-import { Typography, Spacing, BorderRadius, Shadow, FontFamily } from '@/src/theme';
+import { FontFamily } from '@/src/theme';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -31,18 +23,12 @@ export default function LoginScreen() {
 
   useEffect(() => {
     if (!registrationSuccess) return;
-    const t = setTimeout(() => setRegistrationSuccess(false), 4000);
+    const t = setTimeout(() => setRegistrationSuccess(false), 6000);
     return () => clearTimeout(t);
   }, [registrationSuccess, setRegistrationSuccess]);
 
-  useEffect(() => {
-    if (!authError) return;
-    const t = setTimeout(() => setAuthError(null), 5000);
-    return () => clearTimeout(t);
-  }, [authError]);
-
   async function handleLogin() {
-    const result = LoginSchema.safeParse({ email, password });
+    const result = LoginSchema.safeParse({ email: email.trim(), password });
     if (!result.success) {
       setAuthError(result.error.errors[0]?.message ?? 'Datos inválidos');
       return;
@@ -70,252 +56,64 @@ export default function LoginScreen() {
     }
   }
 
-
-
-  const s = styles(colors);
-
   return (
-    <ScrollView
-      style={s.scroll}
-      contentContainerStyle={s.content}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
+    <EntryScreen
+      onBack={() => (router.canGoBack() ? router.back() : router.replace('/(auth)/welcome'))}
+      title="Hola de nuevo"
+      lede="Tus cuentas te están esperando."
     >
-      {/* Confirmación de registro exitoso */}
-      {registrationSuccess && (
-        <View style={s.successRow}>
-          <Ionicons name="checkmark-circle-outline" size={17} color={colors.success} />
-          <Text style={[s.successText, { color: colors.success }]}>
-            Cuenta creada — ya podés iniciar sesión
-          </Text>
-        </View>
-      )}
+      {registrationSuccess && <EntryNotice tone="success" text="Cuenta creada. Ya podés ingresar." />}
+      {authError && <EntryNotice text={authError} />}
 
-      {/* Banner de error */}
-      {authError && (
-        <View style={s.errorBanner}>
-          <Ionicons name="warning-outline" size={24} color={colors.error} />
-          <View style={{ flex: 1 }}>
-            <Text style={[s.bannerTitle, { color: colors.error }]}>Ups, algo salió mal</Text>
-            <Text style={[s.bannerMsg, { color: colors.error }]}>{authError}</Text>
-          </View>
-          <Pressable onPress={() => setAuthError(null)} hitSlop={8}>
-            <Text style={{ color: colors.error, fontSize: 20, fontWeight: '700' }}>×</Text>
-          </Pressable>
-        </View>
-      )}
+      <Animated.View entering={rise(0)}>
+        <EntryButton variant="google" label="Continuar con Google" onPress={handleGoogle} loading={isGoogleLoading} />
+      </Animated.View>
 
-      {/* Header */}
-      <View style={s.header}>
-        <Text style={s.logo}>Fiaka</Text>
-        <Text style={s.tagline}>Tus finanzas familiares, ordenadas.</Text>
-      </View>
-
-      {/* Formulario */}
-      <View style={s.form}>
-        <Text style={s.formTitle}>Iniciar sesión</Text>
-
-        <View style={s.inputGroup}>
-          <Text style={s.label}>Email</Text>
-          <TextInput
-            style={s.input}
-            placeholder="tucorreo@ejemplo.com"
-            placeholderTextColor={colors.textTertiary}
+      <Animated.View entering={rise(1)}>
+        <Divider label="o con tu mail" />
+        <View style={s.fields}>
+          <EntryField
+            label="Email"
             value={email}
             onChangeText={setEmail}
+            placeholder="ana@mail.com"
             keyboardType="email-address"
             autoCapitalize="none"
             autoComplete="email"
-            onBlur={() => {}}
           />
-        </View>
-
-        <View style={s.inputGroup}>
-          <View style={s.labelRow}>
-            <Text style={s.label}>Contraseña</Text>
-            <Pressable onPress={() => router.navigate('/(auth)/forgot-password')} hitSlop={12}>
-              <Text style={[Typography.bodySmall, { color: colors.primary }]}>
-                ¿Olvidaste la tuya?
-              </Text>
-            </Pressable>
-          </View>
-          <PasswordInput
-            placeholder="••••••••"
+          <EntryField
+            label="Contraseña"
+            secure
             value={password}
             onChangeText={setPassword}
+            placeholder="Tu contraseña"
             autoComplete="current-password"
+            onSubmitEditing={handleLogin}
           />
+          <Pressable onPress={() => router.push('/(auth)/forgot-password')} style={s.forgot} hitSlop={8} accessibilityRole="link">
+            <Text style={[s.link, { color: colors.primary }]}>¿Te olvidaste la contraseña?</Text>
+          </Pressable>
         </View>
+      </Animated.View>
 
-        <Pressable
-          style={({ pressed }) => [s.btnPrimary, pressed && { opacity: 0.85 }]}
-          onPress={handleLogin}
-          disabled={isLoading}
-        >
-          {isLoading ? (
-            <Spinner color="#fff" />
-          ) : (
-            <Text style={s.btnPrimaryText}>Ingresar</Text>
-          )}
-        </Pressable>
-      </View>
-
-      {/* Divisor */}
-      <View style={s.dividerRow}>
-        <View style={[s.dividerLine, { backgroundColor: colors.border }]} />
-        <Text style={[Typography.caption, { fontSize: 14, color: colors.textTertiary, marginHorizontal: Spacing[3] }]}>
-          o continuá con
-        </Text>
-        <View style={[s.dividerLine, { backgroundColor: colors.border }]} />
-      </View>
-
-      {/* Google */}
-      <Pressable
-        style={({ pressed }) => [s.btnSocial, { borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.85 }]}
-        onPress={handleGoogle}
-        disabled={isGoogleLoading}
-      >
-        {isGoogleLoading ? (
-          <Spinner color={colors.textPrimary} />
-        ) : (
-          <>
-            <Ionicons name="logo-google" size={20} color={colors.textPrimary} />
-            <Text style={s.socialText}>
-              Continuar con Google
-            </Text>
-          </>
-        )}
-      </Pressable>
-
-      {/* La huella ya no va acá: desbloquea la app con la sesión abierta
-          (BiometricLock en el layout raíz), no reemplaza la contraseña. */}
-
-      {/* Footer */}
-      <View style={s.footer}>
-        <Text style={[Typography.bodyMedium, { fontSize: 17, color: colors.textSecondary }]}>
-          ¿No tenés cuenta?{' '}
-        </Text>
-        <Pressable onPress={() => router.push('/(auth)/register')}>
-          <Text style={[Typography.bodyMedium, { fontSize: 17, color: colors.primary, fontFamily: FontFamily.bold }]}>
-            Crear cuenta
-          </Text>
-        </Pressable>
-      </View>
-    </ScrollView>
+      <SheetFooter>
+        <EntryButton label="Ingresar" onPress={handleLogin} loading={isLoading} />
+        <View style={s.switchRow}>
+          <Text style={[s.switchText, { color: colors.textSecondary }]}>¿No tenés cuenta? </Text>
+          <Pressable onPress={() => router.replace('/(auth)/register')} hitSlop={8} accessibilityRole="link">
+            <Text style={[s.switchText, s.strong, { color: colors.primary }]}>Creala</Text>
+          </Pressable>
+        </View>
+      </SheetFooter>
+    </EntryScreen>
   );
 }
 
-const styles = (colors: ReturnType<typeof useTheme>['colors']) =>
-  StyleSheet.create({
-    scroll: { flex: 1, backgroundColor: colors.background },
-    content: {
-      flexGrow: 1,
-      justifyContent: 'center',
-      padding: Spacing[6],
-      paddingVertical: Spacing[10],
-    },
-    header: {
-      alignItems: 'center',
-      marginBottom: Spacing[8],
-    },
-    logo: {
-      ...Typography.displayLarge,
-      fontSize: 42,
-      lineHeight: 46,
-      color: colors.primary,
-      marginBottom: Spacing[2],
-    },
-    tagline: {
-      ...Typography.bodyMedium,
-      fontSize: 15,
-      color: colors.textSecondary,
-    },
-    form: { marginBottom: Spacing[5] },
-    formTitle: {
-      ...Typography.headingLarge,
-      fontSize: 24,
-      lineHeight: 28,
-      color: colors.textPrimary,
-      marginBottom: Spacing[5],
-    },
-    inputGroup: { marginBottom: Spacing[4] },
-    labelRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: Spacing[1],
-    },
-    label: {
-      ...Typography.label,
-      fontSize: 14,
-      color: colors.textSecondary,
-      marginBottom: Spacing[1],
-    },
-    input: {
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: BorderRadius.md,
-      paddingVertical: 15,
-      paddingHorizontal: Spacing[4],
-      ...Typography.bodyLarge,
-      fontSize: 18,
-      color: colors.textPrimary,
-    },
-    btnPrimary: {
-      backgroundColor: colors.primary,
-      borderRadius: BorderRadius.md,
-      paddingVertical: 16,
-      alignItems: 'center',
-      marginTop: Spacing[2],
-    },
-    btnPrimaryText: { ...Typography.headingSmall, fontSize: 17, color: '#FFFFFF' },
-    dividerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: Spacing[4],
-    },
-    dividerLine: { flex: 1, height: 1 },
-    btnSocial: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: Spacing[3],
-      borderWidth: 1,
-      borderRadius: BorderRadius.md,
-      paddingVertical: 14,
-      marginBottom: Spacing[3],
-    },
-    socialText: { ...Typography.bodyMedium, fontSize: 16, color: colors.textPrimary },
-    footer: {
-      flexDirection: 'row',
-      justifyContent: 'center',
-      marginTop: Spacing[5],
-    },
-    successRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: Spacing[2],
-      marginBottom: Spacing[6],
-    },
-    successText: { ...Typography.bodySmall },
-    errorBanner: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: Spacing[3],
-      backgroundColor: colors.errorLight,
-      borderWidth: 1,
-      borderColor: colors.error,
-      borderRadius: BorderRadius.md,
-      padding: Spacing[4],
-      marginBottom: Spacing[6],
-      ...Shadow.sm,
-    },
-    bannerTitle: {
-      ...Typography.headingSmall,
-    },
-    bannerMsg: {
-      ...Typography.bodySmall,
-    },
-  });
+const s = StyleSheet.create({
+  fields: { gap: 16 },
+  forgot: { alignSelf: 'flex-end', paddingVertical: 4 },
+  link: { fontFamily: FontFamily.semiBold, fontSize: 14 },
+  switchRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 8 },
+  switchText: { fontFamily: FontFamily.regular, fontSize: 15 },
+  strong: { fontFamily: FontFamily.semiBold },
+});
